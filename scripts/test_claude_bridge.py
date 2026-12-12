@@ -2492,6 +2492,116 @@ for line in sys.stdin:
             self.submit(new['thread_id'], mode='queue')
         self.assertEqual(b.codex_error('thread codex-busy already has an active writer'), b.CODEX_OPEN_ELSEWHERE)
 
+    def _local_codex(self, **changes):
+        b = self.bridge
+        path = b.ROOT / 'original.jsonl'
+        path.write_text('')
+        row = dict(native_id='01a255f2-1111-7111-8111-111111111111', native_path=str(path), resumable=True,
+                   local_open=True, permission='ask', model='local-model', codex_queue_available=True)
+        new = self._codex_thread(**{**row, **changes})
+        b.STATE['jobs'][new['job_id']]['status'] = 'completed'
+        for name, value in [('codex_binary', 'synthetic-codex'), ('codex_queue_available', True), ('codex_thread_open', True)]:
+            mock = patch.object(b.native_sessions, name, return_value=value)
+            mock.start()
+            self.addCleanup(mock.stop)
+        return new['thread_id']
+
+    def test_codex_local_handoff_preserves_owner_and_recovers_without_replaying(self):
+        b = self.bridge
+        tid = self._local_codex(external_active=True)
+        item = b.STATE['threads'][tid]
+
+        def listed():
+            return next(t for p in b.snapshot()['projects'] for t in p['threads'] if t['id'] == tid)
+
+        self.assertTrue(listed()['can_queue_codex'])
+        self.assertNotIn('can_fork_codex', listed())
+        first = self.submit(tid, mode='queue', codex_local=True)
+        second = self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        self.assertEqual(job['id'], first['job_id'])
+        self.assertEqual(first['thread_id'], tid)
+        receipt = b.attachment_client_id(job['id'])
+        with patch.object(b.codex_native, 'rpc_call', return_value={
+                'queuedSubmission': {'id': 'submission', 'clientUserMessageId': receipt}}) as rpc:
+            b.execute(job)
+            rpc.assert_called_once_with('synthetic-codex', 'thread/queue/add', {
+                'threadId': item['native_id'], 'clientUserMessageId': receipt,
+                'input': [{'type': 'text', 'text': 'hello'}]})
+            self.assertEqual(listed()['codex_local_state'], 'queued')
+            self.assertFalse(listed()['can_stop_current'])
+            self.assertIsNone(b.claim_job())
+            self.assertEqual(item['permission'], 'ask')
+            self.assertEqual(item['model'], 'local-model')
+            self.assertFalse(item['messages'])
+            b.fail_interrupted_jobs()
+            self.assertEqual(job['status'], 'running')
+            with patch.object(b.native_sessions, 'codex_queue_status',
+                              side_effect=[('inProgress', 'turn'), ('completed', 'turn')]) as status:
+                b.poll_codex_local_jobs()
+                status.assert_called_once_with(item['native_id'], receipt, None)
+                self.assertEqual(listed()['codex_local_state'], 'inProgress')
+                b.poll_codex_local_jobs()
+                status.assert_called_with(item['native_id'], receipt, 'turn')
+            self.assertEqual(job['status'], 'completed')
+            self.assertEqual(rpc.call_count, 1)
+            with b.LOCK:
+                self.assertEqual(b.claim_job()['id'], second['job_id'])
+            self.assertEqual(list(b.STATE['threads']), [tid])
+
+    def test_codex_local_handoff_requires_opt_in_and_current_owner(self):
+        b = self.bridge
+        tid = self._local_codex()
+        for options in ({}, {'codex_local': True, 'permission': 'ask'}, {'codex_local': True, 'mode': 'steer'}):
+            with self.assertRaises((RuntimeError, ValueError)):
+                self.submit(tid, **{'mode': 'queue', **options})
+        with patch.object(b.native_sessions, 'codex_thread_open', return_value=False), self.assertRaises(RuntimeError):
+            self.submit(tid, mode='queue', codex_local=True)
+        self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        with patch.object(b.native_sessions, 'codex_thread_open', return_value=False), patch.object(b.codex_native, 'rpc_call') as rpc:
+            b.execute(job)
+            self.assertEqual(job['status'], 'failed')
+            rpc.assert_not_called()
+            self.assertNotIn('codex_local', b.STATE['jobs'][self.submit(tid)['job_id']])
+
+    def test_codex_local_stale_turn_does_not_block_the_thread_forever(self):
+        b = self.bridge
+        tid = self._local_codex()
+        self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        job.update(codex_local_state='inProgress', codex_local_turn='lost')
+        with patch.object(b.native_sessions, 'codex_thread_open', return_value=False), \
+                patch.object(b.native_sessions, 'codex_queue_status', return_value=('inProgress', 'lost')):
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['status'], 'running')
+            job['receipt_missing_since'] -= 31
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['status'], 'failed')
+            self.assertIn('未能确认', job['error'])
+
+    def test_codex_local_lost_ack_checks_history_without_resending(self):
+        b = self.bridge
+        tid = self._local_codex()
+        self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        with patch.object(b.codex_native, 'rpc_call', side_effect=RuntimeError('disconnected')) as rpc, \
+                patch.object(b.native_sessions, 'codex_queue_status', side_effect=[
+                    ('missing', None), ('queued', None), ('interrupted', 'turn')]):
+            b.execute(job)
+            self.assertEqual(job['codex_local_state'], 'checking')
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['status'], 'running')
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['codex_local_state'], 'queued')
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['status'], 'cancelled')
+            self.assertEqual(rpc.call_count, 1)
+
     def test_codex_continue_only_forks_idle_native_thread_without_sending(self):
         b = self.bridge
         path = b.ROOT / 'source.jsonl'

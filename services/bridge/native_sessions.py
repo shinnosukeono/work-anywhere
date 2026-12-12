@@ -344,6 +344,54 @@ def codex_command(item):
     return None
 
 
+@lru_cache(maxsize=4)
+def _has_codex_queue(binary, _modified):
+    # This API is experimental. Check the installed binary, not a version threshold.
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([binary, 'app-server', 'generate-json-schema', '--experimental', '--out', folder],
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+            schema = json.loads((Path(folder) / 'v2/ThreadQueueAddParams.json').read_bytes())
+            return {'threadId', 'clientUserMessageId', 'input'} <= schema.get('properties', {}).keys()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def codex_queue_available():
+    home = HOME / '.codex'
+    try:
+        if (Path(os.environ.get('CODEX_HOME') or home).resolve() != home.resolve()
+                or not all((home / db).is_file() for db in ('thread_history_1.sqlite', 'queue_1.sqlite'))):
+            return False
+        binary = codex_binary()
+        return _has_codex_queue(binary, Path(binary).stat().st_mtime_ns)
+    except (OSError, RuntimeError):
+        return False
+
+
+def codex_queue_status(thread_id, client_id, turn_id=None):
+    """Read the owner's receipt. The most recent turn could belong to the local user."""
+    home = HOME / '.codex'
+    with closing(sqlite3.connect((home / 'thread_history_1.sqlite').as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
+        if turn_id:
+            row = db.execute('SELECT status,turn_id FROM thread_turns WHERE thread_id=? AND turn_id=?',
+                             (thread_id, turn_id)).fetchone()
+        else:
+            row = db.execute(
+                "SELECT t.status,t.turn_id FROM thread_items i JOIN thread_turns t "
+                "ON t.thread_id=i.thread_id AND t.turn_id=i.turn_id "
+                "WHERE i.thread_id=? AND i.item_type='userMessage' AND json_extract(i.item_json,'$.clientId')=? "
+                "ORDER BY i.rollout_ordinal DESC LIMIT 1", (thread_id, client_id)).fetchone()
+        if row:
+            return row
+    with closing(sqlite3.connect((home / 'queue_1.sqlite').as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
+        queued = db.execute("SELECT 1 FROM queued_items WHERE thread_id=? "
+                            "AND json_extract(payload_json,'$.UserInput.client_id')=? LIMIT 1",
+                            (thread_id, client_id)).fetchone()
+    # Taking an item and persisting its turn are separate commits in different databases.
+    return ('queued' if queued else 'missing'), None
+
+
 def codex_thread_open(thread_id):
     """Probe an existing OS writer lock; the native RPC remains authoritative.
 
@@ -1074,6 +1122,24 @@ def codex_fork_history(source, branch):
     return parents
 
 
+def codex_completed_user(done, messages, questions):
+    # Newer Codex writes the receipt on item_completed after the response_item.
+    # Keep separate submissions with identical text and handle image-only input.
+    if done.get('type') != 'UserMessage':
+        return False
+    receipt = attachment_message_id(done.get('client_id'))
+    if not receipt:
+        return False
+    text = codex_user_text(done.get('content'), questions)[:30000]
+    last = messages[-1] if messages else {}
+    if last.get('id') == receipt:
+        return True
+    if last.get('role') == 'user' and ':line:' in last['id'] and last.get('text') == text:
+        messages.pop()
+    messages.append({'id': receipt, 'role': 'user', 'text': text, 'phase': None})
+    return True
+
+
 def codex_rollout(path, session_id, limit=None):
     records = []
     user_events = False
@@ -1111,6 +1177,8 @@ def codex_rollout(path, session_id, limit=None):
                 records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已中断', 'phase': 'turn_interrupted'})
             elif row.get('type') == 'event_msg' and typ == 'item_completed':
                 done = payload.get('item') or {}
+                if codex_completed_user(done, records, questions):
+                    continue
                 text = codex_command(done)
                 if text and done.get('id'):
                     records.append({'id': 'cmd:' + str(done['id']), 'role': 'command', 'text': text, 'phase': 'command'})
@@ -1741,6 +1809,8 @@ def _parse_codex_tail_lines(lines, session_id, questions=None):
                                  'phase': payload.get('phase') or 'final_answer'})
         elif rtype == 'event_msg' and typ == 'item_completed':
             done = payload.get('item') or {}
+            if codex_completed_user(done, messages, questions):
+                continue
             text = codex_command(done)
             if text and done.get('id'):
                 messages.append({'id': 'cmd:' + str(done['id']), 'role': 'command', 'text': text, 'phase': 'command'})

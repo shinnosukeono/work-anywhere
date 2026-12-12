@@ -9,7 +9,7 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    const page=await browser.newPage({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700});
    page.setDefaultTimeout(6000);
    const errors=[], posts=[];
-   let created=false,blocked=true,modelReads=0;
+   let created=false,blocked=true,modelReads=0,acceptLocal=false;
    page.on('pageerror',error=>errors.push(error.message));
    await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};localStorage.setItem('workanywhere-provider','codex')});
    const original={id:source,provider:'codex',title:'原会话',can_rename:true,local_open:true,can_fork_codex:true,model:'a',updated_at:100,status:{type:'idle'}};
@@ -37,8 +37,12 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
      if(path==='/api/codex/threads/'+source+'/fork'&&!blocked){
       created=true;return route.fulfill({json:{thread_id:branch,title:body.title}});
      }
+     if(acceptLocal&&body.codex_local&&path.endsWith('/turns')){
+      return route.fulfill({status:202,json:{thread_id:source,job_id:'a'.repeat(32),status:'waiting'}});
+     }
      return route.fulfill({status:409,json:{error:'测试拒绝'}});
     }
+    if(path.includes('/jobs/'))return route.fulfill({json:{id:'a'.repeat(32),status:'running',thread_id:source}});
     if(path.includes('/threads/'))return route.fulfill({json:{messages:[{id:'one',role:'assistant',text:'已完成的历史'}],next_cursor:null}});
     return route.fulfill({json:{}});
    });
@@ -99,8 +103,48 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    assert.equal(await page.innerText('#send'),'发送');
    await page.click('#send');await page.waitForFunction(()=>!directBusy);
    assert.equal(posts.at(-1).path,'/api/codex/threads/'+source+'/turns');
+   // A capable owner takes the normal Send action. Fork is an explicit, separate choice.
+   Object.assign(original,{local_open:true,can_queue_codex:true,can_fork_codex:true});
+   await page.evaluate(()=>loadProjects(true));
+   assert.equal(await page.innerText('#send'),'发送');
+   assert.match(await page.innerText('#handoffText'),/继续原会话.*权限.*本地/);
+   assert.equal(await page.innerText('#modelButtonLabel'),'跟随本地');
+   assert.equal(await page.isVisible('#threadSpeedButton'),false);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   await page.click('#forkThread');
+   assert.match(await page.innerText('#forkConfirmDescription'),/新分支/);
+   await page.click('#forkCancel');
+   await page.fill('#reply','原窗口继续');
+   const before=posts.length;
+   await page.click('#send');await page.waitForFunction(()=>!directBusy);
+   assert.equal(posts.length,before+1);
+   assert.equal(posts.at(-1).path,'/api/codex/threads/'+source+'/turns');
+   assert.deepEqual(posts.at(-1).body,{text:'原窗口继续',confirmed:true,mode:'queue',codex_local:true});
+   assert.equal(await page.inputValue('#reply'),'原窗口继续','refusal keeps the original draft');
+   Object.assign(original,{external_active:true,status:{type:'active'},can_fork_codex:false});
+   await page.evaluate(()=>{localStorage.setItem('workanywhere-running-send','steer');return loadProjects(true)});
+   assert.equal(await page.innerText('#send'),'排队发送');
+   assert.equal(await page.isVisible('#terminalNote'),false);
+   assert.equal(await page.isVisible('#stop'),false);
+   assert.equal(await page.isVisible('#forkThread'),false);
+   acceptLocal=true;
+   await page.click('#send');await page.waitForFunction(()=>!directBusy);
+   assert.equal(posts.length,before+2);
+   assert.deepEqual(posts.at(-1).body,{text:'原窗口继续',confirmed:true,mode:'queue',codex_local:true});
+   assert.equal(await page.inputValue('#reply'),'');
+   assert.equal(await page.evaluate(()=>selectedThread.id),source);
+   original.codex_local_state='queued';
+   await page.evaluate(()=>queueSync({projects:true}));
+   await page.waitForFunction(()=>selectedThread?.codex_local_state==='queued');
+   assert.match(await page.innerText('#handoffText'),/等待本地处理/);
+   Object.assign(original,{external_active:false,status:{type:'idle'},can_queue_codex:false,local_open:false});
+   delete original.codex_local_state;
+   await page.evaluate(()=>queueSync({projects:true}));
+   await page.waitForFunction(()=>!selectedThread?.local_open&&!selectedThread?.codex_local_state);
+   assert.equal(await page.isVisible('#handoffNote'),false);
+   assert.notEqual(await page.innerText('#modelButtonLabel'),'跟随本地');
    assert.deepEqual(errors,[]);await page.close();
   }
-  console.log('PASS 320/390/1280 Codex native resume, name sync status, archive label, explicit fork, draft and original release');
+  console.log('PASS 320/390/1280 Codex local queue, native resume, name sync, explicit fork, drafts and release');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

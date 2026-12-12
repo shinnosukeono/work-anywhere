@@ -442,8 +442,8 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             if p_prov not in allowed_provs:
                 continue
             raw_threads = proj.get("threads") if isinstance(proj.get("threads"), list) else []
-            # A terminal handoff includes the host's local path and native session id.
-            my_threads = [{k: v for k, v in t.items() if k != "cli_resume"}
+            # Only the owner can resume in a terminal or submit under local Codex settings.
+            my_threads = [{k: v for k, v in t.items() if k not in ("cli_resume", "can_queue_codex", "codex_local_state")}
                           for t in raw_threads if isinstance(t, dict) and t.get("id") in owned]
             if is_guest_sandbox_project(proj.get("name", ""), sandbox):
                 entry = {
@@ -1471,6 +1471,8 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                                "/threads/" + match.group(1) + "/turns" if match else
                                "/projects/" + new_match.group(1) + "/threads")
                 if share:
+                    if payload.get("codex_local") is True:
+                        return self.send_json(403, {"error": "只有设备所有者可以从网页向本地 Codex 窗口发送消息"})
                     if match:
                         denied = self._check_shared_thread(m_chk, match.group(1))
                         if denied:

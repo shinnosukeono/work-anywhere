@@ -165,6 +165,25 @@ class CodexAttachmentIdentityTests(unittest.TestCase):
         self.assertEqual([(r['id'], r['text']) for r in full], expected)
         self.assertEqual([(r['id'], r['text']) for r in tail], expected)
 
+    def test_local_queue_completed_user_receipts_preserve_repeated_text_and_image_only(self):
+        rows = []
+        expected = []
+        for key, text in [('a', 'same'), ('b', 'same'), ('c', '')]:
+            mid = key * 32
+            expected.append((mid + ':user', text))
+            rows.append({'type': 'response_item', 'payload': {'type': 'message', 'role': 'user',
+                         'content': [{'type': 'input_text', 'text': text}]}})
+            rows.append({'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                'type': 'UserMessage', 'client_id': attachment_client_id(mid), 'content': [{'type': 'text', 'text': text}]}}})
+        lines = [json.dumps(row) + '\n' for row in rows]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'rollout.jsonl'
+            path.write_text(''.join(lines))
+            full = native.codex_rollout(path, 'original')
+            tail = native._parse_codex_tail_lines(enumerate(lines), 'original')
+        for messages in (full, tail):
+            self.assertEqual([(m['id'], m['text']) for m in messages], expected)
+
     def test_sqlite_full_and_incremental_keep_canonical_identity(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(native, 'HOME', Path(folder)):
             path = Path(folder) / '.codex/thread_history_1.sqlite'

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import random
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -177,6 +178,27 @@ class NativeTests(unittest.TestCase):
             result = native.history({'provider': 'claude', 'native_path': str(path)})
             self.assertEqual([m['text'] for m in result], ['Question', 'Answer'])
             self.assertEqual(result[-1]['phase'], 'final_answer')
+
+    def test_codex_queue_status_matches_only_original_thread_and_submission(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
+            root = Path(directory) / '.codex'
+            root.mkdir()
+            with closing(sqlite3.connect(root / 'queue_1.sqlite')) as db, db:
+                db.execute('CREATE TABLE queued_items(thread_id TEXT, payload_json TEXT)')
+                db.execute('INSERT INTO queued_items VALUES (?,?)', ('a', json.dumps({'UserInput': {'client_id': 'client'}})))
+            with closing(sqlite3.connect(root / 'thread_history_1.sqlite')) as db, db:
+                db.execute('CREATE TABLE thread_items(thread_id TEXT, turn_id TEXT, item_type TEXT, item_json TEXT, rollout_ordinal INT)')
+                db.execute('CREATE TABLE thread_turns(thread_id TEXT, turn_id TEXT, status TEXT)')
+                for tid, turn, client in [('a', 'earlier', 'unrelated'), ('b', 'other', 'client')]:
+                    db.execute('INSERT INTO thread_items VALUES (?,?,?,?,1)', (tid, turn, 'userMessage', json.dumps({'clientId': client})))
+                    db.execute('INSERT INTO thread_turns VALUES (?,?,?)', (tid, turn, 'completed'))
+            self.assertEqual(native.codex_queue_status('a', 'client'), ('queued', None))
+            self.assertEqual(native.codex_queue_status('a', 'missing'), ('missing', None))
+            with closing(sqlite3.connect(root / 'thread_history_1.sqlite')) as db, db:
+                db.execute('INSERT INTO thread_items VALUES (?,?,?,?,2)', ('a', 'match', 'userMessage', json.dumps({'clientId': 'client'})))
+                db.execute('INSERT INTO thread_turns VALUES (?,?,?)', ('a', 'match', 'inProgress'))
+            self.assertEqual(native.codex_queue_status('a', 'client'), ('inProgress', 'match'))
+            self.assertEqual(native.codex_queue_status('a', 'client', 'match'), ('inProgress', 'match'))
 
     def test_codex_rollout_fallback_and_deduplication(self):
         with tempfile.TemporaryDirectory() as directory:

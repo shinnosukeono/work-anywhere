@@ -472,6 +472,11 @@ def latest_gemini_continuation(source, native_only=False):
     return max(candidates, key=lambda item: item.get('updated_at', 0), default=None)
 
 
+def can_queue_codex(item, jobs):
+    return bool(item.get('local_open') and item.get('codex_queue_available') and not item.get('archived')
+                and codex_session_id(item) and item.get('native_path') and all(j.get('codex_local') for j in jobs))
+
+
 def snapshot():
     projects = catalog()
     jobs_by_thread = {}
@@ -510,14 +515,18 @@ def snapshot():
         elif provider == 'codex':
             if item.get('codex_name_pending') and item.get('resumable'):
                 thread['codex_name_pending'] = True
-            if not active:
+            local_job = next((j for j in jobs if j.get('codex_local') and j['status'] == 'running'), None)
+            if local_job:
+                thread['codex_local_state'] = local_job.get('codex_local_state', 'sending')
+            if can_queue_codex(item, jobs):
+                thread['can_queue_codex'] = True
+            if not active or (local_job and not item.get('local_open')):
                 resume_info = codex_cli_resume(item)
         if resume_info:
             thread['cli_resume'] = resume_info
-        # Running in a terminal or editor on this machine: submit() turns away even a queued reply.
         if item.get('external_active'):
             thread['external_active'] = True
-        elif item.get('local_open'):
+        if item.get('local_open'):
             thread['local_open'] = True
             if provider == 'codex' and item.get('resumable') and item.get('native_path') and not active:
                 thread['can_fork_codex'] = True
@@ -560,6 +569,12 @@ def refresh_native():
         return
     scanned_at = time.time()  # a web turn that ends after this was still running in what the scan saw
     found = native_sessions.discover()
+    # Probing the installed app-server can spawn a process. Never do it under LOCK.
+    local_codex = [r for r in found if r['provider'] == 'codex' and r.get('local_open')]
+    if local_codex:
+        supported = native_sessions.codex_queue_available()
+        for row in local_codex:
+            row['codex_queue_available'] = supported
     if GEMINI:
         found += native_sessions.gemini_discover()
     with LOCK:
@@ -573,7 +588,8 @@ def refresh_native():
                 STATE['threads'][item['id']] = item
                 changed_threads.add(item['id'])
             else:
-                active = any(j['thread_id'] == item['id'] and j['status'] == 'running' for j in STATE['jobs'].values())
+                active = any(j['thread_id'] == item['id'] and j['status'] == 'running' and not j.get('codex_local')
+                             for j in STATE['jobs'].values())
                 # Ignore scans started before the write. A later CLI rename may already
                 # have replaced our name by the first scan after a successful write.
                 if source.get('codex_named') and not item.get('codex_name_pending'):
@@ -587,6 +603,7 @@ def refresh_native():
                         changed_threads.add(item['id'])
                 for field in (['native_path', 'cwd', 'archived', 'external_active'] + (['desktop_only'] if source['provider'] == 'gemini' else [])
                               + (['local_open'] if 'local_open' in source else [])
+                              + (['codex_queue_available'] if 'codex_queue_available' in source else [])
                               + (['native_last_message_at'] if source.get('native_last_message_at') else [])
                               + (['updated_at', 'title', 'model'] if item.get('imported') and not active else [])):
                     if field == 'title' and item.get('title_override'):
@@ -640,7 +657,8 @@ def poll_watched_threads(watch_states):
         return
     targets = []
     with LOCK:
-        running_threads = {j['thread_id'] for j in STATE['jobs'].values() if j['status'] == 'running'}
+        running_threads = {j['thread_id'] for j in STATE['jobs'].values()
+                           if j['status'] == 'running' and not j.get('codex_local')}
         for tid in watched:
             if tid in running_threads:
                 watch_states.pop(tid, None)
@@ -686,6 +704,10 @@ def native_monitor():
             refresh_native()
         except Exception as exc:
             print('Native history refresh failed:', type(exc).__name__, flush=True)
+        try:
+            poll_codex_local_jobs()
+        except Exception as exc:
+            print('Codex local queue refresh failed:', type(exc).__name__, flush=True)
         try:
             queue_preread()
         except Exception as exc:
@@ -817,13 +839,24 @@ def submit(thread_id, payload, project=None, *, delivery=None):
         permission = 'full'
     if thread_id and STATE['threads'][thread_id].get('desktop_only'):
         raise RuntimeError('这条会话在 Antigravity（VS Code）中创建，网页无法直接续接，请用「在网页继续」新开会话')
-    if thread_id and STATE['threads'][thread_id].get('external_active'):
+    item = STATE['threads'].get(thread_id, {})
+    jobs = [j for j in STATE['jobs'].values() if j['thread_id'] == thread_id and j['status'] in ('running', 'waiting')]
+    busy = bool(jobs)
+    local = payload.get('codex_local') is True
+    if local:
+        # Only clients showing the local settings notice may hand off. A stale
+        # page must never silently switch which process or permissions apply.
+        if (not can_queue_codex(item, jobs) or not native_sessions.codex_thread_open(item['native_id'])
+                or thread_id in _CODEX_FORKS):
+            raise RuntimeError('本地会话状态已变化，请刷新后在原会话发送')
+        if (delivery or model != 'default' or speed or thinking or payload.get('permission')
+                or payload.get('goal_mode') or mode != 'queue'):
+            raise ValueError('原窗口接收排队消息，模型、权限和审批跟随本地 Codex')
+    elif item.get('external_active'):
         raise RuntimeError('这条会话正在本机工具中运行，请等待完成后再续聊')
-    if (thread_id and STATE['threads'][thread_id].get('provider') == 'codex'
-            and not any(j['thread_id'] == thread_id and j['status'] in ('running', 'waiting') for j in STATE['jobs'].values())
-            and native_sessions.codex_thread_open(STATE['threads'][thread_id].get('native_id'))):
+    elif provider == 'codex' and thread_id and (any(j.get('codex_local') for j in jobs)
+            or (not busy and native_sessions.codex_thread_open(item.get('native_id')))):
         raise RuntimeError(CODEX_OPEN_ELSEWHERE)
-    busy = bool(thread_id) and any(j['thread_id'] == thread_id and j['status'] in ('running', 'waiting') for j in STATE['jobs'].values())
     if busy and mode == 'immediate':
         raise RuntimeError('这条会话正在执行，请选择排队执行')
     if provider != 'codex' and payload.get('mentions'):
@@ -880,6 +913,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
     sent_at = STATE['threads'][thread_id]['last_message_at'] = time.time()
     STATE['jobs'][job_id] = {'id': job_id, 'thread_id': thread_id, 'status': 'waiting',
                              'input_text': text, 'image_paths': image_paths, 'attachments': attachments, 'attachment_schema': 1, 'model': model, 'created_at': sent_at, 'permission': permission,
+                             **({'codex_local': True} if local else {}),
                              **({'speed': speed} if speed else {}),
                              **({'thinking': thinking} if thinking else {}),
                              **({'mentions': mentions} if mentions else {}),
@@ -1142,7 +1176,79 @@ def public_approval(approval):
     return {k: approval[k] for k in ('id', 'kind', 'title', 'detail', 'path', 'note', 'status', 'created_at') if k in approval}
 
 
+def dispatch_codex_local(job):
+    """Make one submission attempt. The original process owns execution, approvals and history."""
+    tid = job['thread_id']
+    with LOCK:
+        item = STATE['threads'][tid]
+        native_id = codex_session_id(item) if not item.get('archived') else None
+        job.update(status='running', started_at=time.time())
+    if not native_id or not native_sessions.codex_queue_available() or not native_sessions.codex_thread_open(native_id):
+        with LOCK:
+            job.update(status='failed', error='原窗口已释放会话或不支持本地排队，消息未发送。请刷新原会话后重试')
+            save({'projects': True, 'history': True, 'jobs': True}, thread_ids={tid})
+        return
+    if job.get('edit_version') and job.get('attachments'):
+        asset_store().bind(job['attachments'], tid, job['id'], job['id'] + ':user', text=user_text(job))
+    params = {'threadId': native_id, 'clientUserMessageId': attachment_client_id(job['id']),
+              'input': codex_native.build_codex_input(job['input_text'], job.get('mentions', []),
+                                                       image_paths=job.get('image_paths', []))}
+    state = 'checking'
+    try:
+        result = codex_native.rpc_call(native_sessions.codex_binary(), 'thread/queue/add', params)
+        receipt = result.get('queuedSubmission')
+        if isinstance(receipt, dict) and receipt.get('id') and receipt.get('clientUserMessageId') == params['clientUserMessageId']:
+            state = 'queued'
+    except (OSError, RuntimeError):
+        # The request may already be durable even if the connection died before the reply.
+        pass
+    with LOCK:
+        job['codex_local_state'] = state
+        save({'projects': True, 'history': True, 'jobs': True}, thread_ids={tid})
+
+
+def poll_codex_local_jobs():
+    """Track handed-off messages without occupying a worker or reopening the thread."""
+    with LOCK:
+        pending = [(j, STATE['threads'][j['thread_id']]['native_id']) for j in STATE['jobs'].values()
+                   if j['status'] == 'running' and j.get('codex_local_state')]
+    for job, native_id in pending:
+        try:
+            state, turn = native_sessions.codex_queue_status(native_id, attachment_client_id(job['id']),
+                                                             job.get('codex_local_turn'))
+        except (OSError, sqlite3.Error):
+            state, turn = 'unavailable', None
+        # An interrupted owner can leave a permanent inProgress row. Give
+        # the final commit time to land, but do not block the thread forever.
+        if state == 'inProgress' and not native_sessions.codex_thread_open(native_id):
+            state = 'missing'
+        with LOCK:
+            if job['status'] != 'running':
+                continue
+            if state in ('missing', 'unavailable'):
+                since = job.setdefault('receipt_missing_since', time.time())
+                if time.time() - since < (120 if state == 'unavailable' else 30):
+                    continue
+                job.update(status='failed', error='未能确认本地 Codex 的处理结果，请先检查原窗口和队列，避免重复发送')
+            else:
+                job.pop('receipt_missing_since', None)
+                if state == job.get('codex_local_state'):
+                    continue
+                job['codex_local_state'] = state
+                if turn:
+                    job['codex_local_turn'] = turn
+                if state == 'completed':
+                    job['status'] = 'completed'
+                elif state == 'failed':
+                    job.update(status='failed', error='本地 Codex 执行失败，请在原窗口查看详情')
+                elif state == 'interrupted':
+                    job.update(status='cancelled', cancel_requested=True)
+            save({'projects': True, 'history': True, 'jobs': True}, thread_ids={job['thread_id']})
+
+
 def execute(job):
+    if job.get('codex_local'):
+        return dispatch_codex_local(job)
     thread_id = job['thread_id']
     with LOCK:
         item = STATE['threads'][thread_id]
@@ -2482,6 +2588,8 @@ def stop_thread(thread_id):
         if thread_id not in STATE['threads']:
             return None
         jobs = sorted((j for j in STATE['jobs'].values() if j['thread_id'] == thread_id), key=lambda j: j.get('created_at', 0))
+        if any(j.get('codex_local') and j['status'] == 'running' for j in jobs):
+            return {'stopped': None, 'cancelled': [], 'reason': '请在本地 Codex 窗口停止或取消排队'}
         cancelled, withdrawn = [], []
         for job in jobs:
             if job['status'] == 'waiting':
@@ -2513,7 +2621,7 @@ def claim_job():
     waiting = sorted(
         (j for j in STATE['jobs'].values()
          if j['status'] == 'waiting' and j['thread_id'] not in busy
-         and not STATE['threads'].get(j['thread_id'], {}).get('external_active')),
+         and (j.get('codex_local') or not STATE['threads'].get(j['thread_id'], {}).get('external_active'))),
         key=lambda j: j.get('created_at', 0),
     )
     if not waiting:
@@ -2534,6 +2642,10 @@ def fail_interrupted_jobs():
     with LOCK:
         for job in list(STATE['jobs'].values()):
             if job['status'] == 'running':
+                if job.get('codex_local'):
+                    # The owning Codex outlives this bridge. Reconcile, never resubmit.
+                    job.setdefault('codex_local_state', 'checking')
+                    continue
                 job.update(status='failed', error='桥接重启中断了任务，请查看结果后再决定是否重试')
                 for record in job.get('steers', ()):
                     record.pop('writing', None)  # its writer went with the old bridge

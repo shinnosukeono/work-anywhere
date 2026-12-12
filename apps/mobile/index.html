@@ -898,6 +898,7 @@ html[data-theme="orange"]{--user-bubble:#433832;--on-user-bubble:#fff5e8;--user-
 .chat-title-line{gap:10px}
 .chat-title-line .fork-thread{width:18px;padding-left:0;padding-right:0;margin-left:0;margin-right:0}
 #renameThread+#forkThread{margin-left:0}
+#modelMenu.local-codex > :not(#usageDetail):not(#modelMenuTitle){display:none!important}
 
 .chat-title-line .fork-thread,.chat-title-line .fork-thread:hover,.chat-title-line .fork-thread:active{appearance:none;-webkit-appearance:none;background:transparent;border:0;box-shadow:none;transform:none;-webkit-tap-highlight-color:transparent}
 .chat-title-line .fork-thread:focus:not(:focus-visible){outline:none}
@@ -3205,8 +3206,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function syncModelButton(){
     const select=$('modelSelect'),value=select.value,name=value?(select.selectedOptions[0]?.textContent||value):(modelList?'默认模型':'读取模型…');
     const provider=selectedThread?selectedThread.provider:(workspaceProvider==='multi'?activeProvider:workspaceProvider),icon=$('modelButtonIcon');
-    syncSpeed($('threadSpeed'),provider,value);const label=selectedThread&&!Object.hasOwn(providerNames,provider)?'后端身份待确认':name;
-    $('modelButtonLabel').textContent=label;$('modelButton').setAttribute('aria-label','当前模型 '+label+'，点击切换');
+    const local=localCodex();
+    syncSpeed($('threadSpeed'),local?null:provider,value);
+    $('modelMenu').classList.toggle('local-codex',local);
+    $('modelMenuTitle').textContent=local?'模型和权限由本地 Codex 控制':'模型';
+    const label=local?'跟随本地':selectedThread&&!Object.hasOwn(providerNames,provider)?'后端身份待确认':name;
+    $('modelButtonLabel').textContent=label;$('modelButton').setAttribute('aria-label',local?'模型跟随本地 Codex，查看额度':'当前模型 '+label+'，点击切换');
     if(icon.dataset.icon!==provider){icon.dataset.icon=provider;icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(providerIcons[provider]||'')+'</svg>'}
     if(modelMenuOpen())renderModelOptions();
   }
@@ -3288,7 +3293,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   function renderPermission(){
     const gemini=permissionTool()==='gemini',mode=currentPermission(),name=permissionModes.find(([id])=>id===mode)[1];
-    $('permissionIcon').classList.toggle('hidden',!cliBridge()||mode==='full');$('permissionIcon').setAttribute('aria-label','权限：'+name);
+    $('permissionIcon').classList.toggle('hidden',!cliBridge()||localCodex()||mode==='full');$('permissionIcon').setAttribute('aria-label','权限：'+name);
     if(!cliBridge()){$('permissionMenu').replaceChildren();return}
     const title=document.createElement('div'),options=document.createElement('div');
     title.className='model-menu-title';title.id='permissionMenuTitle';title.textContent='权限';
@@ -3349,7 +3354,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function renderActivity(){
     if(selectedThread)for(const label of document.querySelectorAll('#messages .bubble.assistant > .role,#live .bubble.assistant > .role'))label.textContent=providerNames[selectedThread.provider]||'后端身份待确认';
     // Renaming follows the bridge's capability; older desktop bridges retain their existing controls.
-    $('forkThread').hidden=cliBridge()||!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
+    $('forkThread').hidden=cliBridge()?!(localCodex()&&canContinueCodex()):!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
     $('deleteThread').hidden=cliBridge()||!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
     $('cliResumeButton').hidden=!cliBridge()||!selectedThread?.cli_resume?.command;
     $('renameThread').hidden=!selectedThread||!(selectedThread.can_rename??(!cliBridge()&&['codex','gemini',undefined,null].includes(selectedThread.provider)));
@@ -3357,13 +3362,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const running=selectedThread&&isRunning(selectedThread),queued=selectedThread?.queued_count||0;
     const awaiting=Boolean(selectedThread&&formNotices[machineKey('form:'+selectedThread.id)]),approval=selectedThread?.approvals_pending>0;
     const gStat=isCodexThread(selectedThread)?selectedThread.goal?.status:null;const gText=gStat==='active'?'目标推进中':gStat==='paused'?'目标已暂停':gStat==='blocked'?'目标阻塞':'';
-    $('threadActivity').textContent=approval?'等你批准':awaiting?'待回答':(selectedThread?.runtime_phase==='waiting'?'等待执行':(running?'运行中':gText)+(queued?((running||gText)?' · ':'')+'排队 '+queued:''));
+    const localStatus={queued:'等待本地处理',checking:'确认送达中',sending:'发送到本地'}[selectedThread?.codex_local_state];
+    $('threadActivity').textContent=localStatus?localStatus:approval?'等你批准':awaiting?'待回答':(selectedThread?.runtime_phase==='waiting'?'等待执行':(running?'运行中':gText)+(queued?((running||gText)?' · ':'')+'排队 '+queued:''));
     $('threadActivity').classList.toggle('hidden',!approval&&!awaiting&&!running&&!queued&&!gText);
     refreshComposerMode();scheduleFoldCommands();
   }
   // agy cannot resume a conversation saved by the Antigravity desktop app, so the composer
   // starts a new web session that carries it on instead of replying in place.
-  // A session running in a terminal or editor on the computer takes nothing from the web, not even a queued reply.
   const desktopBusyReason='桌面端正在运行，等它结束后再在网页继续';
   // 运行中发送 (Settings, CLI workspaces): 排队 (the default) keeps a message sent while a turn runs until the turn ends;
   // 直接插入 puts it into that turn, as the official CLIs do. agy runs every message as a turn of its own, so Gemini always queues.
@@ -3385,16 +3390,20 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const thread=selectedThread;
     return Boolean(thread&&cliMode()&&!thread.desktop_only&&!thread.external_active&&(isRunning(thread)||thread.queued_count));
   }
+  function localCodex(thread=selectedThread){
+    return cliBridge()&&thread?.provider==='codex'&&thread.can_queue_codex===true;
+  }
   function canContinueCodex(){
     return cliBridge()&&selectedThread?.provider==='codex'&&selectedThread.can_fork_codex===true&&
       selectedThread.local_open&&!selectedThread.external_active&&!isRunning(selectedThread)&&!selectedThread.queued_count;
   }
   function refreshComposerMode(){
-    const codexHandoff=canContinueCodex();
-    const handoff=Boolean(selectedThread?.desktop_only),terminal=!handoff&&cliMode()&&Boolean(selectedThread?.external_active);
+    const local=localCodex(),localState=selectedThread?.codex_local_state;
+    const codexHandoff=!local&&canContinueCodex();
+    const handoff=Boolean(selectedThread?.desktop_only),terminal=!handoff&&!local&&cliMode()&&Boolean(selectedThread?.external_active);
     // While the desktop app works on it, a web session would be a second agent in the same folder.
-    const desktopBusy=handoff&&cliBridge()&&Boolean(selectedThread.external_active),continuation=(handoff||codexHandoff)&&cliBridge()?latestContinuation(selectedThread.id):null;
-    $('handoffNote').classList.toggle('hidden',!handoff&&!codexHandoff);
+    const desktopBusy=handoff&&cliBridge()&&Boolean(selectedThread.external_active),continuation=(handoff||codexHandoff||local)&&cliBridge()?latestContinuation(selectedThread.id):null;
+    $('handoffNote').classList.toggle('hidden',!handoff&&!codexHandoff&&!local&&!localState);
     const nativeImport=handoff&&cliBridge()&&selectedThread.native_import_available;
     const legacyImport=nativeImport&&continuation&&!continuation.thread.native_import;
     const origin=nativeImport?'这条会话来自 Antigravity 桌面版。':'这条会话在 Antigravity（VS Code）中创建，网页不能直接续接。';
@@ -3403,13 +3412,16 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       ?(legacyImport?'直接发送会继续已有接续。若要从桌面原始完整历史重新开始，请输入下一步，再点「完整导入原会话并发送」；已有接续会保留。':'完整历史已导入，直接发送会继续已有网页 / CLI 会话。')
       :'输入下一步，点「在网页继续」会完整导入原来的历史和工具记录，再继续执行。原桌面记录会保留。';
     if(codexHandoff)$('handoffText').textContent='原窗口仍开着。可以带着历史在新分支继续，后续消息各自独立。关闭原窗口后也能在原会话继续。';
+    if(local||localState){
+      const status={sending:'正在发送到本地',checking:'正在确认送达，请勿重复发送',queued:'已排队，等待本地处理',inProgress:'本地正在执行'};
+      $('handoffText').textContent=!local?'请在电脑上重新打开原会话，确认消息状态。':
+        (status[localState]||(selectedThread.external_active?'本地正在执行，新消息将排队':'继续原会话'))+'。模型、权限和审批跟随本地 Codex。';
+    }
     $('importFullContinuation').classList.toggle('hidden',!legacyImport||desktopBusy);
     $('importFullContinuation').disabled=directBusy;
     $('openContinuation').classList.toggle('hidden',!continuation);
     $('terminalNote').classList.toggle('hidden',!terminal);
-    // An idle window on the computer keeps the conversation as it last saw it, so it needs reopening to see the web's turns.
-    $('localNote').classList.toggle('hidden',codexHandoff||handoff||terminal||!cliMode()||!selectedThread?.local_open);
-    // Codex will not open a thread another window holds, so the web cannot carry on until it is closed there.
+    $('localNote').classList.toggle('hidden',local||localState||codexHandoff||handoff||terminal||!cliMode()||!selectedThread?.local_open);
     $('localNote').textContent=selectedThread?.provider==='codex'?'这条 Codex 会话在电脑上的 VS Code 里开着，Codex 不允许两边同时打开同一个会话。请先在电脑上关掉它，再从网页继续。':'这条会话在电脑上的终端或 VS Code 里也开着。在网页上继续聊没问题；回到电脑后请重新打开它，才能看到网页上的对话。';
     // Like the official apps: while a web task runs, an empty box's button stops it; with text it sends into the turn (or
     // queues, see runningSend), and a small stop button stays beside it.
@@ -3417,12 +3429,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     // 停止.
     const desktopUi=document.documentElement.classList.contains('desktop-multi');
     const busy=composerBusy(),running=Boolean(selectedThread&&isRunning(selectedThread)&&selectedThread.runtime_phase!=='waiting'),canStop=running&&selectedThread?.can_stop_current===true&&Boolean(selectedThread.interrupt_control),stop=canStop&&!$('reply').value.trim()&&!composerAttachments().length;
-    $('send').disabled=terminal||desktopBusy||directBusy||(codexHandoff&&forkBusy)||(!stop&&draftDiskLoads.get(imageDraftKey())==='loading')||composerAttachments().some(image=>!image.data)||(stop&&stopBusy);$('send').dataset.mode=stop?'stop':'';
+    $('send').disabled=terminal||desktopBusy||directBusy||(!local&&Boolean(localState))||((codexHandoff||local)&&forkBusy)||(!stop&&draftDiskLoads.get(imageDraftKey())==='loading')||composerAttachments().some(image=>!image.data)||(stop&&stopBusy);$('send').dataset.mode=stop?'stop':'';
     $('send').title=desktopBusy?desktopBusyReason:'';
-    $('stop').classList.toggle('hidden',!running||stop);$('stop').disabled=stopBusy;
+    $('stop').classList.toggle('hidden',local||localState||!running||stop);$('stop').disabled=stopBusy;
     $('stop').title=canStop?'只停止当前轮次，保留排队消息和草稿':selectedThread?.stop_reason||'当前桥接无法确认中断目标，请同步状态或在原窗口停止';
     $('stop').setAttribute('aria-label',canStop?'停止当前轮次':$('stop').title);
-    $('send').textContent=codexHandoff?(forkBusy?'接续中…':'在网页接续'):handoff?(continuation?'继续会话':'在网页继续'):terminal?'终端运行中':stop?'■ 停止':busy&&!desktopUi&&!steersInto(selectedThread)?'排队发送':'发送';
+    $('send').textContent=local?(isRunning(selectedThread)?'排队发送':'发送'):codexHandoff?(forkBusy?'接续中…':'在网页接续'):handoff?(continuation?'继续会话':'在网页继续'):terminal?'终端运行中':stop?'■ 停止':busy&&!desktopUi&&!steersInto(selectedThread)?'排队发送':'发送';
     $('reply').placeholder=handoff?'输入要接着做的事…':'输入下一步…';
   }
   // In the CLI workspace, short of room in the composer's row, things give way in turn until the model name is whole: text first (the rings'
@@ -4531,11 +4543,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     finally{renameBusy=false;$('renameSave').disabled=false;$('renameCancel').disabled=false}
   };
   let forkBusy=false,forkSource=null;
-  $('forkThread').onclick=()=>openForkDialog(false);
+  $('forkThread').onclick=()=>openForkDialog(localCodex());
   function openForkDialog(continuing){
     if(forkBusy||!selectedThread)return;
     forkSource={id:selectedThread.id,machine:currentMachine,continuing};
-    $('forkConfirmTitle').textContent=continuing?'在网页接续 Codex？':'分叉会话？';
+    $('forkConfirmTitle').textContent=continuing&&!localCodex()?'在网页接续 Codex？':'分叉会话？';
     $('forkConfirm').textContent=continuing?'创建并打开':'确认分叉';
     $('forkConfirmDescription').textContent='保留「'+(selectedThread.title||'当前会话')+'」的历史，创建一条独立的新会话。原会话会保留，不会自动发送指令。';
     if(continuing)$('forkConfirmDescription').textContent='新分支会保留已完成的对话历史。之后的消息不会写回原窗口。文字草稿会复制过来，不会自动发送，附件留在原会话。';
@@ -5596,13 +5608,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     void submitDirect($('importFullContinuation'),composeError,'immediate');
   };
   $('openContinuation').onclick=()=>{const found=selectedThread&&latestContinuation(selectedThread.id);if(found)void openThread(found.project,found.thread)};
-  $('send').onclick=()=>{cancelRewrite();if(canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
+  $('send').onclick=()=>{cancelRewrite();if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
   function showConfirmation(){
     cancelRewrite();rewriteError('');
     $('confirmTarget').textContent=pending.kind==='new'?(pending.continueFrom?'新会话 · 接续「'+pending.title+'」':'新会话 · '+pending.projectName):'当前会话 · '+pending.title;
     $('confirmText').value=pending.text;$('confirmText').setCustomValidity('');
     const reply=pending.kind==='reply',claude=reply&&claudeCliReply(),direct=$('confirmDirectDelivery');
-    $('deliveryModes').classList.toggle('hidden',!reply);
+    $('deliveryModes').classList.toggle('hidden',!reply||pending.localCodex);
     direct.value=claude?'insert':'immediate';direct.nextElementSibling.textContent=claude?'直接插入':'立即执行';
     if(reply&&workspaceProvider==='multi'){
       const mode=claude?cliReplyMode():(isRunning(selectedThread)?'queue':'immediate');
@@ -5624,12 +5636,14 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(request.files?.some(file=>!file.data))throw new Error('文件仍在读取，请稍候再发送');if(request.files?.length&&!fileAttachmentsSupported)throw new Error('当前电脑的桥接尚不支持文件附件，请先更新桥接后重试');if(request.images?.some(image=>!image.data))throw new Error('图片仍在读取，请稍候再发送');if(request.images?.length&&!imagePasteSupported)throw new Error('当前电脑的桥接尚不支持图片，请先更新桥接后重试');
     const target=request.kind==='new'?{provider:projects.find(p=>p.id===request.projectId)?.provider}:findThread(request.threadId)?.thread||(selectedThread?.id===request.threadId?selectedThread:{id:request.threadId});
     const permission=cliBridge()?currentPermission(target):'full',assumed=target?.permission||'full';
-    return JSON.stringify({text:request.text,confirmed:true,mode,...thinkingPayload(request),
+    const local=request.localCodex===true;
+    if(local&&!localCodex(target))throw new Error('本地会话状态已变化，请刷新后重新发送');
+    return JSON.stringify({text:request.text,confirmed:true,mode,...(local?{codex_local:true}:thinkingPayload(request)),
       ...(request.images?.length?{images:request.images.map(({id,name,type,data})=>({id,name,type,data}))}:{}),
       ...(request.files?.length?{files:request.files.map(({id,name,type,data})=>({id,name,type,data}))}:{}),
-      ...(permission!==assumed?{permission}:{}),
-      ...(request.speedChoice??speedPayload(target?.provider,request.model||target?.model)),
-      ...(request.model?{model:request.model}:{}),
+      ...(!local&&permission!==assumed?{permission}:{}),
+      ...(local?{}:request.speedChoice??speedPayload(target?.provider,request.model||target?.model)),
+      ...(!local&&request.model?{model:request.model}:{}),
       ...(request.mentions?.length?{mentions:request.mentions}:{}),
       ...(request.continueFrom?{continue_from:request.continueFrom}:{}),
       ...(request.nativeImport?{native_import:true}:{})});
@@ -5726,6 +5740,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       request.priorUserIds=(cachedThreadEntry(request.threadId)?.messages||[])
         .filter(item=>item.role==='user'&&!item.pending&&item.text===request.text).map(item=>item.id);
     }
+    if(request.localCodex)mode='queue';
     const path=submitPath(request),body=JSON.parse(submitBody(mode,request));
     const send=nextMode=>api(path,{machine:request.source.machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,mode:nextMode})});
     const submittedEditor=$(request.source.editor);
@@ -5739,6 +5754,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(mode==='insert'){error.message='桥接不支持当前模型或直接插入方式。消息未排队，请检查桥接版本或手动选择排队。';throw error}
       if(mode!=='steer')throw error;
       data=await send('queue');
+    }finally{
+      // The local writer may change before the bridge sees the request.
+      // Restore an unacknowledged draft without replacing new text or changing threads.
+      if(!data&&request._draftClearedOnSubmit&&submissionCurrent(request)&&submittedEditor.value===''){
+        submittedEditor.value=request.source.editorText;resizeReply();refreshComposerMode();
+      }
     }
     recordAcceptedSubmission(data,request);
     // Clearing a successfully submitted editor must not depend on a background
