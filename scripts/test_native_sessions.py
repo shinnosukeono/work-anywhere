@@ -924,13 +924,13 @@ class NativeTests(unittest.TestCase):
     def test_gemini_discover_marks_desktop_app_conversations(self):
         import sqlite3
         with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
-            project = Path(directory) / 'proj'
+            project = Path(directory) / '项目 空格'
             project.mkdir()
             for store, conv in [('antigravity', 'desk-1'), ('antigravity-cli', 'cli-1')]:
                 base = Path(directory) / '.gemini' / store
                 (base / 'conversations').mkdir(parents=True)
                 (base / 'conversations' / (conv + '.db')).write_text('')
-                with sqlite3.connect(base / 'conversation_summaries.db') as db:
+                with closing(sqlite3.connect(base / 'conversation_summaries.db')) as db, db:
                     db.execute('CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, workspace_uris TEXT, status TEXT, last_modified_time TEXT, parent_conversation_id TEXT, nesting_depth INTEGER)')
                     db.execute('INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?)',
                                (conv, conv, json.dumps([project.as_uri()]), 'CASCADE_RUN_STATUS_IDLE', '2026-12-05T02:56:12Z', '', 0))

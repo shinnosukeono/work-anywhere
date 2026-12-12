@@ -16,6 +16,7 @@ import time
 import uuid
 import weakref
 from datetime import datetime
+from urllib.request import url2pathname
 from urllib.parse import urlsplit, unquote
 
 HOME = Path.home()
@@ -1300,7 +1301,7 @@ def gemini_discover():
                     native = base / 'conversations' / (row['conversation_id'] + '.db')
                     if not native.exists():
                         continue
-                    roots = [project_root(unquote(urlsplit(uri).path)) for uri in json.loads(row['workspace_uris'])]
+                    roots = [project_root(url2pathname(urlsplit(uri).path)) for uri in json.loads(row['workspace_uris'])]
                     cwd = next((root for root in roots if root), None)
                     if not cwd:
                         continue
