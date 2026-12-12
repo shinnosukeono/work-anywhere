@@ -69,6 +69,16 @@ const model={codex:['gpt-5.5','GPT-5.5'],claude:['claude-opus-4-6','Claude Opus 
   const {page,ctx}=await start({provider,desktop});
   for(const width of [320,390]){
    await page.setViewportSize({width,height:844});await page.fill('#reply','这是我还没有发送的草稿');
+   // Desktop bridges keep their upstream single-row composer; compact rows are CLI-only.
+   if(desktop){
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    const r=await layout(page);
+    assert.deepEqual([r.compact,r.overlaps,r.inside,r.overflow],[false,[],true,false],JSON.stringify({provider,desktop,width,r}));
+    assert.equal(await page.locator('#draftActionsButton').isVisible(),false);
+    assert.equal(await page.inputValue('#reply'),'这是我还没有发送的草稿');
+    await page.screenshot({path:path.join(out,provider+'-desktop-'+width+'.png'),animations:'disabled'});
+    continue;
+   }
    await page.waitForFunction(()=>document.querySelector('#reply').nextElementSibling.hasAttribute('data-compact'));
    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
    const r=await layout(page);assert.equal(r.compact,true,JSON.stringify({provider,desktop,width,r}));assert.equal(r.cut,false,provider+' model at '+width);assert(r.titleWidth>=60,JSON.stringify({provider,desktop,width,r}));assert.deepEqual(r.overlaps,[],JSON.stringify({provider,desktop,width,r}));assert.equal(r.inside,true,JSON.stringify({provider,desktop,width,r}));assert.equal(r.overflow,false);
@@ -157,7 +167,7 @@ const model={codex:['gpt-5.5','GPT-5.5'],claude:['claude-opus-4-6','Claude Opus 
  }
  // Wide layouts keep inline tools, and every theme uses the same compact geometry.
  {
-  const {page,ctx}=await start({provider:'claude',width:320});await page.click('#back');
+  const {page,ctx}=await start({provider:'claude',width:320});await page.click('#back');await page.click('#quickChatToggle');
   await page.waitForFunction(()=>document.querySelector('.quick-compose-actions').hasAttribute('data-compact'));
   assert.equal(await page.locator('#quickModelLabel').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,'homepage model stays readable too');
   await page.fill('#quickReply','未发送的普通会话');await page.click('#quickClear');assert.equal(await page.inputValue('#quickReply'),'');await ctx.close();
