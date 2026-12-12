@@ -616,6 +616,21 @@ def local_claude_sessions():
     return found
 
 
+@lru_cache(maxsize=2)
+def _codex_index_names(path, signature):
+    # Legacy rollouts keep explicit names in this append-only index, not threads.name.
+    names = {}
+    with path.open(encoding='utf-8', errors='replace') as handle:
+        for line in handle:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue  # including a partial last line during a rename
+            if isinstance(entry, dict) and isinstance(entry.get('id'), str) and isinstance(entry.get('thread_name'), str):
+                names[entry['id']] = entry['thread_name'].strip()
+    return names
+
+
 def discover():
     found = []
     seen_claude = set()
@@ -642,6 +657,12 @@ def discover():
             CACHE.pop(stale, None)
     state = HOME / '.codex/state_5.sqlite'
     if state.exists():
+        index = state.with_name('session_index.jsonl')
+        try:
+            stamp = index.stat()
+            indexed_names = _codex_index_names(index, (stamp.st_ino, stamp.st_size, stamp.st_mtime_ns))
+        except OSError:
+            indexed_names = {}
         try:
             with closing(sqlite3.connect(state.as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
                 db.row_factory = sqlite3.Row
@@ -660,9 +681,11 @@ def discover():
                         except OSError:
                             pass
                     # The name the VS Code sidebar shows when there is one, else the first prompt; one line either way.
-                    title = codex_user_text((named and row['name']) or row['title'] or '').strip()
+                    name = ((named and row['name']) or indexed_names.get(row['id']) or '').strip()
+                    title = name or codex_user_text(row['title'] or '').strip()
                     found.append({'id': row['id'], 'native_id': row['id'], 'provider': 'codex', 'cwd': cwd,
-                                  'title': title.splitlines()[0][:100] if title else 'Codex 会话', 'updated_at': updated,
+                                  'title': title.splitlines()[0][:200 if name else 100] if title else 'Codex 会话',
+                                  'codex_named': bool(name), 'updated_at': updated,
                                   'model': row['model'] or 'default', 'resumable': True, 'archived': bool(row['archived']),
                                   'native_path': rollout_path, 'external_active': False,
                                   'native_last_message_at': last_transcript_message(rollout_path, 'codex'),

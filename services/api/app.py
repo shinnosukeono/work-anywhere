@@ -442,7 +442,9 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             if p_prov not in allowed_provs:
                 continue
             raw_threads = proj.get("threads") if isinstance(proj.get("threads"), list) else []
-            my_threads = [t for t in raw_threads if isinstance(t, dict) and t.get("id") in owned]
+            # A terminal handoff includes the host's local path and native session id.
+            my_threads = [{k: v for k, v in t.items() if k != "cli_resume"}
+                          for t in raw_threads if isinstance(t, dict) and t.get("id") in owned]
             if is_guest_sandbox_project(proj.get("name", ""), sandbox):
                 entry = {
                     **proj,

@@ -52,7 +52,9 @@ STATE = json.loads(STATE_FILE.read_text(encoding='utf-8')) if STATE_FILE.exists(
 for _item in STATE['threads'].values():
     _item.setdefault('provider', 'claude')
     _item.setdefault('cwd', str(ROOT))
-    _item.setdefault('native_id', _item['id'])
+    # A web-created Codex thread has no native id until thread/start succeeds.
+    if _item['provider'] != 'codex' or _item.get('imported'):
+        _item.setdefault('native_id', _item['id'])
 MODELS = [{'id': 'default', 'name': 'Claude Code 默认'}, {'id': 'sonnet', 'name': 'Claude Sonnet'}, {'id': 'opus', 'name': 'Claude Opus'}, {'id': 'haiku', 'name': 'Claude Haiku'}]
 ACCOUNT = ClaudeAccount(CONFIG['claude'], str(ROOT), state_file=STATE_FILE.with_name('claude-usage.json'))
 GEMINI_ACCOUNT = GeminiAccount(CONFIG['gemini'], str(ROOT)) if GEMINI and CONFIG.get('gemini') else None
@@ -401,6 +403,21 @@ def model_catalog():
     return result + (native_sessions.models() if MULTI else []) + (gemini_models() if GEMINI else [])
 
 
+def codex_session_id(item):
+    native_id = item.get('native_id')
+    if (item.get('provider') == 'codex' and item.get('resumable') and isinstance(native_id, str)
+            and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', native_id)):
+        return native_id
+
+
+def codex_cli_resume(item):
+    native_id = codex_session_id(item)
+    path, cwd = item.get('native_path'), item.get('cwd')
+    if not native_id or item.get('archived') or not cwd or not path or not Path(path).is_file():
+        return None
+    return {'session_id': native_id, 'command': 'cd -- ' + shlex.quote(cwd) + ' && codex resume ' + native_id}
+
+
 def gemini_cli_resume(item):
     """Use the actual agy id, not the web thread id; quote the machine's paths for a shell."""
     native_id = item.get('native_id')
@@ -477,19 +494,26 @@ def snapshot():
             thread['last_message_at'] = last_message
         if item.get('archived'):
             thread['title'] += ' · 已归档'
+            thread['archived'] = True
         if item.get('desktop_only'):
             thread['desktop_only'] = True
             if provider == 'gemini':
                 thread['native_import_available'] = True
         if item.get('continued_from'):
             thread['continued_from'] = item['continued_from']  # the desktop-app conversation this web session carries on
+        resume_info = None
         if provider == 'gemini':
             thread['history_rev'] = native_sessions.GEMINI_HISTORY_REV
             if item.get('native_import_source') or item.get('gemini_import'):
                 thread['native_import'] = True
             resume_info = gemini_cli_resume(item)
-            if resume_info:
-                thread['cli_resume'] = resume_info
+        elif provider == 'codex':
+            if item.get('codex_name_pending') and item.get('resumable'):
+                thread['codex_name_pending'] = True
+            if not active:
+                resume_info = codex_cli_resume(item)
+        if resume_info:
+            thread['cli_resume'] = resume_info
         # Running in a terminal or editor on this machine: submit() turns away even a queued reply.
         if item.get('external_active'):
             thread['external_active'] = True
@@ -550,6 +574,17 @@ def refresh_native():
                 changed_threads.add(item['id'])
             else:
                 active = any(j['thread_id'] == item['id'] and j['status'] == 'running' for j in STATE['jobs'].values())
+                # Ignore scans started before the write. A later CLI rename may already
+                # have replaced our name by the first scan after a successful write.
+                if source.get('codex_named') and not item.get('codex_name_pending'):
+                    synced_at = item.get('codex_name_synced_at')
+                    if item.get('title_override') == source['title'] or (synced_at and synced_at <= scanned_at):
+                        item.pop('title_override', None)
+                        item.pop('codex_name_synced_at', None)
+                        changed_threads.add(item['id'])
+                    if not item.get('title_override') and item['title'] != source['title']:
+                        item['title'] = source['title']
+                        changed_threads.add(item['id'])
                 for field in (['native_path', 'cwd', 'archived', 'external_active'] + (['desktop_only'] if source['provider'] == 'gemini' else [])
                               + (['local_open'] if 'local_open' in source else [])
                               + (['native_last_message_at'] if source.get('native_last_message_at') else [])
@@ -877,7 +912,7 @@ def create_thread(payload, project):
     if not Path(cwd).is_dir():
         raise ValueError('项目目录已不存在，只能查看历史')
     title, thread_id = title.strip(), str(uuid.uuid4())
-    # A name given is kept like a rename (title_override): native discovery and later turns never replace it.
+    # A named Codex session will publish its title once its first turn creates a native record.
     STATE['threads'][thread_id] = {'id': thread_id, 'title': title or '新会话', 'updated_at': time.time(), 'model': model,
                                    'resumable': False, 'messages': [], 'provider': provider, 'cwd': cwd,
                                    'permission': 'full' if provider == 'gemini' else permission,
@@ -1407,7 +1442,11 @@ def execute(job):
                             continue
                         result = {'is_error': True, 'error': message}
                         break
-                    codex_thread_id = event.get('result', {}).get('thread', {}).get('id') or codex_thread_id
+                    returned_id = event.get('result', {}).get('thread', {}).get('id')
+                    if not returned_id and not resume:
+                        result = {'is_error': True, 'error': 'Codex 未返回新会话 ID，消息未发送'}
+                        break
+                    codex_thread_id = returned_id or codex_thread_id
                     with LOCK:
                         item['native_id'] = codex_thread_id
                         if job['model'] == 'default' and event['result'].get('model'):
@@ -1446,6 +1485,8 @@ def execute(job):
                     turn_id = (event.get('result') or {}).get('turn', {}).get('id')
                     with LOCK:
                         item['resumable'] = True  # Codex writes the thread's rollout once its first turn starts
+                        if not resume and item.get('title_override'):
+                            queue_codex_name(item)
                         save({})
                     if turn_id:
                         interrupt = {'id': 4, 'method': 'turn/interrupt', 'params': {'threadId': codex_thread_id, 'turnId': turn_id}}
@@ -2254,6 +2295,7 @@ def fork_codex_thread(thread_id, title):
             item.update(title=title, title_override=title, continued_from=thread_id, imported=True, codex_parents=parents,
                         cwd=cwd, updated_at=time.time(), model=source.get('model') or result.get('model') or 'default',
                         native_path=branch.get('path') or '', resumable=True, permission=source.get('permission', 'full'))
+            queue_codex_name(item)
             save({'projects': True, 'history': True}, thread_ids={tid})
         return {'thread_id': tid, 'title': title, 'continued_from': thread_id}
     except codex_native.CodexRpcError as error:
@@ -2263,8 +2305,60 @@ def fork_codex_thread(thread_id, title):
             _CODEX_FORKS.discard(thread_id)
 
 
+CODEX_NAME_WAKE = threading.Event()
+
+
+def queue_codex_name(item):
+    """Under LOCK, persist rename intent with the caller's next save. Never send a prompt as a name."""
+    if item.get('provider') == 'codex' and item.get('title_override'):
+        item.pop('codex_name_synced_at', None)
+        item['codex_name_pending'] = True
+        CODEX_NAME_WAKE.set()
+
+
+def sync_codex_names():
+    """One writer, independent of turn execution. A slow CLI must not hold the bridge lock."""
+    with LOCK:
+        pending = [tid for tid, item in STATE['threads'].items() if item.get('codex_name_pending')]
+    retry = False
+    for tid in pending:
+        with LOCK:
+            item = STATE['threads'].get(tid)
+            if not item or not item.get('codex_name_pending'):
+                continue
+            native_id, name = codex_session_id(item), item.get('title_override')
+            if not native_id or not name:
+                continue  # A named empty session wakes us again at its first turn.
+        try:
+            codex_native.rpc_call(native_sessions.codex_binary(), 'thread/name/set',
+                                  {'threadId': native_id, 'name': name}, timeout=6)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            print('Codex name sync deferred:', tid, type(exc).__name__, flush=True)
+            retry = True
+            continue
+        with LOCK:
+            # A second rename or replacement thread may have arrived while the RPC ran.
+            if (STATE['threads'].get(tid) is item and codex_session_id(item) == native_id
+                    and item.get('title_override') == name):
+                item.pop('codex_name_pending', None)
+                item['codex_name_synced_at'] = time.time()
+                save({'projects': True}, thread_ids={tid})
+    return retry
+
+
+def codex_name_worker():
+    while True:
+        CODEX_NAME_WAKE.clear()  # also scan persisted pending names once at startup
+        try:
+            retry = sync_codex_names()
+        except Exception as exc:
+            print('Codex name sync failed:', type(exc).__name__, flush=True)
+            retry = True
+        CODEX_NAME_WAKE.wait(60 if retry else None)
+
+
 def rename_thread(thread_id, title):
-    """Persist a Work Anywhere display name without editing the native conversation."""
+    """Save the display name immediately, even while native Codex is unavailable."""
     if not isinstance(title, str) or not title.strip() or len(title) > 200 or re.search(r'[\x00-\x1f\x7f]', title):
         raise ValueError('请输入 1 至 200 字的单行会话名称')
     title = title.strip()
@@ -2272,9 +2366,11 @@ def rename_thread(thread_id, title):
         item = STATE['threads'].get(thread_id)
         if item is None:
             raise KeyError(thread_id)
-        if item.get('title_override') != title or item['title'] != title:
+        # Re-saving a pre-sync web alias explicitly requests its first native write.
+        if item.get('title_override') != title or item['title'] != title or codex_session_id(item):
             item.pop('untitled', None)  # named now: its first message no longer names it
             item.update(title=title, title_override=title)
+            queue_codex_name(item)
             save({'projects': True}, thread_ids={thread_id})
     return {'ok': True, 'title': title}
 
@@ -3043,6 +3139,8 @@ if __name__ == '__main__':
     os.umask(0o077)
     fail_interrupted_jobs()
     refresh_native()
+    if MULTI:
+        threading.Thread(target=codex_name_worker, daemon=True).start()
     threading.Thread(target=native_monitor, daemon=True).start()
     threading.Thread(target=preread_worker, daemon=True).start()
     threading.Thread(target=active_thread_monitor, daemon=True).start()

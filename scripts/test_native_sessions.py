@@ -327,8 +327,20 @@ class NativeTests(unittest.TestCase):
                 db.executemany('INSERT INTO threads VALUES (?,?,?,?,?,?,?,?,?)', [
                     ('named', str(Path(directory) / 'proj'), 'first prompt', 1, 'gpt', 0, 'vscode', None, '修复缓存'),
                     ('long', str(Path(directory) / 'proj'), 'line one\nline two ' + 'x' * 300, 1, 'gpt', 0, 'vscode', None, None)])
-            titles = {i['id']: i['title'] for i in native.discover() if i['provider'] == 'codex'}
-        self.assertEqual(titles, {'named': '修复缓存', 'long': 'line one'})
+            index = Path(directory) / '.codex/session_index.jsonl'
+            index.write_text('{"id":"named","thread_name":"old"}\n')
+            rows = {i['id']: i for i in native.discover() if i['provider'] == 'codex'}
+            self.assertEqual(rows['named']['title'], '修复缓存')
+            self.assertTrue(rows['named']['codex_named'])
+            self.assertEqual(rows['long']['title'], 'line one')
+            self.assertFalse(rows['long']['codex_named'])
+            # On a legacy session, /rename updates the name index and leaves threads.name NULL.
+            with index.open('a') as out:
+                out.write('{"id":"long","thread_name":"old"}\n')
+                out.write(json.dumps({'id':'long','thread_name':'改' * 200}) + '\n{"partial":')
+            updated = next(i for i in native.discover() if i['id'] == 'long')
+            self.assertTrue(updated['codex_named'])
+            self.assertEqual(updated['title'], '改' * 200)
 
     def test_home_scope(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):

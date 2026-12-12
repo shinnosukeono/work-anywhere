@@ -3047,6 +3047,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   function threadSubtitle(project,thread,suffix=''){
     const parts=[project?.name||agentName,shortThreadDevice(threadMachineLabel(project,thread))];
+    if(thread?.codex_name_pending)parts.unshift('名称待同步');
     if(suffix&&suffix!=='自动同步中')parts.push(suffix);
     return parts.join(' · ');
   }
@@ -4505,7 +4506,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }catch{}
   }
   let renameSource=null,renameBusy=false;
-  $('renameThread').onclick=()=>{if(!selectedThread||renameBusy)return;renameSource={id:selectedThread.id,machine:currentMachine};$('renameInput').value=selectedThread.title||'';$('renameError').textContent='';$('renameDialog').showModal();$('renameDialog').focus({preventScroll:true})};
+  $('renameThread').onclick=()=>{
+    if(!selectedThread||renameBusy)return;
+    renameSource={id:selectedThread.id,machine:currentMachine};
+    const title=selectedThread.title||'';
+    $('renameInput').value=selectedThread.archived&&title.endsWith(archivedSuffix)?title.slice(0,-archivedSuffix.length):title;
+    $('renameError').textContent='';$('renameDialog').showModal();$('renameDialog').focus({preventScroll:true});
+  };
   $('renameCancel').onclick=()=>{$('renameDialog').close();renameSource=null};
   $('renameSave').onclick=async()=>{
     const source=renameSource,title=$('renameInput').value.trim();if(renameBusy||!source)return;if(!title){$('renameInput').reportValidity();return}
