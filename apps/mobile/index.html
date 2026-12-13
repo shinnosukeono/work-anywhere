@@ -3451,7 +3451,6 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const handoff=Boolean(selectedThread?.desktop_only),terminal=!handoff&&!local&&cliMode()&&Boolean(selectedThread?.external_active);
     // While the desktop app works on it, a web session would be a second agent in the same folder.
     const desktopBusy=handoff&&cliBridge()&&Boolean(selectedThread.external_active),continuation=(handoff||codexHandoff||local)&&cliBridge()?latestContinuation(selectedThread.id):null;
-    $('handoffNote').classList.toggle('hidden',!handoff&&!codexHandoff&&!local&&!localState);
     const nativeImport=handoff&&cliBridge()&&selectedThread.native_import_available;
     const legacyImport=nativeImport&&continuation&&!continuation.thread.native_import;
     const origin=nativeImport?'这条会话来自 Antigravity 桌面版。':'这条会话在 Antigravity（VS Code）中创建，网页不能直接续接。';
@@ -3463,8 +3462,10 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(local||localState){
       const status={sending:'正在发送到本地',checking:'正在确认送达，请勿重复发送',queued:'已排队，等待本地处理',inProgress:'本地正在执行'};
       $('handoffText').textContent=!local?'请在电脑上重新打开原会话，确认消息状态。':
-        (status[localState]||(selectedThread.external_active?'本地正在执行，新消息将排队':'继续原会话'))+'。模型、权限和审批跟随本地 Codex。';
+        status[localState]||(selectedThread.external_active?'本地正在执行，新消息将排队':'');
     }
+    const showHandoff=handoff||codexHandoff||continuation||((local||localState)&&$('handoffText').textContent);
+    $('handoffNote').classList.toggle('hidden',!showHandoff);
     $('importFullContinuation').classList.toggle('hidden',!legacyImport||desktopBusy);
     $('importFullContinuation').disabled=directBusy;
     $('openContinuation').classList.toggle('hidden',!continuation);

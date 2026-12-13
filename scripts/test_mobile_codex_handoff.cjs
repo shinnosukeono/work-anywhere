@@ -57,6 +57,7 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
     original.can_queue_codex=true;
     await page.evaluate(()=>loadProjects(true));
     await page.waitForFunction(()=>document.querySelector('#modelButtonLabel').textContent==='跟随本地');
+    assert.equal(await page.isVisible('#handoffNote'),false,'no idle notice in the desktop layout');
     await page.fill('#reply','原窗口继续');
     await page.click('#send');
     await page.waitForSelector('#confirmDialog[open]');
@@ -128,7 +129,11 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    Object.assign(original,{local_open:true,can_queue_codex:true,can_fork_codex:true});
    await page.evaluate(()=>loadProjects(true));
    assert.equal(await page.innerText('#send'),'发送');
-   assert.match(await page.innerText('#handoffText'),/继续原会话.*权限.*本地/);
+   assert.equal(await page.textContent('#handoffText'),'');
+   assert.equal(await page.isVisible('#openContinuation'),true,'keep the existing branch shortcut');
+   created=false;
+   await page.evaluate(()=>loadProjects(true));
+   assert.equal(await page.isVisible('#handoffNote'),false,'no idle notice or empty space above the composer');
    assert.equal(await page.innerText('#modelButtonLabel'),'跟随本地');
    assert.equal(await page.isVisible('#threadSpeedButton'),false);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -157,7 +162,8 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    original.codex_local_state='queued';
    await page.evaluate(()=>queueSync({projects:true}));
    await page.waitForFunction(()=>selectedThread?.codex_local_state==='queued');
-   assert.match(await page.innerText('#handoffText'),/等待本地处理/);
+   assert.equal(await page.isVisible('#handoffNote'),true);
+   assert.equal(await page.innerText('#handoffText'),'已排队，等待本地处理');
    Object.assign(original,{external_active:false,status:{type:'idle'},can_queue_codex:false,local_open:false});
    delete original.codex_local_state;
    await page.evaluate(()=>queueSync({projects:true}));
