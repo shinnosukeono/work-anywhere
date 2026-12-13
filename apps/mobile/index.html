@@ -3433,7 +3433,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     return Boolean(thread&&cliMode()&&!thread.desktop_only&&!thread.external_active&&(isRunning(thread)||thread.queued_count));
   }
   function localCodex(thread=selectedThread){
-    return cliBridge()&&thread?.provider==='codex'&&thread.can_queue_codex===true;
+    // A native bridge can serve either layout. Only the owner gets this capability.
+    return cliMode()&&thread?.provider==='codex'&&thread.can_queue_codex===true;
   }
   function canContinueCodex(){
     return cliBridge()&&selectedThread?.provider==='codex'&&selectedThread.can_fork_codex===true&&

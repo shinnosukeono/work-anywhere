@@ -5,7 +5,7 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
 (async()=>{
  const browser=process.env.TEST_WEBKIT?await webkit.launch():await chromium.launch({executablePath:process.env.CHROME_PATH});
  try{
-  for(const width of [320,390,1280]){
+  for(const [width,desktop] of [[320,false],[390,false],[1280,false],[390,true]]){
    const page=await browser.newPage({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700});
    page.setDefaultTimeout(6000);
    const errors=[], posts=[];
@@ -29,7 +29,7 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
       {id:'b',provider:'codex',name:'Beta',reasoning_efforts:['low','high','xhigh'],default_effort:'high',fast_tier:'priority'}
      ]}});
     }
-    if(path.endsWith('/projects'))return route.fulfill({json:{provider:'multi',machine:'217',machines:[{id:'217',label:'217'}],
+    if(path.endsWith('/projects'))return route.fulfill({json:{provider:'multi',desktop_ui:desktop,machine:'217',machines:[{id:'217',label:'217'}],
      providers:[{id:'codex',ready:true}],projects:[{id:'project',name:'demo',root:'/demo',provider:'codex',threads:[
       original,...(created?[{id:branch,provider:'codex',title:'新分支',model:'a',continued_from:source,status:{type:'idle'},updated_at:120}]:[])]}]}});
     if(req.method()==='POST'){
@@ -50,6 +50,27 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    await page.waitForFunction(()=>projects.length&&modelList?.length);
    const open=()=>page.evaluate(id=>{const f=findThread(id);return openThread(f.project,f.thread)},source);
    await open();
+   if(desktop){
+    // A native owner can have the desktop layout. Keep confirmation and require the advertised queue.
+    assert.equal(await page.evaluate(()=>cliBridge()),false);
+    assert.notEqual(await page.innerText('#modelButtonLabel'),'跟随本地');
+    original.can_queue_codex=true;
+    await page.evaluate(()=>loadProjects(true));
+    await page.waitForFunction(()=>document.querySelector('#modelButtonLabel').textContent==='跟随本地');
+    await page.fill('#reply','原窗口继续');
+    await page.click('#send');
+    await page.waitForSelector('#confirmDialog[open]');
+    assert.equal(posts.length,0);
+    assert.equal(await page.isVisible('#deliveryModes'),false);
+    acceptLocal=true;
+    await page.click('#confirmSend');
+    await page.waitForSelector('#confirmDialog[open]',{state:'hidden'});
+    assert.equal(posts.length,1);
+    assert.equal(posts[0].path,'/api/codex/threads/'+source+'/turns');
+    assert.deepEqual(posts[0].body,{text:'原窗口继续',confirmed:true,mode:'queue',codex_local:true});
+    assert.equal(await page.evaluate(()=>selectedThread.id),source);
+    assert.deepEqual(errors,[]);await page.close();continue;
+   }
    assert.match(await page.innerText('#threadProject'),/名称待同步/);
    await page.click('#cliResumeButton');
    assert.equal(await page.inputValue('#cliResumeCommand'),original.cli_resume.command);
@@ -145,6 +166,6 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    assert.notEqual(await page.innerText('#modelButtonLabel'),'跟随本地');
    assert.deepEqual(errors,[]);await page.close();
   }
-  console.log('PASS 320/390/1280 Codex local queue, native resume, name sync, explicit fork, drafts and release');
+  console.log('PASS 320/390/1280 Codex local queue in both layouts, native resume, name sync, explicit fork, drafts and release');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});
