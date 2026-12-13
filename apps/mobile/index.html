@@ -288,6 +288,9 @@
     .markdown ul,.markdown ol{padding-left:1.5em;margin:.5em 0 .8em}
     .markdown li+li{margin-top:.25em}
     .markdown li>p{margin-bottom:.3em}
+    .message-body.markdown .wa-file-download{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;gap:4px;width:auto;min-height:32px;margin:2px 0 2px 8px;padding:4px 10px;color:var(--accent);border:1px solid currentColor;border-radius:9px;background:transparent;font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+    .message-body.markdown .wa-file-download:before{content:"↓";font-size:16px}
+    .message-body.markdown .wa-file-download:disabled{opacity:.65}
     .markdown a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
     .markdown blockquote{margin:.8em 0;padding:8px 16px;border-left:3px solid var(--quote-line);border-radius:0 12px 12px 0;background:var(--quote-bg);color:var(--ink-2)}
     .markdown blockquote>:last-child{margin-bottom:0}
@@ -2494,12 +2497,49 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }
     return [text.slice(0,splitAt),text.slice(splitAt)];
   }
+  function addFileDownloads(body){
+    for(const link of body.querySelectorAll('a[data-preview-path]')){
+      if(link.nextElementSibling?.classList.contains('wa-file-download'))continue;
+      const path=link.dataset.previewPath.replace(/:\d+(?::\d+)?$/,'');
+      if(!/\.(docx|xlsx|pptx|pdf|png|jpe?g|gif|webp|csv|tsv|md|txt|zip|odt|ods|odp|rtf)$/i.test(path))continue;
+      const name=path.split(/[\\/]/).pop();
+      const button=document.createElement('button');
+      button.type='button';button.className='wa-file-download';button.textContent='下载';
+      button.setAttribute('aria-label','下载 '+name);
+      link.after(button);
+      if(/\.(docx|xlsx|pptx|zip|odt|ods|odp|rtf|tsv)$/i.test(path)){
+        link.setAttribute('href','#download');
+        link.onclick=e=>{e.preventDefault();e.stopPropagation();button.click()};
+      }
+      button.onclick=async e=>{
+        e.preventDefault();e.stopPropagation();
+        const node=link.closest('.bubble'),thread=node?._assetThread||selectedThread?.id;
+        if(!thread||thread!==selectedThread?.id){composeError('请先打开文件所在会话');return}
+        const machine=node?._assetMachine||threadMachineOf(thread)||currentMachine;
+        const endpoint=/\.pdf$/i.test(path)?'pdf':'download';
+        const url=machineUrl('/api/codex/threads/'+encodeURIComponent(thread)+'/'+endpoint+'?download=1&path='+encodeURIComponent(path),machine);
+        button.disabled=true;button.textContent='下载中…';
+        try{
+          const res=await fetch(url,{cache:'no-store',redirect:'error'});
+          if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error==='Not found'?'该设备的桥接需要更新':err.error||'文件下载失败')}
+          if(!/^attachment\b/i.test(res.headers.get('Content-Disposition')||''))throw Error('未收到文件，请重新登录后重试');
+          const blob=await res.blob(),a=document.createElement('a');
+          a.href=URL.createObjectURL(blob);a.download=name;
+          document.body.append(a);a.click();a.remove();
+          setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+          button.textContent='已请求下载';
+        }catch(err){button.textContent='重试';composeError(err.message||'下载失败，请检查设备连接')}
+        finally{button.disabled=false;setTimeout(()=>{if(!button.disabled)button.textContent='下载'},2200)}
+      };
+    }
+  }
   function renderMarkdownBody(body,text,streaming){
     if(!markdown){body.textContent=text;return}
     body.classList.add('markdown');
     if(!streaming){
       body._stableText=null;body._tailText=null;
       body.innerHTML=markdown.render(text||'');
+      addFileDownloads(body);
       return;
     }
     let stableBox=body.querySelector(':scope > .md-stable'),tailBox=body.querySelector(':scope > .md-tail');
@@ -2525,6 +2565,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       tailBox.innerHTML=tail?markdown.render(tail):'';
       body._tailText=tail;
     }
+    addFileDownloads(body);
   }
   const forwardIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>';
   function bindMessageAction(button,action){
@@ -3165,12 +3206,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 
   function refreshModelPicker(){fillModels($('modelSelect'),modelPreference(selectedThread?.id)||selectedThread?.model||'');syncModelButton();renderPermission();syncQuickModelUI()}
   function modelStatus(text){$('modelStatus').textContent=text;$('modelStatus').classList.toggle('hidden',!text)}
+  const machineModelsReadAt=new Map();
   function ensureModelsForMachine(mId){
-    if(machineModels.has(mId))return Promise.resolve(machineModels.get(mId));
+    if(machineModels.has(mId)&&Date.now()-(machineModelsReadAt.get(mId)||0)<30000)return Promise.resolve(machineModels.get(mId));
     if(machineModelReqs.has(mId))return machineModelReqs.get(mId);
     const req=api('/api/codex/models',{machine:mId}).then(data=>{
       if(Array.isArray(data.models)&&data.models.length){
-        machineModels.set(mId,data.models);
+        machineModels.set(mId,data.models);machineModelsReadAt.set(mId,Date.now());
         if(mId===currentMachine){modelList=data.models;modelStatus('')}
         refreshModelPicker();
         return data.models;
@@ -3191,7 +3233,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       return modelRequest;
     }
     const ids=activeMachineIds();
-    const missing=ids.filter(id=>!machineModels.has(id));
+    const missing=ids.filter(id=>!machineModels.has(id)||Date.now()-(machineModelsReadAt.get(id)||0)>=30000);
     if(modelList&&!missing.length)return Promise.resolve();
     if(modelRequest)return modelRequest;
     modelRequest=Promise.allSettled(ids.map(id=>ensureModelsForMachine(id))).then(()=>{
