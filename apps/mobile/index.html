@@ -2970,6 +2970,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }
     if(data.op==='done'||data.op==='message'){
       const targetId=data.final_id||data.id;
+      // A separate task_complete event can repeat an answer sent in an earlier batch.
+      // The native history knows whether this fallback is the only copy of the reply.
+      if(selectedThread?.provider==='codex'&&data.op==='done'&&/:line:\d+:final$/.test(targetId)){
+        queueSync({history:true});return;
+      }
       if(data.role==='user'&&(data.text||data.attachments?.length))reconcilePending(activeThreadId,[{id:targetId,role:'user',text:data.text||'',phase:data.phase,attachments:data.attachments}]);
       let node=[...box.children].find(child=>child.dataset.messageId===data.id||child.dataset.messageId===targetId);
       const role=bubbleRole(data.role||node?.dataset.role||'assistant');
@@ -4409,6 +4414,16 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         }
       }
       const unconfirmed=new Set(data.unconfirmed_end_ids||[]);
+      // Clean up cached fallback replies from older clients. A real fallback immediately
+      // precedes its matching end record. The first row can straddle a page boundary.
+      if(selectedThread?.provider==='codex'){
+        for(let i=1;i<data.messages.length;i++){
+          const end=data.messages[i].id;
+          if(!/:line:\d+:end$/.test(end))continue;
+          const fallback=end.slice(0,-3)+'final';
+          if(data.messages[i-1].id!==fallback)unconfirmed.add(fallback);
+        }
+      }
       if(unconfirmed.size){
         for(const node of [...$('messages').children])if(unconfirmed.has(node.dataset.messageId))node.remove();
         const cached=cachedThreadEntry(id);if(cached)cached.messages=cached.messages.filter(item=>!unconfirmed.has(item.id));
