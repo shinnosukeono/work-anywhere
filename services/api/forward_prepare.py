@@ -61,7 +61,8 @@ def fetch_plain_source(machine, thread_id, payload):
     selected, seen_cursors, cursor = {}, set(), None
     token = machine['token_file'].read_text(encoding='ascii').strip()
     for _ in range(8):
-        query = {'limit': 100, **({'cursor': cursor} if cursor else {})}
+        # The Linux history endpoint rejects limits above 20, even for a single ID.
+        query = {'limit': 20, **({'cursor': cursor} if cursor else {})}
         request = urllib.request.Request(machine['base'] + '/threads/' + thread_id + '?' + urlencode(query),
             headers={'X-Voiceide-Bridge-Token': token, 'Accept-Encoding': 'gzip'})
         try:
@@ -72,16 +73,19 @@ def fetch_plain_source(machine, thread_id, payload):
         messages = history.get('messages')
         if not isinstance(messages, list):
             raise ForwardError(502, '源会话未返回可核对的消息记录')
+        page = {}
         for message in messages:
             if not isinstance(message, dict) or message.get('id') not in wanted: continue
             text = message.get('text')
             if not isinstance(text, str) or message.get('role') not in ('user', 'assistant'):
                 raise ForwardError(409, '所选消息不是可转发的文本消息')
             if (any(message.get(key) for key in ('attachments', 'images', 'files', 'assets', 'links', 'content'))
-                    or re.search(r'!\[|<img\b|(?:file|sandbox):|[a-zA-Z]:[\\/]|\]\(\s*(?:/|\.\.?/)', text, re.I)):
+                    or re.search(r'!\[|<img\b|(?:file|sandbox):|(?<![a-z])[a-z]:[\\/]|\]\(\s*(?:/|\.\.?/)', text, re.I)):
                 raise ForwardError(501, '此设备目前仅支持纯文本转发；所选消息含图片或文件引用，请升级桥接后转发完整内容')
-            selected[message['id']] = {'id': message['id'], 'role': message['role'], 'text': text,
-                                       'attachments': [], 'links': []}
+            page[message['id']] = {'id': message['id'], 'role': message['role'], 'text': text,
+                                   'attachments': [], 'links': []}
+        # History pages arrive newest first, but each page is in conversation order.
+        selected = {**page, **selected}
         if wanted.issubset(selected):
             return {'version': 1, 'package': {'version': 1, 'source_thread_id': thread_id,
                     'messages': list(selected.values()), 'issues': [], 'assets': []}, 'assets': []}
