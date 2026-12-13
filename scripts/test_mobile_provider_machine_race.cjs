@@ -31,7 +31,18 @@ const tid='11111111-1111-4111-a111-111111111111';
    });
    try{
     await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>accountPreferencesUser==='alice');
-    const open=async letter=>{if(await page.locator('#back').isVisible())await page.locator('#back').click();const machineButton=page.locator('#machineSwitch [data-machine="'+(letter==='B'?'b':'a')+'"]');if(await machineButton.getAttribute('aria-pressed')==='false')await machineButton.click();const filter=page.locator('#providerSwitch [data-provider="'+(letter==='B'?targetProvider:'codex')+'"]');if(await filter.getAttribute('aria-pressed')==='false')await filter.click();await page.locator('#sessionSearch').fill('Same UUID '+letter);await page.locator('.thread:visible').filter({hasText:'Same UUID '+letter}).first().click()};
+    const open=async letter=>{
+     if(await page.locator('#back').isVisible())await page.locator('#back').click();
+     const search=page.locator('#sessionSearch');
+     if(await search.isVisible())await search.press('Escape'); // Reveal the tool switch.
+     const machineButton=page.locator('#machineSwitch [data-machine="'+(letter==='B'?'b':'a')+'"]');
+     if(await machineButton.getAttribute('aria-pressed')==='false')await machineButton.click();
+     const filter=page.locator('#providerSwitch [data-provider="'+(letter==='B'?targetProvider:'codex')+'"]');
+     if(await filter.getAttribute('aria-pressed')==='false')await filter.click();
+     await page.click('#sessionSearchToggle');
+     await search.fill('Same UUID '+letter);
+     await page.locator('.thread:visible').filter({hasText:'Same UUID '+letter}).first().click();
+    };
     await open('A');await page.waitForFunction(()=>selectedThread?.provider==='codex');
     for(let n=0;!releaseGoal&&n<100;n++)await page.waitForTimeout(20);
     assert(releaseGoal,'old A Goal request must actually be pending');

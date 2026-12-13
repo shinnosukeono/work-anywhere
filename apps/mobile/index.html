@@ -345,9 +345,9 @@
     .provider-switch.machine-switch{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;border-radius:999px}
     .provider-switch.machine-switch::-webkit-scrollbar{display:none}
     .provider-switch.machine-switch[data-banner="1"]{border-radius:16px;padding:3px 4px;justify-content:flex-start}
-    .provider-switch.machine-switch[data-overflow="right"]{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 22px),transparent 100%)}
-    .provider-switch.machine-switch[data-overflow="left"]{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 100%);mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 100%)}
-    .provider-switch.machine-switch[data-overflow="both"]{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 calc(100% - 22px),transparent 100%)}
+    .provider-switch.machine-switch[data-overflow="right"]{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 8px),transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 8px),transparent 100%)}
+    .provider-switch.machine-switch[data-overflow="left"]{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 100%);mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 100%)}
+    .provider-switch.machine-switch[data-overflow="both"]{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 calc(100% - 8px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 calc(100% - 8px),transparent 100%)}
     .machine-share-btn{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;min-height:42px;padding:0;border:0;border-radius:999px;background:var(--seg-track);color:var(--ink-2);transition:background .15s,color .15s}
     .machine-share-btn svg{width:17px;height:17px}
     .machine-share-btn.is-sharing{background:var(--accent-soft);color:var(--on-accent-soft)}
@@ -1267,7 +1267,7 @@ html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .forward-messag
 /* Feishu CLI extension & compact Google-style sidebar header */
 .side-top{padding:16px 14px 10px}
 .sidebar>.side-top{padding-bottom:10px}
-.brand-row{flex-wrap:nowrap;gap:4px}
+.brand-row{container-type:inline-size;flex-wrap:nowrap;gap:4px}
 .brand-row .brand{font-size:16px;padding-left:0;letter-spacing:-.35px}
 .brand-row .brand:before{width:30px;height:30px;margin-right:7px}
 .brand-actions{gap:0}
@@ -1280,11 +1280,20 @@ html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .forward-messag
   .brand-actions .feishu-button,.brand-actions .plan-button,.brand-actions .inbox-button,.brand-row .brand-actions .settings-button{flex:0 0 34px;width:34px;height:34px;min-height:34px;padding:6px}
   .brand-actions .feishu-button svg,.brand-actions .plan-button svg,.brand-actions .inbox-button svg,.brand-row .brand-actions .settings-button svg{width:19px;height:19px}
 }
-/* Fixed-width compact device pills: always fits 4 per row, scrollable beyond 4 */
+@container (max-width:320px){
+  .brand-row .brand{font-size:min(5cqi,16px)}
+  .brand-row .brand:before{width:24px;height:24px;margin-right:5px}
+}
+/* Share the available width, then scroll instead of squeezing device numbers and badges. */
 .machine-row{display:flex;align-items:center;gap:6px;margin:0 14px 8px;min-width:0}
-.machine-row .machine-switch{flex:1 1 auto;min-width:0;background:var(--seg-track);padding:3px;gap:4px;border-radius:999px;align-items:center;height:36px}
+.machine-row .machine-switch{container-type:inline-size;scroll-padding-inline:3px;flex:1 1 auto;min-width:0;background:var(--seg-track);padding:3px;gap:4px;border-radius:999px;align-items:center;height:36px}
 .provider-switch.machine-switch[data-banner="1"]{border-radius:999px;padding:3px;justify-content:flex-start}
-.provider-switch.machine-switch button.machine-pill{position:relative;flex:0 0 calc((100% - 12px) / 4);width:calc((100% - 12px) / 4);min-width:0;max-width:calc((100% - 12px) / 4);height:30px;min-height:30px;padding:0 6px;gap:4px;border-radius:999px;font-size:11.5px;font-weight:500;justify-content:center;align-items:center;overflow:hidden}
+.provider-switch.machine-switch button.machine-pill{position:relative;flex:1 0 calc((100% - 12px) / 4);width:auto;min-width:0;height:30px;min-height:30px;padding:0 4px;gap:3px;border-radius:999px;font-size:11.5px;font-weight:500;justify-content:center;align-items:center;overflow:hidden}
+.provider-switch.machine-switch button.machine-pill:not(:only-child){min-width:max-content}
+.provider-switch.machine-switch button.machine-pill:not(:only-child) .machine-text{max-width:16ch}
+@container (max-width:275px){
+  .provider-switch.machine-switch button.machine-pill{flex-basis:calc((100% - 8px) / 3)}
+}
 .provider-switch.machine-switch button.machine-pill[aria-pressed="true"]{background:var(--seg-on);color:var(--ink);font-weight:600;box-shadow:var(--shadow-sm),inset 0 0 0 1px var(--line)}
 .provider-switch.machine-switch button.machine-pill[data-origin="shared"]{color:#c5221f}
 .provider-switch.machine-switch button.machine-pill[data-origin="shared"][aria-pressed="true"]{color:#c5221f;box-shadow:var(--shadow-sm),inset 0 0 0 1px rgba(217,48,37,.35)}
@@ -1305,11 +1314,16 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 .machine-row-tools .machine-share-btn svg,.machine-row-tools #refresh svg{width:16px;height:16px}
 :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .machine-row-tools #refresh:hover{background:var(--surface-hover);color:var(--ink)}
 .search-action-row.compact-tool-row{display:flex;align-items:center;gap:6px;margin:0 14px 8px;min-width:0}
-.search-action-row.compact-tool-row #providerSwitch{flex:1 1 auto;min-width:0;margin:0;padding:3px;gap:3px;height:36px;align-items:center}
-.search-action-row.compact-tool-row #providerSwitch button{flex:1 1 0;min-width:0;height:30px;min-height:30px;padding:0 6px;gap:4px;font-size:12px}
+.search-action-row.compact-tool-row #providerSwitch{container-type:inline-size;flex:1 1 auto;min-width:0;margin:0;padding:3px;gap:3px;height:36px;align-items:center}
+.search-action-row.compact-tool-row #providerSwitch button{flex:1 1 auto;min-width:0;height:30px;min-height:30px;padding:4px 3px 0;gap:3px;font-size:12px}
 .search-action-row.compact-tool-row #providerSwitch button svg{width:14px;height:14px;flex:none}
 .search-action-row.compact-tool-row #providerSwitch button>span:not(.tool-flags){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.search-action-row.compact-tool-row #providerSwitch button .tool-flags{top:2px;right:3px}
+/* Place counts in the gap above the labels, including when the running dot is present. */
+.search-action-row.compact-tool-row #providerSwitch button .tool-flags{top:-8px;right:0}
+.search-action-row.compact-tool-row #providerSwitch button .tool-unread{box-sizing:border-box;min-width:16px;height:16px;line-height:14px;padding:0 4px;border-width:1px}
+@container (max-width:248px){
+  .search-action-row.compact-tool-row #providerSwitch:has(>button:nth-child(3)) button svg{display:none}
+}
 .search-action-row.compact-tool-row.is-searching #providerSwitch{display:none}
 .search-action-row.compact-tool-row .compact-search{flex:0 0 32px;width:32px;margin:0;display:flex;align-items:center;min-width:0}
 .search-action-row.compact-tool-row:not(.is-searching) .compact-search{margin-right:-2px}
@@ -3093,7 +3107,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     return s.length>10?s.slice(0,9)+'…':s;
   }
   function threadSubtitle(project,thread,suffix=''){
-    const parts=[project?.name||agentName,shortThreadDevice(threadMachineLabel(project,thread))];
+    // Keep the device visible when a long project name runs past the end of the header.
+    const parts=[shortThreadDevice(threadMachineLabel(project,thread)),project?.name||agentName];
     if(thread?.codex_name_pending)parts.unshift('名称待同步');
     if(suffix&&suffix!=='自动同步中')parts.push(suffix);
     return parts.join(' · ');

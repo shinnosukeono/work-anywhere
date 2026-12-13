@@ -1,9 +1,9 @@
 const fs=require('fs'),assert=require('assert');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 // The tool switch shows, per tool on this machine, how many sessions have a reply not yet seen and whether a task
 // runs, so a new reply in another tool is visible without switching to it.
 (async()=>{
- const browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),headless:true});
+ const browser=process.env.TEST_WEBKIT?await webkit.launch():await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),headless:true});
  try{
  const errors=[];
  const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -52,6 +52,50 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.evaluate(()=>queueSync({projects:true}));
  await page.waitForFunction(()=>!document.querySelector('#providerSwitch [data-provider="claude"] .tool-running:not(.hidden)'));
  assert.equal(await badge('claude'),'2','the finished task is a new reply too');
+
+ // Check actual rendered widths. A label can still be in the DOM while almost all its digits are clipped.
+ await page.click('#back');
+ await page.evaluate(()=>{
+  machines=['217','218','130'].map(id=>({id,label:id}));currentMachine='217';
+  machineNotes.set('218',{running:1});machineNotes.set('130',{unread:12});renderMachineSwitch();
+  const flags=document.querySelector('#providerSwitch [data-provider="codex"] .tool-flags');
+  flags.querySelector('.tool-unread').textContent='99+';
+  flags.querySelector('.tool-running').classList.remove('hidden');
+ });
+ for(const width of [320,340,360,390,430,1150]){
+  await page.setViewportSize({width,height:800});
+  const layout=await page.evaluate(()=>{
+   const bar=document.querySelector('#machineSwitch');
+   const settings=document.querySelector('#settingsButton').getBoundingClientRect();
+   const sidebar=document.querySelector('.sidebar').getBoundingClientRect();
+   const labels=[...bar.querySelectorAll('.machine-text')];
+   const clipped=el=>!el.clientWidth||el.scrollWidth>el.clientWidth;
+   const tools=[...document.querySelectorAll('#providerSwitch button')];
+   return {
+    devices:labels.map(el=>el.textContent),
+    badges:[...bar.querySelectorAll('.machine-pill-badge')].map(el=>el.textContent),
+    overflow:settings.right>sidebar.right||bar.scrollWidth>bar.clientWidth+1||document.documentElement.scrollWidth>innerWidth,
+    clipped:[...labels,...bar.querySelectorAll('.machine-pill-badge')].filter(clipped).map(el=>el.textContent),
+    obscured:tools.filter(button=>{
+     const label=button.querySelector('span:not(.tool-flags)'),flags=button.querySelector('.tool-flags');
+     return clipped(label)||flags.getBoundingClientRect().bottom>label.getBoundingClientRect().top;
+    }).map(button=>button.dataset.provider)
+   };
+  });
+  assert.deepStrictEqual(layout,{devices:['217','218','130'],badges:['•','9+'],overflow:false,clipped:[],obscured:[]},'sidebar at '+width);
+ }
+ // Extra devices scroll inside the switch. Reaching the last one must reveal its entire badge.
+ await page.setViewportSize({width:320,height:800});
+ await page.evaluate(()=>{
+  machines.push({id:'016',label:'016'},{id:'556',label:'556'});machineNotes.set('556',{unread:20});renderMachineSwitch();
+ });
+ const last=page.locator('#machineSwitch button').last();
+ await last.scrollIntoViewIfNeeded();
+ assert(await last.evaluate(button=>{
+  const bar=button.parentElement,track=bar.getBoundingClientRect(),box=button.getBoundingClientRect();
+  return bar.scrollLeft>0&&box.left>=track.left&&box.right<=track.right&&
+   [...button.children].every(el=>el.clientWidth>=el.scrollWidth);
+ }));
 
  assert.deepEqual(errors,[]);
  console.log('ok');

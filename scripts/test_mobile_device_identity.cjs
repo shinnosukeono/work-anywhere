@@ -28,11 +28,17 @@ const tid='11111111-1111-4111-a111-111111111111';
     if(path.startsWith('/api/codex/threads/'))return route.fulfill({json:{messages:[{id:'answer',role:'assistant',text:'From '+machine}],next_cursor:null}});
     return route.fulfill({json:{}});
    });
-   const open=async letter=>{if(await page.locator('#back').isVisible())await page.click('#back');await page.fill('#sessionSearch','Same UUID '+letter);try{await page.locator('.thread:visible').filter({hasText:'Same UUID '+letter}).first().click()}catch(error){console.error({width,desktop,errors,requests:requests.slice(-25),state:await page.evaluate(()=>({machine:currentMachine,machines,selected:selectedThread,projects:projects.map(p=>({name:p.name,machine:p._machine,source:p._sourceMachine})),busy:projectBusy}))});throw error}};
+   const open=async letter=>{
+    if(await page.locator('#back').isVisible())await page.click('#back');
+    if(await page.locator('#sessionSearchToggle').isVisible())await page.click('#sessionSearchToggle');
+    await page.fill('#sessionSearch','Same UUID '+letter);
+    try{await page.locator('.thread:visible').filter({hasText:'Same UUID '+letter}).first().click()}
+    catch(error){console.error({width,desktop,errors,requests:requests.slice(-25),state:await page.evaluate(()=>({machine:currentMachine,machines,selected:selectedThread,projects:projects.map(p=>({name:p.name,machine:p._machine,source:p._sourceMachine})),busy:projectBusy}))});throw error}
+   };
    const refresh=async()=>{if(await page.locator('#back').isVisible())await page.click('#back');if(desktop)await page.click('#refresh');else await page.reload()};
    await page.goto('http://workanywhere.test/');await open('A');
-   await page.waitForFunction(()=>document.getElementById('threadProject').textContent.includes('读取'));
-   assert(!(await page.locator('#threadProject').innerText()).includes('Desk B'),'unknown source never guesses another device');
+   await page.waitForFunction(()=>document.getElementById('threadProject').title.includes('读取'));
+   assert.match(await page.locator('#threadProject').innerText(),/^a · Project A/,'show the device ID until its name is known');
    unknown=false;
    await refresh();
    await open('A');await page.waitForFunction(()=>document.getElementById('threadProject').textContent.includes('Desk A'));
