@@ -533,6 +533,9 @@ def snapshot():
             if resume_info and item.get('desktop_only'):
                 thread['gemini_original'] = True
         elif provider == 'codex':
+            thread['can_compact_codex'] = bool(codex_session_id(item) and not item.get('archived'))
+            if any(j.get('codex_compact') for j in jobs):
+                thread['compacting'] = True
             if item.get('codex_name_pending') and item.get('resumable'):
                 thread['codex_name_pending'] = True
             local_job = next((j for j in jobs if j.get('codex_local') and j['status'] == 'running'), None)
@@ -830,15 +833,40 @@ def account_monitor():
         time.sleep(10)
 
 
+def submit_codex_compact(thread_id, payload):
+    # A separate, empty command envelope also fails closed on an older bridge.
+    if set(payload) != {'confirmed', 'mode', 'text'} or payload['text'] != '':
+        raise ValueError('压缩上下文不能附带消息、附件或模型设置')
+    item = STATE['threads'].get(thread_id, {})
+    native_id = codex_session_id(item)
+    if not native_id or item.get('archived') or item.get('desktop_only'):
+        raise ValueError('请在已有对话的未归档 Codex 会话中压缩上下文')
+    if item.get('external_active') or thread_id in _CODEX_FORKS or native_sessions.codex_thread_open(native_id):
+        raise RuntimeError('原窗口仍在使用这条会话，请在原窗口压缩，或释放会话后重试')
+    if any(j['thread_id'] == thread_id and j['status'] in ('running', 'waiting') for j in STATE['jobs'].values()):
+        raise RuntimeError('请等待当前任务和排队消息完成后再压缩')
+    job_id = uuid.uuid4().hex
+    STATE['jobs'][job_id] = {'id': job_id, 'thread_id': thread_id, 'status': 'waiting', 'created_at': time.time(),
+                             'input_text': '', 'model': 'default', 'codex_compact': native_id}
+    save({'projects': True, 'jobs': True}, thread_ids={thread_id})
+    return {'job_id': job_id, 'thread_id': thread_id, 'status': 'waiting', 'dispatch': 'compacting'}
+
+
 def submit(thread_id, payload, project=None, *, delivery=None):
     if not isinstance(payload, dict) or payload.get('confirmed') is not True:
         raise ValueError('请确认任务内容')
+    if payload.get('mode') == 'compact':
+        if delivery is not None:
+            raise ValueError('压缩任务不能转发')
+        return submit_codex_compact(thread_id, payload)
     text = payload.get('text')
     model = payload.get('model') or 'default'
     if not isinstance(text, str) or (not text.strip() and not payload.get('images') and not payload.get('files')) or len(text.encode()) > 32000:
         raise ValueError('任务内容为空或过长')
     provider = STATE['threads'].get(thread_id, {}).get('provider', 'claude') if thread_id else (project or {}).get('provider', 'claude')
     mode = payload.get('mode', 'immediate')
+    if provider == 'codex' and not delivery and re.match(r'^/compact(?:\s|$)', text.strip(), re.I):
+        raise ValueError('请从当前会话的 / 菜单选择压缩上下文，不要作为消息发送')
     insert_only = mode == 'insert'
     if insert_only:
         if provider != 'claude' or not thread_id:
@@ -1303,13 +1331,15 @@ def poll_codex_local_jobs(recheck_uncertain=False):
 def execute(job):
     if job.get('codex_local'):
         return dispatch_codex_local(job)
+    compact_id = job.get('codex_compact')
     thread_id = job['thread_id']
     with LOCK:
         item = STATE['threads'][thread_id]
         job['status'] = 'running'
         job['started_at'] = item['updated_at'] = time.time()
-        item['model'] = job['model']
-        item['messages'].append({'id': job['id'] + ':user', 'role': 'user', 'text': user_text(job), 'attachments': job.get('attachments', [])})
+        if not compact_id:
+            item['model'] = job['model']
+            item['messages'].append({'id': job['id'] + ':user', 'role': 'user', 'text': user_text(job), 'attachments': job.get('attachments', [])})
         resume = item['resumable']
         save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
     provider = item.get('provider', 'claude')
@@ -1341,6 +1371,9 @@ def execute(job):
     last_assistant_id = None
     steer_calls = {}  # Codex turn/steer request id -> (message id, Event set once Codex has answered)
     try:
+        if compact_id and (not resume or compact_id != codex_session_id(item) or item.get('archived')
+                           or item.get('external_active') or native_sessions.codex_thread_open(compact_id)):
+            raise RuntimeError('会话状态已变化，未压缩，请刷新后重试')
         original_id = job.get('gemini_original_id')
         if original_id or item.get('desktop_only'):
             if (not original_id or original_id != native_id or item.get('external_active')
@@ -1484,7 +1517,14 @@ def execute(job):
                     return confirmed
             approval_policy, sandbox_mode, sandbox_policy, reviewer = CODEX_PERMISSIONS[permission]
             codex_files = {}  # fileChange items by id, for what an approval request is about
+            compact_deadline = time.monotonic() + 300 if compact_id else None
+            compact_sent = False
+
             def open_thread():
+                if compact_id:
+                    send_rpc({'id': 2, 'method': 'thread/resume',
+                              'params': {'threadId': compact_id, 'deferGoalContinuation': True}})
+                    return
                 params = {'cwd': str(cwd), 'approvalPolicy': approval_policy, 'sandbox': sandbox_mode,
                           **({'approvalsReviewer': reviewer} if reviewer else {})}
                 if job['model'] != 'default':
@@ -1507,7 +1547,9 @@ def execute(job):
             threading.Thread(target=read_codex, daemon=True).start()
             def codex_lines():
                 while True:
-                    deadlines = [t for t in (answers_due, goal_state['check_due']) if t is not None]
+                    if compact_deadline and time.monotonic() >= compact_deadline:
+                        raise RuntimeError('未能确认压缩结果，请刷新会话核对后再试')
+                    deadlines = [t for t in (answers_due, goal_state['check_due'], compact_deadline) if t is not None]
                     timeout = max(0.05, min(deadlines) - time.monotonic()) if deadlines else None
                     try:
                         line = codex_out.get(timeout=timeout)
@@ -1587,7 +1629,7 @@ def execute(job):
                     if 'error' in event:
                         result = {'is_error': True, 'error': str(event['error'].get('message') or event['error'])}
                         break
-                    if resume and item.get('archived'):
+                    if resume and not compact_id and item.get('archived'):
                         # Codex refuses to resume an archived thread; continuing it from the web unarchives it.
                         send_rpc({'id': 7, 'method': 'thread/unarchive', 'params': {'threadId': native_id}})
                     else:
@@ -1604,7 +1646,7 @@ def execute(job):
                 if event.get('id') == 2:
                     if 'error' in event:
                         message = str(event['error'].get('message') or event['error'])
-                        if resume and 'no rollout found' in message.lower():
+                        if resume and not compact_id and 'no rollout found' in message.lower():
                             # Its first turn never started, so there is nothing to resume: start the thread over.
                             resume = False
                             open_thread()
@@ -1612,6 +1654,13 @@ def execute(job):
                         result = {'is_error': True, 'error': message}
                         break
                     returned_id = event.get('result', {}).get('thread', {}).get('id')
+                    if compact_id:
+                        if returned_id != compact_id or compact_sent or job.get('cancel_requested'):
+                            result = {'is_error': True, 'error': '无法确认原会话，未启动压缩'}
+                            break
+                        compact_sent = True
+                        send_rpc({'id': 3, 'method': 'thread/compact/start', 'params': {'threadId': compact_id}})
+                        continue
                     if not returned_id and not resume:
                         result = {'is_error': True, 'error': 'Codex 未返回新会话 ID，消息未发送'}
                         break
@@ -1649,8 +1698,13 @@ def execute(job):
                     continue
                 if event.get('id') == 3:
                     if 'error' in event:
-                        result = {'is_error': True, 'error': str(event['error'].get('message') or event['error'])}
+                        error = str(event['error'].get('message') or event['error'])
+                        if compact_id and (event['error'].get('code') == -32601 or 'unknown method' in error.lower()):
+                            error = '当前 Codex 版本不支持原生压缩，请更新 Codex 后重试'
+                        result = {'is_error': True, 'error': error}
                         break
+                    if compact_id:
+                        continue  # empty RPC acknowledgement, not proof that compaction completed
                     turn_id = (event.get('result') or {}).get('turn', {}).get('id')
                     with LOCK:
                         item['resumable'] = True  # Codex writes the thread's rollout once its first turn starts
@@ -1692,6 +1746,21 @@ def execute(job):
                     continue
                 method = event.get('method')
                 params = event.get('params') or {}
+                if compact_id:
+                    if not compact_sent or params.get('threadId') != compact_id:
+                        continue
+                    if method == 'turn/started' and turn_id:
+                        continue
+                    if method == 'item/completed' and turn_id and params.get('turnId') == turn_id:
+                        if (params.get('item') or {}).get('type') == 'contextCompaction':
+                            compact_completed = True
+                    if method == 'turn/completed' and (not turn_id or (params.get('turn') or {}).get('id') != turn_id):
+                        continue
+                    if method == 'error' and not params.get('willRetry') and params.get('turnId') in (None, turn_id):
+                        result = {'is_error': True, 'error': (params.get('error') or {}).get('message') or '压缩失败'}
+                        break
+                    if method not in ('turn/started', 'turn/completed'):
+                        continue
                 if method == 'thread/goal/updated' and params.get('threadId') in (None, codex_thread_id):
                     g = codex_native.normalize_goal(params.get('goal'))
                     goal_state['goal'] = g
@@ -1817,6 +1886,10 @@ def execute(job):
                     with calls_lock:
                         steer_state['open'] = False
                         steers_left = bool(steer_calls)
+                    if compact_id:
+                        if not result['is_error'] and not compact_completed:
+                            result = {'is_error': True, 'error': '未收到 Codex 的压缩完成记录，请刷新会话核对'}
+                        break
                     has_active_goal = (
                         (status == 'completed' or (status == 'interrupted' and ended_id and request.get('turn_id') == ended_id))
                         and not job.get('cancel_requested')
@@ -2250,6 +2323,11 @@ def execute(job):
             if detail:
                 raise RuntimeError(f'AI 执行未成功：{detail}')
             raise RuntimeError('AI 执行未成功，请检查设备上的登录、额度或任务权限后重试')
+        if compact_id:
+            with LOCK:
+                job['status'] = 'completed'
+                job['compaction'] = {'state': 'completed'}
+            return
         with LOCK:
             final = result.get('result', '')
             last = next((m for m in reversed(item['messages']) if m['id'] == last_assistant_id), None) if last_assistant_id else None
@@ -2338,6 +2416,8 @@ def execute(job):
             item['updated_at'] = item['bridge_finished_at'] = time.time()
             phase, text = {'completed': ('turn_completed', '本轮已完成'), 'cancelled': ('turn_interrupted', '已停止')}.get(
                 job['status'], ('turn_failed', job.get('error', '执行失败')))
+            if compact_id and job['status'] == 'completed':
+                text = '已压缩上下文'
             item['messages'].append({'id': job['id'] + ':end', 'role': 'system', 'phase': phase, 'text': text,
                                      'completed_at': time.time()})
             save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
@@ -2548,9 +2628,13 @@ def rename_thread(thread_id, title):
 def edit_waiting_job(job_id, payload=None):
     with LOCK:
         job = STATE['jobs'].get(job_id)
+        if job and job.get('codex_compact'):
+            raise queue_edit.EditError(409, '压缩任务不能编辑')
         if payload is None:
             return queue_edit.snapshot(job, user_text)
         updated = queue_edit.candidate(job, payload, user_text)
+        if STATE['threads'][job['thread_id']].get('provider') == 'codex' and re.match(r'^/compact(?:\s|$)', updated['draft_text'].strip(), re.I):
+            raise queue_edit.EditError(400, '请等待排队消息完成后单独压缩上下文')
         if STATE['threads'][job['thread_id']].get('provider', 'claude') == 'claude':
             command = claude_commands.parse(updated['draft_text'])
             if command and command[0] in claude_commands.BLOCKED:
@@ -3049,7 +3133,7 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 source = STATE['threads'].get(match[1])
                 item = {**source, 'messages': [dict(m) for m in source['messages']]} if source else None
-                waiting_jobs = [dict(j) for j in STATE['jobs'].values() if j['thread_id'] == match[1] and j['status'] == 'waiting']
+                waiting_jobs = [dict(j) for j in STATE['jobs'].values() if j['thread_id'] == match[1] and j['status'] == 'waiting' and not j.get('codex_compact')]
                 steering = [dict(s) for j in STATE['jobs'].values() if j['thread_id'] == match[1] and j['status'] == 'running'
                             for s in unsettled_steers(j)]
                 approvals = [public_approval(a) for j in STATE['jobs'].values() if j['thread_id'] == match[1] and j['status'] == 'running'

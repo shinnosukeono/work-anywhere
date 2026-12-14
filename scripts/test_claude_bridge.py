@@ -2507,6 +2507,84 @@ for line in sys.stdin:
             b.STATE['threads'][new['thread_id']].update(fields)
         return new
 
+    def _compact_target(self):
+        b = self.bridge
+        native_id = '11111111-1111-4111-8111-111111111111'
+        new = self._codex_thread(native_id=native_id, resumable=True, model='keep-model', permission='ask')
+        tid = new['thread_id']
+        b.STATE['jobs'][new['job_id']]['status'] = 'completed'
+        return tid, native_id
+
+    def test_codex_compact_requires_same_thread_item_and_completed_turn(self):
+        b = self.bridge
+        for case in ('ok', 'wrong-thread', 'wrong-turn', 'failed', 'no-event', 'unsupported', 'missing', 'changed'):
+            with self.subTest(case=case):
+                tid, native = self._compact_target()
+                item = b.STATE['threads'][tid]
+                initial_time = item['last_message_at']
+                response = self.submit(tid, mode='compact', text='')
+                job = b.STATE['jobs'][response['job_id']]
+                self.assertEqual(response['dispatch'], 'compacting')
+                resumed = {'id': 2, 'result': {'thread': {'id': 'other' if case == 'changed' else native}}}
+                if case == 'missing':
+                    resumed = {'id': 2, 'error': {'message': 'no rollout found'}}
+                events = [{'id': 1, 'result': {}}, resumed,
+                          {'id': 3, 'error': {'message': 'unknown method'}} if case == 'unsupported' else {'id': 3, 'result': {}},
+                          {'method': 'turn/started', 'params': {'threadId': native, 'turn': {'id': 'one'}}}]
+                if case != 'no-event':
+                    events.append({'method': 'item/completed', 'params': {
+                        'threadId': native if case != 'wrong-thread' else 'other',
+                        'turnId': 'one' if case != 'wrong-turn' else 'other', 'item': {'type': 'contextCompaction'}}})
+                events.append({'method': 'turn/completed', 'params': {
+                    'threadId': native, 'turn': {'id': 'one', 'status': 'failed' if case == 'failed' else 'completed'}}})
+                process, writes = self.command_process(events)
+                with patch.object(b.native_sessions, 'codex_binary', return_value='codex'), \
+                        patch.object(b.subprocess, 'Popen', return_value=process):
+                    b.execute(job)
+                self.assertEqual(job['status'], 'completed' if case == 'ok' else 'failed', job)
+                self.assertEqual(item['native_id'], native)
+                self.assertEqual((item['model'], item['permission'], item['last_message_at']), ('keep-model', 'ask', initial_time))
+                self.assertEqual([m['role'] for m in item['messages']], ['system'])
+                self.assertEqual([m['method'] for m in writes], ['initialize', 'initialized', 'thread/resume'] +
+                                 ([] if case in ('missing', 'changed') else ['thread/compact/start']))
+                self.assertEqual(writes[2]['params'], {'threadId': native, 'deferGoalContinuation': True})
+                if case == 'ok':
+                    self.assertEqual(writes[3]['params'], {'threadId': native})
+                    self.assertEqual(job['compaction']['state'], 'completed')
+
+    def test_codex_compact_does_not_steer_queue_fork_or_send_raw_text(self):
+        b = self.bridge
+        tid, native = self._compact_target()
+        item = b.STATE['threads'][tid]
+        for extra in ({'text': '/compact more'}, {'images': [{}]}, {'codex_local': True}, {'permission': 'full'}):
+            with self.assertRaises(ValueError):
+                self.submit(tid, **{'mode': 'compact', 'text': '', **extra})
+        with self.assertRaises(ValueError):
+            self.submit(tid, text='/compact', mode='steer')
+        with self.assertRaises(ValueError):
+            self.submit(mode='compact', text='')
+        for field, value in [('archived', True), ('external_active', True), ('resumable', False), ('provider', 'claude')]:
+            with patch.dict(item, {field: value}), self.assertRaises((RuntimeError, ValueError)):
+                self.submit(tid, mode='compact', text='')
+        with patch.object(b.native_sessions, 'codex_thread_open', return_value=True), self.assertRaises(RuntimeError):
+            self.submit(tid, mode='compact', text='')
+        request = self._bridge_server()
+        code, accepted = request('/threads/' + tid + '/turns', {'confirmed': True, 'text': '', 'mode': 'compact'})
+        self.assertEqual(code, 202)
+        _, page = request('/threads/' + tid + '?queue=separate')
+        self.assertEqual(page['queued_instructions'], [])
+        self.assertEqual(page['messages'], [])
+        with self.assertRaises(b.queue_edit.EditError):
+            b.edit_waiting_job(accepted['job_id'])
+        with self.assertRaises(RuntimeError):
+            self.submit(tid, mode='compact', text='')
+        job = b.STATE['jobs'][accepted['job_id']]
+        item['native_id'] = '22222222-2222-4222-8222-222222222222'
+        with patch.object(b.subprocess, 'Popen') as popen:
+            b.execute(job)
+            popen.assert_not_called()
+        self.assertEqual(job['status'], 'failed')
+
     def test_codex_subagent_events_do_not_end_or_answer_the_turn(self):
         # The app-server sends a subagent's events on the same connection under the subagent's thread id.
         b = self.bridge

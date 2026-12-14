@@ -270,6 +270,40 @@ class NativeTests(unittest.TestCase):
             self.assertEqual([m['text'] for m in messages], ['Question', 'Answer', '本轮已完成'])
             self.assertEqual(messages[-1]['phase'], 'turn_completed')
 
+    def test_codex_compaction_marks_history_without_repeating_internal_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'rollout.jsonl'
+            rows = [
+                {'type': 'response_item', 'payload': {'type': 'message', 'role': 'assistant',
+                 'content': [{'type': 'output_text', 'text': 'Previous reply'}], 'phase': 'final_answer'}},
+                {'type': 'response_item', 'payload': {'type': 'message', 'role': 'assistant',
+                 'content': [{'type': 'output_text', 'text': 'Internal summary'}]}},
+                {'type': 'compacted', 'payload': {'message': 'Summary:\nInternal summary', 'replacement_history': []}},
+                {'type': 'event_msg', 'payload': {'type': 'task_complete', 'completed_at': 100}},
+            ]
+            lines = [json.dumps(row) for row in rows]
+            path.write_text('\n'.join(lines))
+            for messages in (native.codex_rollout(path, 'test'), native._parse_codex_tail_lines(enumerate(lines), 'test')):
+                self.assertEqual([(m['role'], m['text']) for m in messages],
+                                 [('assistant', 'Previous reply'), ('system', '已压缩上下文'), ('system', '本轮已完成')])
+
+    def test_codex_sqlite_compaction_in_history_and_live_tail(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
+            root = Path(directory) / '.codex'
+            root.mkdir()
+            item, state = {'id': 'w', 'provider': 'codex', 'native_id': 'a'}, {}
+            path = root / 'thread_history_1.sqlite'
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('CREATE TABLE thread_items(thread_id TEXT, turn_id TEXT, item_json TEXT, rollout_ordinal INT)')
+                db.execute('CREATE TABLE thread_turns(thread_id TEXT, turn_id TEXT, status TEXT, completed_at INT, rollout_ordinal INT)')
+            self.assertEqual(native.tail_native(item, state), ([], False))
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('INSERT INTO thread_items VALUES (?,?,?,1)', ('a', 'turn', json.dumps({'type': 'contextCompaction', 'id': 'c'})))
+                db.execute('INSERT INTO thread_turns VALUES (?,?,?,?,1)', ('a', 'turn', 'completed', 100))
+            live, _ = native.tail_native(item, state)
+            self.assertEqual(live, native.history(item)[:1])
+            self.assertEqual(live[0]['text'], '已压缩上下文')
+
     def test_codex_context_rows_are_hidden_and_ide_requests_unwrapped(self):
         # Codex and its IDE plugin store their own context as user messages; only what the user typed is shown.
         agents = '# AGENTS.md instructions\n\n<INSTRUCTIONS>\nBe a trader.\n</INSTRUCTIONS>'

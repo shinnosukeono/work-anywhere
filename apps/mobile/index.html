@@ -915,7 +915,10 @@ html[data-theme="orange"]{--user-bubble:#433832;--on-user-bubble:#fff5e8;--user-
 :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .fork-thread:hover{background:var(--surface-hover);color:var(--accent)}
 .fork-thread svg{width:18px;height:18px}
 
-#forkConfirmDialog,#deleteConfirmDialog{max-width:420px}
+#forkConfirmDialog,#deleteConfirmDialog,#compactDialog{max-width:420px}
+#compactDialog p{font-size:15px;line-height:1.55;color:var(--ink-2);overflow-wrap:anywhere}
+#compactDialog .dialog-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px}
+#compactDialog .dialog-actions button{width:auto;margin:0;min-height:44px}
 #deleteConfirmDescription{font-size:15px;line-height:1.55;color:var(--ink-2);overflow-wrap:anywhere}
 #deleteConfirmDialog .dialog-actions{display:flex;justify-content:flex-end;align-items:center;gap:20px}
 #deleteConfirmDialog .dialog-actions button{width:auto;margin:0;font-size:13px}
@@ -1260,11 +1263,13 @@ html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .forward-messag
 .goal-details[hidden]{display:none}
 #goalFullObjective{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.5;color:var(--ink)}
 .goal-stats{font-size:12px;color:var(--muted);white-space:normal;overflow-wrap:anywhere;margin:8px 0 0}
-.slash-menu{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;padding:6px;border:1px solid var(--line-strong);border-radius:16px;background:var(--card);box-shadow:var(--shadow-md);max-height:240px;overflow:auto}
+.slash-menu{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;padding:6px;border:1px solid var(--line-strong);border-radius:16px;background:var(--card);box-shadow:var(--shadow-md);max-height:min(250px,36dvh);overflow:auto;overscroll-behavior:contain}
 .slash-menu.hidden{display:none}
-.slash-item{min-height:48px;display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:12px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.slash-item{flex-shrink:0;min-height:56px;display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:12px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
 .slash-item:hover,.slash-item.active{background:var(--surface-hover)}
-.slash-item[aria-disabled="true"]{opacity:.58}
+.slash-item[aria-disabled="true"]{opacity:.65;cursor:not-allowed}
+.slash-item[aria-disabled="true"] small{white-space:normal;line-height:1.4}
+#compactStatus{color:var(--muted)}
 .slash-notice{padding:12px;color:var(--muted);font-size:13px;line-height:1.5}
 .slash-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .slash-cmd{max-width:45%;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;font-weight:700;color:var(--accent);flex:none;min-width:74px}
@@ -1613,6 +1618,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       <div id="handoffNote" class="handoff-note hidden" role="note"><span id="handoffText"></span><button id="openContinuation" class="hidden" type="button">打开接续的会话</button><button id="importFullContinuation" class="hidden" type="button">完整导入原会话并发送</button></div>
       <div id="terminalNote" class="handoff-note hidden" role="note">这条会话正在电脑上的终端或编辑器里运行，等它结束后才能从网页续聊。输入框里的内容会保留。</div><div id="localNote" class="handoff-note hidden" role="note">这条会话在电脑上的终端或 VS Code 里也开着。在网页上继续聊没问题；回到电脑后请重新打开它，才能看到网页上的对话。</div>
       <div id="composeError" class="compose-error hidden" role="alert"></div><div id="queuedInstructions" class="queued-instructions hidden" aria-label="排队中的指令" aria-live="polite"></div>
+      <div id="compactStatus" class="model-status hidden" role="status">正在压缩上下文…</div>
       <div id="slashMenu" class="slash-menu hidden" role="listbox" aria-label="会话快捷指令"></div>
       <div id="attachedMentions" class="attached-mentions hidden" aria-label="已引用的插件"></div>
       <div id="imageAttachments" class="image-attachments hidden" aria-label="待发送附件"></div>
@@ -1685,6 +1691,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   </fieldset></form>
 </dialog>
 <dialog id="confirmDialog"><h2>确认发送给 Codex</h2><p id="confirmTarget"></p><textarea id="confirmText" class="preview" rows="4" aria-label="编辑即将发送的任务" required></textarea><div id="rewriteStatus" class="rewrite-feedback hidden" role="status"><span id="rewriteMessage"></span> <button id="undoRewrite" class="secondary hidden" type="button">撤销整理</button></div><div id="rewriteError" class="compose-error hidden" role="alert"></div><div id="deliveryModes" class="delivery-modes"><label><input type="radio" id="confirmDirectDelivery" name="deliveryMode" value="immediate" checked><span>立即执行</span></label><label><input type="radio" name="deliveryMode" value="queue"><span>排队执行</span></label></div><div class="dialog-actions"><button id="rewrite" class="secondary" type="button" title="整理当前输入，保留原意，不自动发送">整理表达</button><button id="confirmBack" class="secondary" type="button">取消</button><button id="confirmSend" class="primary" type="button">确认并执行</button></div></dialog>
+<dialog id="compactDialog" aria-labelledby="compactTitle" aria-describedby="compactDescription">
+  <h2 id="compactTitle">压缩当前会话的上下文？</h2>
+  <p id="compactDescription">Codex 会将「<span id="compactName"></span>」的早期内容整理为摘要，后续对话会使用摘要。聊天记录仍可查看，压缩会消耗模型额度。</p>
+  <div class="dialog-actions"><button id="compactCancel" type="button" class="secondary" autofocus>取消</button><button id="compactConfirm" type="button" class="primary">开始压缩</button></div>
+</dialog>
 <dialog id="draftActionsDialog" aria-labelledby="draftActionsTitle"><div class="settings-head"><h2 id="draftActionsTitle">输入框操作</h2><button id="draftActionsClose" type="button" aria-label="关闭输入框操作"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="draft-action-list"><button id="draftActionsCommands" type="button" hidden>/ 原生快捷指令</button><button id="draftActionsRewrite" type="button">整理表达</button><button id="draftActionsClear" type="button">清空输入</button></div></dialog>
 <dialog id="queueEditDialog" aria-labelledby="queueEditTitle"><h2 id="queueEditTitle">编辑排队消息</h2><p id="queueEditTarget"></p><label class="field" for="queueEditText">消息正文</label><textarea id="queueEditText" rows="7" autocomplete="off"></textarea><p id="queueEditError" role="alert"></p><pre id="queueEditLatest" class="hidden" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto"></pre><div class="dialog-actions"><button id="queueEditReload" class="secondary hidden" type="button">核对最新版本</button><button id="queueEditCancel" class="secondary" type="button">取消</button><button id="queueEditSave" class="primary" type="button">保存修改</button></div></dialog>
 <dialog id="renameDialog" tabindex="-1" aria-labelledby="renameTitle"><h2 id="renameTitle">重命名会话</h2><label class="field" for="renameInput">会话名称</label><input id="renameInput" type="text" maxlength="200" required autocomplete="off"><p id="renameError" role="alert"></p><div class="dialog-actions"><button id="renameCancel" class="secondary" type="button">取消</button><button id="renameSave" class="primary" type="button">保存名称</button></div></dialog>
@@ -3544,7 +3555,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     $('stop').title=canStop?'只停止当前轮次，保留排队消息和草稿':selectedThread?.stop_reason||'当前桥接无法确认中断目标，请同步状态或在原窗口停止';
     $('stop').setAttribute('aria-label',canStop?'停止当前轮次':$('stop').title);
     $('send').textContent=local?(isRunning(selectedThread)?'排队发送':'发送'):codexHandoff?(forkBusy?'接续中…':'在网页接续'):handoff?(continuation?'继续会话':'在网页继续'):terminal?'终端运行中':stop?'■ 停止':busy&&!desktopUi&&!steersInto(selectedThread)?'排队发送':'发送';
-    $('reply').placeholder=handoff?'输入要接着做的事…':'输入下一步…';
+    $('reply').placeholder=handoff?'输入要接着做的事…':isCodexThread()?'输入下一步，或输入 / 查看指令':'输入下一步…';
+    renderCompactStatus();
   }
   // In the CLI workspace, short of room in the composer's row, things give way in turn until the model name is whole: text first (the rings'
   // 5h/周 or the reason why there are none, then 整理 keeps only its icon), then the rings' numbers and the model button's caret; then
@@ -5381,7 +5393,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   $('rewriteDraft').onclick=()=>draftToolState==='undo'?undoRewrite('reply'):void rewriteDraft('reply');
   $('clear').onclick=()=>{clearCurrentDraftAssets();renderImageAttachments();cancelRewrite();$('reply').value='';resizeReply();refreshComposerMode();$('reply').focus()};
   function refreshDraftActions(){
-    $('draftActionsCommands').hidden=!isClaudeCommandThread();
+    $('draftActionsCommands').hidden=!isClaudeCommandThread()&&!isCodexThread();
+    $('draftActionsCommands').textContent=isCodexThread()?'/ 会话快捷指令':'/ 原生快捷指令';
     const source=$('rewriteDraft'),button=$('draftActionsRewrite');
     button.hidden=source.classList.contains('hidden');button.disabled=source.disabled;
     button.textContent=source.getAttribute('aria-label')||'整理表达';
@@ -5389,7 +5402,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   $('draftActionsButton').onclick=()=>{closeModelMenu(false);refreshDraftActions();$('draftActionsDialog').showModal()};
   $('draftActionsClose').onclick=()=>$('draftActionsDialog').close();
-  $('draftActionsCommands').onclick=()=>{$('draftActionsDialog').close();if($('reply').value.trim())return composeError('先发送或清空当前草稿，再选择原生指令。');$('reply').value='/';resizeReply();refreshComposerMode();$('reply').focus();updateSlashMenu()};
+  $('draftActionsCommands').onclick=()=>{$('draftActionsDialog').close();if($('reply').value.trim())return composeError('先发送或清空当前草稿，再选择快捷指令。');$('reply').value='/';resizeReply();refreshComposerMode();$('reply').focus();updateSlashMenu()};
   $('draftActionsDialog').addEventListener('click',event=>{if(event.target===$('draftActionsDialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close()}});
   for(const [button,source] of [['draftActionsRewrite','rewriteDraft'],['draftActionsClear','clear']])$(button).onclick=()=>{$('draftActionsDialog').close();$(source).click()};
 
@@ -5791,7 +5804,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     void submitDirect($('importFullContinuation'),composeError,'immediate');
   };
   $('openContinuation').onclick=()=>{const found=selectedThread&&latestContinuation(selectedThread.id);if(found)void openThread(found.project,found.thread)};
-  $('send').onclick=()=>{cancelRewrite();if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only&&!selectedThread.gemini_original?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',geminiOriginal:selectedThread.gemini_original===true,localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
+  $('send').onclick=()=>{cancelRewrite();if(isCodexThread()&&handleSlashSubmit())return;
+    if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!isCodexThread()&&!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only&&!selectedThread.gemini_original?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',geminiOriginal:selectedThread.gemini_original===true,localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
   function showConfirmation(){
     cancelRewrite();rewriteError('');
     $('confirmTarget').textContent=pending.kind==='new'?(pending.continueFrom?'新会话 · 接续「'+pending.title+'」':'新会话 · '+pending.projectName):'当前会话 · '+pending.title;
@@ -5996,7 +6010,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   const answeredQuestions=readActivity('workanywhere-answered-questions'),postingForms=new Set();
   let trackedJobs={};try{trackedJobs=JSON.parse(sessionStorage.getItem('workanywhere-tracked-jobs')||'{}')}catch{}
-  function saveTrackedJobs(){try{sessionStorage.setItem('workanywhere-tracked-jobs',JSON.stringify(trackedJobs,(key,value)=>key==='actionPending'?undefined:value))}catch{}renderQueuedInstructions()}
+  function saveTrackedJobs(){try{sessionStorage.setItem('workanywhere-tracked-jobs',JSON.stringify(trackedJobs,(key,value)=>key==='actionPending'?undefined:value))}catch{}renderQueuedInstructions();renderCompactStatus()}
   function trackJob(id,info){trackedJobs[id]={...trackedJobs[id],...info,machine:info.machine??currentMachine};saveTrackedJobs()}
   function usesComposerQueue(id){
     if(!id)return false;
@@ -6103,7 +6117,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   // Other browsers' queued replies come from the session's history response. Only this tab's sends need job polling.
   let pendingQueueSnapshot=null;
   function composerQueue(separate){
-    const own=Object.entries(trackedJobs).filter(([,j])=>j.status==='waiting'&&j.threadId===selectedThread?.id&&j.machine===currentMachine)
+    const own=Object.entries(trackedJobs).filter(([,j])=>!j.compact&&j.status==='waiting'&&j.threadId===selectedThread?.id&&j.machine===currentMachine)
       .sort((a,b)=>(a[1].queuedAt||0)-(b[1].queuedAt||0));
     if(!separate||pendingQueueSnapshot?.epoch!==machineEpoch||pendingQueueSnapshot.threadId!==selectedThread.id)return own;
     const pending=new Map(own),items=[];
@@ -7793,12 +7807,90 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }catch(error){entry.data={state:'error',commands:[],error:error.message||'无法读取指令'}}
     finally{entry.loading=false;entry.at=Date.now();if(key===claudeCommandKey()&&isClaudeCommandThread())updateSlashMenu()}
   }
+  let compactTarget=null;
+  function compactInProgress(){
+    return isCodexThread()&&(selectedThread.compacting||Object.values(trackedJobs).some(j=>j.compact&&j.machine===currentMachine&&j.threadId===selectedThread.id));
+  }
+  function renderCompactStatus(){
+    $('compactStatus').classList.toggle('hidden',!compactInProgress());
+  }
+  function compactBlocked(){
+    if(!isCodexThread())return '仅支持 Codex 会话';
+    if(compactInProgress())return '正在压缩上下文，请稍候';
+    if(selectedThread.local_open||selectedThread.external_active||localCodex())return '请在占用会话的原窗口压缩，或释放会话后重试';
+    if(isRunning(selectedThread)||selectedThread.queued_count)return '请先等待任务和排队消息完成';
+    if(selectedThread.archived)return '请先恢复已归档的会话';
+    if(selectedThread.can_compact_codex===false)return '先完成一轮对话，再压缩上下文';
+    if(selectedThread.can_compact_codex!==true)return '当前设备桥接尚未支持压缩，请更新桥接';
+    if(composerAttachments().length||attachedMentions.length)return '压缩时请先移除附件和插件引用';
+    return '';
+  }
+  function openCompactDialog(){
+    compactTarget={...goalContext(),user:accountPreferencesUser,draft:$('reply').value};
+    $('compactName').textContent=selectedThread.title||'当前会话';
+    $('compactDialog').showModal();
+  }
+  $('compactCancel').onclick=()=>$('compactDialog').close();
+  $('compactDialog').onclose=()=>{compactTarget=null};
+  $('compactConfirm').onclick=async()=>{
+    const ctx=compactTarget;
+    if(!ctx||$('compactConfirm').disabled)return;
+    const current=()=>goalCurrent(ctx)&&ctx.user===accountPreferencesUser;
+    if(!current()){$('compactDialog').close();return}
+    const error=compactBlocked();
+    if(error||ctx.draft!==$('reply').value){$('compactDialog').close();composeError(error||'草稿已变化，请重新选择压缩');return}
+    $('compactConfirm').disabled=true;
+    $('compactConfirm').textContent='提交中…';
+    $('compactCancel').disabled=true;
+    let accepted=false;
+    try{
+      const data=await api('/api/codex/threads/'+ctx.tid+'/turns',{machine:ctx.machine,method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({confirmed:true,mode:'compact',text:''})});
+      if(data.dispatch!=='compacting'||data.thread_id!==ctx.tid||!data.job_id)throw new Error('设备未确认压缩任务');
+      accepted=true;
+      if(ctx.user!==accountPreferencesUser)return;
+      trackJob(data.job_id,{threadId:ctx.tid,machine:ctx.machine,status:data.status,compact:true});
+      if(current()&&$('reply').value===ctx.draft){$('reply').value='';resizeReply();refreshComposerMode()}
+    }catch(err){
+      if(current())composeError(accepted?'压缩已提交，请刷新会话查看进度。':err.status>=400&&err.status<500?err.message:'压缩状态未确认，请刷新会话核对后再试。');
+    }finally{
+      $('compactConfirm').disabled=false;$('compactConfirm').textContent='开始压缩';$('compactCancel').disabled=false;
+      if(compactTarget===ctx)$('compactDialog').close();
+      queueSync({jobs:true,projects:true,history:true});
+    }
+  };
+  $('compactDialog').oncancel=e=>{if($('compactConfirm').disabled)e.preventDefault()};
+
+  function codexShortcuts(){
+    const blocked=compactBlocked(),fast=$('threadSpeed').dataset.key,local=localCodex();
+    const permissions=local?'权限由原窗口控制':!cliBridge()?'当前设备不支持修改权限':'';
+    return [
+      {cmd:'/compact',title:'压缩上下文',desc:blocked||'用摘要继续对话，保留聊天记录',disabled:!!blocked,run:openCompactDialog},
+      {cmd:'/model',title:'切换模型',desc:'选择模型和推理强度',run:()=>$('modelButton').click()},
+      {cmd:'/fast',title:'调整速度',desc:fast?'选择 Fast、标准或跟随 Codex':local?'速度由原窗口控制':'当前模型未提供 Fast',disabled:!fast,run:()=>$('threadSpeedButton').click()},
+      {cmd:'/plan',title:'计划模式',desc:'查看或切换当前会话的计划模式',run:()=>{closeAttachmentMenu();$('attachmentAdd').click();$('attachmentPlan').scrollIntoView({block:'nearest'})}},
+      {cmd:'/status',title:'查看用量',desc:'查看模型和剩余额度',run:()=>{openModelMenu();$('modelMenu').scrollTop=0}},
+      {cmd:'/permissions',title:'权限设置',desc:permissions||'选择文件修改和命令审批方式',disabled:!!permissions,run:()=>{openModelMenu();$('permissionOptions')?.querySelector('[aria-checked="true"]')?.focus()}},
+      {cmd:'/rename',title:'重命名会话',desc:$('renameThread').hidden?'当前设备不支持重命名':'可在指令后输入新名称',disabled:$('renameThread').hidden,run:arg=>{$('renameThread').click();if(arg&&$('renameDialog').open)$('renameInput').value=arg}},
+      ...(!$('forkThread').hidden||canContinueCodex()?[{cmd:'/fork',title:'分叉会话',desc:'保留历史，创建独立的会话分支',run:()=>openForkDialog(canContinueCodex())}]:[]),
+      {cmd:'/new',title:'新建会话',desc:'在当前项目开始一段新对话',run:()=>$('newButton').click()},
+    ];
+  }
   function chooseSlashItem(item,rest=''){
+    if(isCodexThread()){
+      // A sync can change the writer or capabilities while the menu is open.
+      item=buildSlashCommands().find(row=>row.cmd===item.cmd);
+      if(!item)return;
+      if(rest&&!['/rename','/goal','/plugins','/feishu'].includes(item.cmd)){composeError(item.cmd+' 不接受附加文字，请单独使用。');return}
+      if(item.cmd==='/rename'&&(rest.length>200||/[\r\n]/.test(rest))){composeError('会话名称最多 200 字，且只能一行');return}
+    }
     if(item.disabled){composeError(item.desc);return}
+    cancelRewrite();
+    composeError('');
+    if(item.cmd==='/compact'&&!item.native){hideSlashMenu();item.run();return}
     if(item.native){
-      composeError('');
       $('reply').value=item.cmd+' '+rest;resizeReply();refreshComposerMode();hideSlashMenu();$('reply').focus();
-    }else{$('reply').value='';resizeReply();hideSlashMenu();item.run(rest)}
+    }else{$('reply').value='';resizeReply();refreshComposerMode();hideSlashMenu();item.run(rest)}
   }
   function hideSlashMenu(){$('slashMenu')?.classList.add('hidden');$('reply')?.setAttribute('aria-expanded','false');$('reply')?.removeAttribute('aria-activedescendant');slashItems=[]}
 
@@ -7809,6 +7901,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const codexOk=isCodexThread(selectedThread);
     const gFeat=caps?.features?.goals,pFeat=caps?.features?.plugins_search;
     return [
+      ...(codexOk?codexShortcuts():[]),
       {cmd:'/goal',title:'原生目标管理',desc:!codexOk?'仅支持 Codex 会话':gFeat&&!gFeat.supported?gFeat.reason:'创建、查看、暂停、恢复或清除跨轮推进目标',disabled:!codexOk||Boolean(gFeat&&!gFeat.supported),run:arg=>void openGoalDialog(arg)},
       {cmd:'/plugins',title:'搜索并引用插件',desc:!codexOk?'仅支持 Codex 会话':pFeat&&!pFeat.supported?pFeat.reason:'搜索远程/本地插件、查看状态并带入对话',disabled:!codexOk||Boolean(pFeat&&!pFeat.supported),run:arg=>void openPluginsDialog(arg)},
       {cmd:'/feishu',title:'飞书 CLI 扩展',desc:'打开飞书日程、云文档、消息、任务与命令台，并可一键带入对话',disabled:false,run:arg=>void openFeishuDialog(arg)},
@@ -7860,6 +7953,21 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(!item){composeError('当前 Claude 不支持 /'+parsed[1]+'。输入 / 查看可用指令，或在本机终端执行。');return true}
       if(item.disabled){composeError(item.reason);return true}
       hideSlashMenu();return false;
+    }
+    if(isCodexThread()){
+      if(val==='/'||val.toLowerCase()==='/help'){
+        $('reply').value='/';resizeReply();$('reply').focus();updateSlashMenu();return true;
+      }
+      const [cmd]=val.split(/\s+/,1),name=cmd.toLowerCase();
+      const commands=buildSlashCommands(),item=commands.find(row=>row.cmd===(name==='/plugin'?'/plugins':name));
+      if(!item){
+        if(val===cmd&&commands.some(row=>row.cmd.startsWith(name))){
+          $('reply').focus();updateSlashMenu();return true;
+        }
+        return false;
+      }
+      chooseSlashItem(item,val.slice(cmd.length).trim());
+      return true;
     }
     const match=/^\/(goal|plugins?|feishu)(?:\s+([\s\S]*))?$/i.exec(val);
     if(!match)return false;
@@ -8458,7 +8566,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   })();
   feishuApi('/api/feishu/status').then(updateFeishuDot).catch(()=>{});
 
-  $('reply').addEventListener('input',()=>updateSlashMenu());
+  $('reply').addEventListener('input',()=>{slashIndex=0;$('slashMenu').scrollTop=0;updateSlashMenu()});
   $('reply').addEventListener('keydown',event=>{
     const menu=$('slashMenu');
     if(!menu||menu.classList.contains('hidden')||!slashItems.length)return;

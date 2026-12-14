@@ -1195,6 +1195,10 @@ def _read_history(item):
             row = json.loads(raw)
             questions.observe(row)
             typ = row.get('type')
+            if typ == 'contextCompaction':
+                items.setdefault(turn, []).append({'id': turn + ':' + row['id'], 'role': 'system',
+                                                   'text': '已压缩上下文', 'phase': None})
+                continue
             if typ not in ('userMessage', 'agentMessage'):
                 continue
             text = codex_user_text(row.get('content'), questions) if typ == 'userMessage' else row.get('text', '')
@@ -1249,6 +1253,17 @@ def codex_completed_user(done, messages, questions):
     return True
 
 
+def _codex_compacted(records, message_id, payload):
+    # Some providers persist the summary as an unphased assistant response
+    # immediately before the compacted record. It isn't a reply to the user.
+    last = records[-1] if records else {}
+    summary = payload.get('message')
+    if (last.get('role') == 'assistant' and not last.get('phase') and last.get('text')
+            and isinstance(summary, str) and (summary == last['text'] or summary.rstrip().endswith('\n' + last['text']))):
+        records.pop()
+    records.append({'id': message_id, 'role': 'system', 'text': '已压缩上下文', 'phase': None})
+
+
 def codex_rollout(path, session_id, limit=None):
     records = []
     user_events = False
@@ -1282,6 +1297,8 @@ def codex_rollout(path, session_id, limit=None):
                     records.append({'id': receipt or message_id, 'role': 'user', 'text': text[:30000], '_source': 'event'})
             elif row.get('type') == 'event_msg' and typ == 'agent_message':
                 phases[codex_answer(payload.get('message', ''))[:30000]] = payload.get('phase')
+            elif row.get('type') == 'compacted':
+                _codex_compacted(records, message_id, payload)
             elif row.get('type') == 'event_msg' and typ == 'turn_aborted':
                 records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已中断', 'phase': 'turn_interrupted'})
             elif row.get('type') == 'event_msg' and typ == 'item_completed':
@@ -1931,7 +1948,9 @@ def _parse_codex_tail_lines(lines, session_id, questions=None):
                 messages.append({'id': msg_id, 'role': 'user', 'text': text, 'phase': None})
             elif role == 'assistant' and text:
                 messages.append({'id': msg_id, 'role': 'assistant', 'text': text,
-                                 'phase': payload.get('phase') or 'final_answer'})
+                                 'phase': payload.get('phase')})
+        elif rtype == 'compacted':
+            _codex_compacted(messages, msg_id, payload)
         elif rtype == 'event_msg' and typ == 'item_completed':
             done = payload.get('item') or {}
             if codex_completed_user(done, messages, questions):
@@ -1950,6 +1969,9 @@ def _parse_codex_tail_lines(lines, session_id, questions=None):
                                      'text': final[:30000], 'phase': 'final_answer'})
             messages.append({'id': msg_id + ':end', 'role': 'system', 'text': '本轮已完成',
                              'phase': 'turn_completed', 'completed_at': payload.get('completed_at')})
+    for message in messages:
+        if message['role'] == 'assistant' and not message.get('phase'):
+            message['phase'] = 'final_answer'
     return question_replies.annotate(messages)
 
 
@@ -2023,6 +2045,8 @@ def tail_native(item, state):
                         text = row.get('text') or ''
                         if text:
                             new_msgs.append({'id': turn + ':' + row['id'], 'role': 'assistant', 'text': text[:30000], 'phase': row.get('phase') or 'final_answer'})
+                    elif typ == 'contextCompaction':
+                        new_msgs.append({'id': turn + ':' + row['id'], 'role': 'system', 'text': '已压缩上下文', 'phase': None})
                     elif typ == 'commandExecution':
                         cmd = row.get('command') or ''
                         out = (row.get('aggregatedOutput') or '').strip()
