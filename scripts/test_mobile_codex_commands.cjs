@@ -82,10 +82,12 @@ const {chromium, webkit} = require(process.env.PLAYWRIGHT_MODULE || 'playwright'
       await input.fill('/compact');await input.press('Enter');await page.click('#compactConfirm');
       await page.waitForSelector('#compactDialog:not([open])',{state:'attached'});
       assert.equal(await input.inputValue(),'/compact');assert.match(await page.innerText('#composeError'),/原窗口/);
+      if(width===390)await page.evaluate(()=>{applyTheme('classic');applyBusinessMode(false)});
       reject=false;await page.click('#send');await page.click('#compactConfirm');
       await page.waitForSelector('#compactStatus:not(.hidden)');
       assert.equal(await input.inputValue(),'');
       assert(await page.locator('#queuedInstructions').isHidden());
+      if(width===390)assert(await page.locator('#composerWrap .capy-nap').isHidden());
       assert.deepEqual(posts,Array(2).fill(['/api/codex/threads/'+tid+'/turns',{mode:'compact',confirmed:true,text:''}]));
       await input.fill('继续补充');done=true;
       await page.evaluate(async()=>{await pollTrackedJobs();await loadHistory(false)});

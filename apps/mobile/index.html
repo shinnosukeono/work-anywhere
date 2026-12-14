@@ -615,7 +615,7 @@ html[data-theme="classic"]:not(.business-mode) .capy-pet{display:block;transform
 .capy-corner::before,.capy-corner::after{content:"";position:absolute;inset:0;background:var(--pet) center bottom/contain no-repeat}
 .capy-corner::before{clip-path:polygon(0 0,var(--left) 0,var(--left) var(--cut),var(--right) var(--cut),var(--right) 0,100% 0,100% 100%,0 100%)}
 .capy-corner::after{clip-path:polygon(var(--left) 0,var(--right) 0,var(--right) calc(var(--cut) + 2px),var(--left) calc(var(--cut) + 2px));transform-origin:var(--pivot)}
-html[data-theme="classic"] .composer-wrap:has(:is(#modelStatus,#composeError,#handoffNote,#goalCard,#imageAttachments,#attachedMentions,#terminalNote,#localNote,#slashMenu):not(.hidden)) .capy-nap{display:none!important}
+html[data-theme="classic"] .composer-wrap:has(:is(#modelStatus,#compactStatus,#composeError,#handoffNote,#goalCard,#imageAttachments,#attachedMentions,#terminalNote,#localNote,#slashMenu):not(.hidden)) .capy-nap{display:none!important}
 @media(max-width:700px){
   html[data-theme="classic"] .capy-corner{opacity:.38;width:96px;right:10px;bottom:calc(104px + env(safe-area-inset-bottom))}
   .capy-nap{left:14px;width:72px}
