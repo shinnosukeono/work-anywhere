@@ -3423,7 +3423,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     // Renaming follows the bridge's capability; older desktop bridges retain their existing controls.
     $('forkThread').hidden=cliBridge()?!(localCodex()&&canContinueCodex()):!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
     $('deleteThread').hidden=cliBridge()||!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
-    $('cliResumeButton').hidden=!cliBridge()||!selectedThread?.cli_resume?.command;
+    $('cliResumeButton').hidden=!(cliBridge()||selectedThread?.gemini_original)||!selectedThread?.cli_resume?.command;
     $('renameThread').hidden=!selectedThread||!(selectedThread.can_rename??(!cliBridge()&&['codex','gemini',undefined,null].includes(selectedThread.provider)));
     renderQueuedInstructions();
     const running=selectedThread&&isRunning(selectedThread),queued=selectedThread?.queued_count||0;
@@ -3468,7 +3468,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function refreshComposerMode(){
     const local=localCodex(),localState=selectedThread?.codex_local_state;
     const codexHandoff=!local&&canContinueCodex();
-    const handoff=Boolean(selectedThread?.desktop_only),terminal=!handoff&&!local&&cliMode()&&Boolean(selectedThread?.external_active);
+    const original=selectedThread?.gemini_original===true;
+    const handoff=Boolean(selectedThread?.desktop_only)&&!original,terminal=!handoff&&!local&&(original||cliMode())&&Boolean(selectedThread?.external_active);
     // While the desktop app works on it, a web session would be a second agent in the same folder.
     const desktopBusy=handoff&&cliBridge()&&Boolean(selectedThread.external_active),continuation=(handoff||codexHandoff||local)&&cliBridge()?latestContinuation(selectedThread.id):null;
     const nativeImport=handoff&&cliBridge()&&selectedThread.native_import_available;
@@ -3484,7 +3485,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       $('handoffText').textContent=!local?'请在电脑上重新打开原会话，确认消息状态。':
         status[localState]||(selectedThread.external_active?'本地正在执行，新消息将排队':'');
     }
-    const showHandoff=handoff||codexHandoff||continuation||((local||localState)&&$('handoffText').textContent);
+    if(original&&!terminal)$('handoffText').textContent='直接续写编辑器原会话。请等本轮结束后，再在 VS Code 或桌面应用中重新打开。';
+    const showHandoff=(original&&!terminal)||handoff||codexHandoff||continuation||((local||localState)&&$('handoffText').textContent);
     $('handoffNote').classList.toggle('hidden',!showHandoff);
     $('importFullContinuation').classList.toggle('hidden',!legacyImport||desktopBusy);
     $('importFullContinuation').disabled=directBusy;
@@ -3553,14 +3555,14 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const meta=document.createElement('span');meta.className='thread-meta';let state='';
     if(time){const stamp=document.createElement('span');stamp.className='thread-time';stamp.dataset.time=String(time);stamp.textContent=relativeTime(time);meta.append(stamp)}
     if(archived){const tag=document.createElement('span');tag.className='thread-archived';tag.textContent='已归档';meta.append(tag)}
-    // Made in the Antigravity desktop app: opening it offers a web continuation rather than a reply.
+    // Editors and the VS Code plugin can share the same Antigravity store.
     // A row that names its project has room on that line, which leaves the title its width.
-    if(thread.desktop_only){const tag=document.createElement('span');tag.className='thread-desktop';tag.textContent='桌面版';tag.title='在 Antigravity 桌面版中创建';(withContext?name.firstChild:meta).append(tag)}
+    if(thread.desktop_only){const tag=document.createElement('span');tag.className='thread-desktop';tag.textContent=thread.gemini_original?'编辑器':'桌面版';tag.title='来自 Antigravity 编辑器或 VS Code 插件';(withContext?name.firstChild:meta).append(tag)}
     const mId=thread._machine??project?._machine??currentMachine,awaitingReply=awaitsAnswer(thread.id,mId),formNews=hasPendingForm(thread.id,mId),approval=thread.approvals_pending>0;
     if(approval||awaitingReply||isRunning(thread)){const label=document.createElement('span');label.className='task-label';label.textContent=approval?'等你批准':awaitingReply?'待回答':thread.runtime_phase==='waiting'?'等待执行':'运行中'+(thread.queued_count?' · '+thread.queued_count+' 待执行':'');meta.append(label);state='，'+label.textContent}
     if(meta.childNodes.length)name.append(meta);button.append(name);button.title=thread.title;
     if(formNews||(!isRunning(thread)&&isThreadUnread(thread.id,mId))){const dot=document.createElement('span');dot.className='done-dot';dot.textContent='1';dot.title=formNews?'有新消息':'任务已结束，尚未查看';button.append(dot);state='，'+dot.title}
-    button.setAttribute('aria-label',thread.title+(thread.desktop_only?'，桌面版':'')+state);
+    button.setAttribute('aria-label',thread.title+(thread.desktop_only?(thread.gemini_original?'，编辑器':'，桌面版'):'')+state);
     let hoverTimer=null;
     button.addEventListener('pointerenter',()=>{if(!threadCache.has(thread.id))hoverTimer=setTimeout(()=>prefetchThread(thread.id),70)});
     button.addEventListener('pointerleave',()=>{if(hoverTimer){clearTimeout(hoverTimer);hoverTimer=null}});
@@ -4285,7 +4287,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         // The set of archived groups is part of the fingerprint: another device can archive a group, and a task can empty one.
         // The CLI workspace lists the picked tool's folders, so the fingerprint splits the same groups the sidebar shows.
         const scopedNext=cliMode()?next.filter(p=>p.provider===activeProvider):next;
-        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length]);
+        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length]);
         changed=fingerprint!==projectFingerprint;projects=next;projectFingerprint=fingerprint;const machineName=connectionLabel(data.device);setConnection(machineName?machineName+' 已连接':'电脑已连接','online');
       }else{
         let anyOk=false,primaryData=null,lastErr=null;
@@ -4346,7 +4348,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         const fingerprint=JSON.stringify([
           activeMachineIds(),
           [...selectedProviders].sort(),
-          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
+          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
           splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>projectArchiveKey(p)).sort(),
           projects.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0)
         ]);
@@ -5698,7 +5700,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   $('stop').onclick=()=>void stopTask();
   $('cliResumeButton').onclick=()=>{
-    const info=selectedThread?.cli_resume;if(!cliBridge()||!info?.command)return;
+    const info=selectedThread?.cli_resume;if(!info?.command||(!cliBridge()&&!selectedThread?.gemini_original))return;
     const machine=multiMachine()?machineLabel():connectionState==='online'?$('connection').textContent.replace(/ 已连接$/, ''):'当前电脑';
     $('cliResumeMachine').textContent='在 '+machine+' 的终端执行，继续「'+selectedThread.title+'」。';
     $('cliResumeCommand').value=info.command;$('cliResumeStatus').textContent='';
@@ -5710,14 +5712,14 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     catch{$('cliResumeStatus').textContent='复制失败，请选中上面的命令手动复制。'}
   };
   $('importFullContinuation').onclick=()=>{
-    if(!cliBridge()||!selectedThread?.native_import_available||selectedThread.external_active)return;
+    if(!cliBridge()||!selectedThread?.native_import_available||selectedThread.gemini_original||selectedThread.external_active)return;
     if(!$('reply').value.trim()&&!composerAttachments().length){composeError('请先在输入框写下要继续做的事。');$('reply').focus();return}
     cancelRewrite();pending={kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,
       continueFrom:selectedThread.id,nativeImport:true,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value};
     void submitDirect($('importFullContinuation'),composeError,'immediate');
   };
   $('openContinuation').onclick=()=>{const found=selectedThread&&latestContinuation(selectedThread.id);if(found)void openThread(found.project,found.thread)};
-  $('send').onclick=()=>{cancelRewrite();if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
+  $('send').onclick=()=>{cancelRewrite();if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only&&!selectedThread.gemini_original?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',geminiOriginal:selectedThread.gemini_original===true,localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
   function showConfirmation(){
     cancelRewrite();rewriteError('');
     $('confirmTarget').textContent=pending.kind==='new'?(pending.continueFrom?'新会话 · 接续「'+pending.title+'」':'新会话 · '+pending.projectName):'当前会话 · '+pending.title;
@@ -5755,7 +5757,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       ...(!local&&request.model?{model:request.model}:{}),
       ...(request.mentions?.length?{mentions:request.mentions}:{}),
       ...(request.continueFrom?{continue_from:request.continueFrom}:{}),
-      ...(request.nativeImport?{native_import:true}:{})});
+      ...(request.geminiOriginal?{gemini_original:true}:{}),...(request.nativeImport?{native_import:true}:{})});
   }
   // Shows an accepted submission in the conversation and starts tracking its job.
   // Desktop and Codex keep waiting replies at the composer until dispatch.

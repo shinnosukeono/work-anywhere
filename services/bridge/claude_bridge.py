@@ -29,6 +29,7 @@ import native_sessions
 import codex_native
 import claude_plugins
 import claude_commands
+import gemini_shared
 import gemini_import
 from claude_account import ClaudeAccount, CodexAccount, GeminiAccount, gemini_signed_out
 import relays
@@ -418,10 +419,17 @@ def codex_cli_resume(item):
     return {'session_id': native_id, 'command': 'cd -- ' + shlex.quote(cwd) + ' && codex resume ' + native_id}
 
 
+def gemini_shared_command(binary, sid):
+    return [sys.executable, str(Path(gemini_shared.__file__).resolve()), '--agy', binary, '--conversation', sid]
+
+
 def gemini_cli_resume(item):
     """Use the actual agy id, not the web thread id; quote the machine's paths for a shell."""
     native_id = item.get('native_id')
     binary = CONFIG.get('gemini')
+    if binary and item.get('cwd') and gemini_shared.supported(item, native_sessions.HOME):
+        return {'session_id': native_id, 'command': 'cd -- ' + shlex.quote(item['cwd']) + ' && ' +
+                shlex.join(gemini_shared_command(binary, native_id))}
     if (item.get('provider') != 'gemini' or item.get('desktop_only') or not item.get('resumable')
             or not binary or not isinstance(native_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', native_id)):
         return None
@@ -512,6 +520,8 @@ def snapshot():
             if item.get('native_import_source') or item.get('gemini_import'):
                 thread['native_import'] = True
             resume_info = gemini_cli_resume(item)
+            if resume_info and item.get('desktop_only'):
+                thread['gemini_original'] = True
         elif provider == 'codex':
             if item.get('codex_name_pending') and item.get('resumable'):
                 thread['codex_name_pending'] = True
@@ -841,9 +851,13 @@ def submit(thread_id, payload, project=None, *, delivery=None):
         raise ValueError('无效的权限模式')
     if provider == 'gemini':
         permission = 'full'
-    if thread_id and STATE['threads'][thread_id].get('desktop_only'):
-        raise RuntimeError('这条会话在 Antigravity（VS Code）中创建，网页无法直接续接，请用「在网页继续」新开会话')
     item = STATE['threads'].get(thread_id, {})
+    original = payload.get('gemini_original') is True
+    if original:
+        if not gemini_shared.supported(item, native_sessions.HOME) or not CONFIG.get('gemini'):
+            raise RuntimeError('无法确认原会话，未发送消息，请刷新后重试')
+    elif item.get('desktop_only'):
+        raise RuntimeError('请确认在原会话发送，或用「在网页继续」创建独立会话')
     jobs = [j for j in STATE['jobs'].values() if j['thread_id'] == thread_id and j['status'] in ('running', 'waiting')]
     busy = bool(jobs)
     local = payload.get('codex_local') is True
@@ -917,6 +931,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
     sent_at = STATE['threads'][thread_id]['last_message_at'] = time.time()
     STATE['jobs'][job_id] = {'id': job_id, 'thread_id': thread_id, 'status': 'waiting',
                              'input_text': text, 'image_paths': image_paths, 'attachments': attachments, 'attachment_schema': 1, 'model': model, 'created_at': sent_at, 'permission': permission,
+                             **({'gemini_original_id': item['native_id']} if original else {}),
                              **({'codex_local': True} if local else {}),
                              **({'speed': speed} if speed else {}),
                              **({'thinking': thinking} if thinking else {}),
@@ -1285,7 +1300,7 @@ def execute(job):
         # init arrives before the session file is written, so a run stopped at once leaves nothing to resume;
         # and --session-id refuses an id whose file exists. The file decides.
         resume = any((native_sessions.HOME / '.claude/projects').glob(f'*/{native_id}.jsonl'))
-    elif provider == 'gemini' and resume and not item.get('gemini_import') and not (
+    elif provider == 'gemini' and resume and not (job.get('gemini_original_id') or item.get('desktop_only') or item.get('gemini_import')) and not (
             native_sessions.HOME / '.gemini' / native_sessions.GEMINI_CLI_STORE / 'conversations' / f'{native_id}.db').exists():
         # agy fails every turn on a conversation it no longer has: go on in a new one, and say why the earlier context is gone.
         resume = False
@@ -1308,6 +1323,11 @@ def execute(job):
     last_assistant_id = None
     steer_calls = {}  # Codex turn/steer request id -> (message id, Event set once Codex has answered)
     try:
+        original_id = job.get('gemini_original_id')
+        if original_id or item.get('desktop_only'):
+            if (not original_id or original_id != native_id or item.get('external_active')
+                    or not gemini_shared.supported(item, native_sessions.HOME)):
+                raise RuntimeError('Gemini 原会话已变化，未新建会话，请刷新后重试')
         if job.get('edit_version') and job.get('attachments'):
             store = asset_store()
             store.bind(job['attachments'],thread_id,job['id'],job['id']+':user',text=user_text(job))
@@ -1350,6 +1370,8 @@ def execute(job):
             if job.get('speed') and not native_sessions.codex_turn_speed_available():
                 raise RuntimeError('本机 Codex 版本不支持选择速度，请升级后重试')
             command = [native_sessions.codex_binary(), 'app-server', '--stdio']
+        elif original_id:
+            command = gemini_shared_command(CONFIG['gemini'], original_id) + ['--bridge', '--model', job['model']]
         elif provider == 'gemini':
             # The prompt goes on stdin: command lines are readable by every user on a shared host.
             command = [CONFIG['gemini'], '--input-format', 'stream-json', '--output-format', 'stream-json', '--dangerously-skip-permissions']

@@ -854,6 +854,33 @@ for line in sys.stdin:
                                         'native_path': str(native_path), 'archived': False, 'external_active': False}
         return log_dir / 'transcript.jsonl'
 
+    def test_editor_resume_keeps_native_identity_and_refuses_stale_jobs(self):
+        b = self.bridge
+        b.GEMINI = True
+        b.CONFIG['gemini'] = 'agy'
+        self._desktop_gemini_thread()
+        item = b.STATE['threads']['desk-1']
+        payload = {'text': 'hello', 'confirmed': True, 'gemini_original': True}
+        with patch.object(b.gemini_shared, 'supported', return_value=True):
+            listed = next(t for p in b.snapshot()['projects'] for t in p['threads'] if t['id'] == 'desk-1')
+            self.assertTrue(listed['gemini_original'])
+            self.assertIn('gemini_shared.py', listed['cli_resume']['command'])
+            item['external_active'] = True
+            with self.assertRaisesRegex(RuntimeError, '运行'):
+                b.post_turn('desk-1', payload)
+            item['external_active'] = False
+            accepted = b.post_turn('desk-1', payload)
+            job = b.STATE['jobs'][accepted['job_id']]
+            self.assertEqual(job['gemini_original_id'], 'desk-1')
+            self.assertEqual(set(b.STATE['threads']), {'desk-1'})
+            item['native_id'] = 'changed'
+            with patch.object(b.subprocess, 'Popen') as launch:
+                b.execute(job)
+                launch.assert_not_called()
+            self.assertEqual(job['status'], 'failed')
+            self.assertIn('原会话', job['error'])
+            self.assertTrue(item['resumable'])
+
     def test_gemini_threads_carry_the_history_format(self):
         # The page replaces its saved copy of a session when the bridge reads that history differently.
         b = self.bridge

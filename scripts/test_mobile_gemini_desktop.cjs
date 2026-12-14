@@ -160,6 +160,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await visible('#importFullContinuation'),false,'complete imports are reused, not offered again');
  assert.match(await page.locator('#handoffText').innerText(),/完整历史已导入/);
 
+ // A bridge that can load the original must never post to the create/fork endpoint.
+ const original=listing.projects[0].threads.find(t=>t.id===desk);
+ Object.assign(original,{gemini_original:true,cli_resume:{command:terminalCommand,session_id:desk},updated_at:now+1});
+ await page.evaluate(()=>loadProjects(true));await open(desk);
+ assert.match(await page.locator('#handoffText').innerText(),/直接续写/);
+ assert.equal(await visible('#importFullContinuation'),false);
+ assert.equal(await visible('#cliResumeButton'),true);
+ const posted=page.waitForRequest(r=>r.method()==='POST'&&r.url().includes('/threads/'+desk+'/turns'));
+ await page.fill('#reply','同一条历史');await page.click('#send');
+ await posted;
+ assert.equal(posts.length,3);
+ assert.equal(posts[2].path,'/api/codex/threads/'+desk+'/turns');
+ assert.equal(posts[2].body.gemini_original,true);
+ assert(!posts[2].body.continue_from);
  assert.deepEqual(dialogs,[]);
  assert.deepEqual(errors,[]);
  console.log('PASS: Gemini handoffs reuse their session, copy the native CLI command, and wait while the desktop app runs them');
