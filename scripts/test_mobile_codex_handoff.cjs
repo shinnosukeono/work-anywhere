@@ -53,10 +53,10 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    if(desktop){
     // A native owner can have the desktop layout. Keep confirmation and require the advertised queue.
     assert.equal(await page.evaluate(()=>cliBridge()),false);
-    assert.notEqual(await page.innerText('#modelButtonLabel'),'跟随本地');
+    assert.notEqual(await page.innerText('#modelButtonLabel'),'本地 · Alpha');
     original.can_queue_codex=true;
     await page.evaluate(()=>loadProjects(true));
-    await page.waitForFunction(()=>document.querySelector('#modelButtonLabel').textContent==='跟随本地');
+    await page.waitForFunction(()=>document.querySelector('#modelButtonLabel').textContent==='本地 · Alpha');
     assert.equal(await page.isVisible('#handoffNote'),false,'no idle notice in the desktop layout');
     await page.fill('#reply','原窗口继续');
     await page.click('#send');
@@ -134,7 +134,7 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    created=false;
    await page.evaluate(()=>loadProjects(true));
    assert.equal(await page.isVisible('#handoffNote'),false,'no idle notice or empty space above the composer');
-   assert.equal(await page.innerText('#modelButtonLabel'),'跟随本地');
+   assert.equal(await page.innerText('#modelButtonLabel'),'本地 · Alpha');
    assert.equal(await page.isVisible('#threadSpeedButton'),false);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    await page.click('#forkThread');
@@ -159,6 +159,17 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    assert.deepEqual(posts.at(-1).body,{text:'原窗口继续',confirmed:true,mode:'queue',codex_local:true});
    assert.equal(await page.inputValue('#reply'),'');
    assert.equal(await page.evaluate(()=>selectedThread.id),source);
+   await page.click('#modelButton');
+   await page.click('#modelOptions [data-value="b"]');
+   assert.equal(await page.innerText('#modelButtonLabel'),'预选 · Beta');
+   await page.fill('#reply','等待原窗口释放');
+   const countBefore=posts.length;
+   await page.click('#send');
+   await page.waitForSelector('#confirmDialog[open]');
+   assert.match(await page.innerText('#confirmTarget'),/原窗口的模型/);
+   await page.click('#confirmBack');
+   assert.equal(posts.length,countBefore);
+   assert.equal(await page.inputValue('#reply'),'等待原窗口释放');
    original.codex_local_state='queued';
    await page.evaluate(()=>queueSync({projects:true}));
    await page.waitForFunction(()=>selectedThread?.codex_local_state==='queued');
@@ -169,7 +180,14 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    await page.evaluate(()=>queueSync({projects:true}));
    await page.waitForFunction(()=>!selectedThread?.local_open&&!selectedThread?.codex_local_state);
    assert.equal(await page.isVisible('#handoffNote'),false);
-   assert.notEqual(await page.innerText('#modelButtonLabel'),'跟随本地');
+   assert.notEqual(await page.innerText('#modelButtonLabel'),'本地 · Alpha');
+   assert.equal(await page.inputValue('#modelSelect'),'b');
+   assert.equal(await page.innerText('#modelButtonLabel'),'Beta');
+   await page.click('#send');
+   await page.waitForFunction(()=>!directBusy);
+   assert.equal(posts.at(-1).path,'/api/codex/threads/'+source+'/turns');
+   assert.equal(posts.at(-1).body.model,'b');
+   assert.equal(posts.at(-1).body.codex_local,undefined);
    assert.deepEqual(errors,[]);await page.close();
   }
   console.log('PASS 320/390/1280 Codex local queue in both layouts, native resume, name sync, explicit fork, drafts and release');

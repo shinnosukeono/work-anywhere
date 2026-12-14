@@ -945,7 +945,7 @@ html[data-theme="orange"]{--user-bubble:#433832;--on-user-bubble:#fff5e8;--user-
 .chat-title-line{gap:10px}
 .chat-title-line .fork-thread{width:18px;padding-left:0;padding-right:0;margin-left:0;margin-right:0}
 #renameThread+#forkThread{margin-left:0}
-#modelMenu.local-codex > :not(#usageDetail):not(#modelMenuTitle){display:none!important}
+#modelMenu.local-codex > :not(#usageDetail):not(#modelMenuTitle):not(#modelOptions){display:none!important}
 
 .chat-title-line .fork-thread,.chat-title-line .fork-thread:hover,.chat-title-line .fork-thread:active{appearance:none;-webkit-appearance:none;background:transparent;border:0;box-shadow:none;transform:none;-webkit-tap-highlight-color:transparent}
 .chat-title-line .fork-thread:focus:not(:focus-visible){outline:none}
@@ -3358,9 +3358,23 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       label.append(select);rows.append(label);
     }
   }
+  // A private Codex queue accepts input only. Keep the next web turn separate
+  // from both the active writer and the account-wide default.
+  function nextWebKey(t=selectedThread,machine=currentMachine){
+    return t?.provider==='codex'?'wa-next-web:'+turnKey(t.provider,machine,t.id):null;
+  }
+  function nextWebModel(){
+    const key=nextWebKey();
+    if(!key)return '';
+    try{
+      const id=sessionStorage.getItem(key);
+      return id&&modelsForTool('codex',currentMachine).some(m=>m.id===id)?id:'';
+    }catch{return ''}
+  }
   function refreshModelPicker(){
     const t=selectedThread,override=t&&!localCodex()?selectedWebModel(t.provider,currentMachine,t.id):'';
-    fillModels($('modelSelect'),override||modelPreference(t?.id)||t?.model||'');
+    const draft=localCodex()?'':modelPreference(t?.id);
+    fillModels($('modelSelect'),nextWebModel()||override||draft||t?.model||'');
     syncModelButton();renderPermission();syncQuickModelUI();renderModelDefaults();
   }
   function modelStatus(text){$('modelStatus').textContent=text;$('modelStatus').classList.toggle('hidden',!text)}
@@ -3403,6 +3417,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   $('modelSelect').onchange=()=>{
     const t=selectedThread;
+    if(localCodex()){
+      try{sessionStorage.setItem(nextWebKey(),$('modelSelect').value)}
+      catch{composeError('无法保存预选模型，请检查浏览器存储设置。')}
+      refreshModelPicker();return;
+    }
+    if(nextWebKey())try{sessionStorage.removeItem(nextWebKey())}catch{}
     if(t&&webModel(t.provider))turnModels.set(turnKey(t.provider,currentMachine,t.id),$('modelSelect').value);
     else rememberModel(t?.id,$('modelSelect').value);
     syncModelButton();
@@ -3414,9 +3434,15 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const local=localCodex();
     syncSpeed($('threadSpeed'),local?null:provider,value);
     $('modelMenu').classList.toggle('local-codex',local);
-    $('modelMenuTitle').textContent=local?'模型和权限由本地 Codex 控制':'模型';
-    const label=local?'跟随本地':selectedThread&&!Object.hasOwn(providerNames,provider)?'后端身份待确认':name;
-    $('modelButtonLabel').textContent=label;$('modelButton').setAttribute('aria-label',local?'模型跟随本地 Codex，查看额度':'当前模型 '+label+'，点击切换');
+    const preselected=local&&nextWebModel();
+    const localModel=selectedThread?.model;
+    const localLabel=preselected?'预选 · '+name:'本地 · '+(localModel&&localModel!=='default'?
+      modelDisplayName(localModel,modelsForTool('codex',currentMachine).find(m=>m.id===localModel)?.name||localModel):'Codex');
+    $('modelMenuTitle').textContent=local?'预选下一轮网页模型。退出占用此会话的本地窗口后生效。':'模型';
+    const label=local?localLabel:selectedThread&&!Object.hasOwn(providerNames,provider)?'后端身份待确认':name;
+    $('modelButtonLabel').textContent=label;
+    $('modelButton').title=local?label+'，预选网页模型':'当前模型 '+label+'，点击切换';
+    $('modelButton').setAttribute('aria-label',$('modelButton').title);
     if(icon.dataset.icon!==provider){icon.dataset.icon=provider;icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(providerIcons[provider]||'')+'</svg>'}
     if(modelMenuOpen())renderModelOptions();
   }
@@ -3455,6 +3481,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     for(const option of select.options){
       if(option.disabled)continue;
       const item=document.createElement('button');item.type='button';item.tabIndex=-1;item.setAttribute('role','menuitemradio');item.dataset.value=option.value;item.setAttribute('aria-checked',String(option.value===select.value));item.textContent=option.textContent;list.append(item);
+    }
+    if(localCodex()&&nextWebModel()){
+      const reset=document.createElement('button');reset.type='button';reset.tabIndex=-1;
+      reset.setAttribute('role','menuitemradio');reset.setAttribute('aria-checked','false');
+      reset.dataset.value='';reset.textContent='取消预选';list.append(reset);
     }
     if(!list.children.length){const empty=document.createElement('div');empty.className='model-empty';empty.setAttribute('role','presentation');empty.textContent=modelRequest?'正在读取模型…':'暂无可选模型';list.append(empty)}
     if(focused!==null)(modelItems().find(item=>item.dataset.value===focused)||modelItems()[0])?.focus();
@@ -3514,11 +3545,14 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   $('permissionMenu').addEventListener('click',event=>{const item=event.target.closest('[data-permission]');if(!item||item.disabled)return;choosePermission(item.dataset.permission);closeModelMenu(true)});
   $('modelOptions').addEventListener('click',event=>{
     const item=event.target.closest('[role="menuitemradio"]');if(!item)return;
-    const select=$('modelSelect');if(select.value!==item.dataset.value){select.value=item.dataset.value;select.dispatchEvent(new Event('change'))}
+    if(localCodex()&&!item.dataset.value){
+      sessionStorage.removeItem(nextWebKey());refreshModelPicker();closeModelMenu(true);return;
+    }
+    const select=$('modelSelect');if(localCodex()||select.value!==item.dataset.value){select.value=item.dataset.value;select.dispatchEvent(new Event('change'))}
     closeModelMenu(true);
   });
   $('modelMenu').addEventListener('keydown',event=>{
-    const items=[...modelItems(),...$('permissionMenu').querySelectorAll('[role="menuitemradio"]:not(:disabled)')],index=items.indexOf(document.activeElement);
+    const items=[...modelItems(),...(localCodex()?[]:$('permissionMenu').querySelectorAll('[role="menuitemradio"]:not(:disabled)'))],index=items.indexOf(document.activeElement);
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeModelMenu(true)}
     else if(event.key==='Tab'){
       if(!event.shiftKey&&modelItems().includes(event.target)&&$('threadSpeed').dataset.key){event.preventDefault();$('threadSpeed').focus()}
@@ -5911,7 +5945,14 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   };
   $('openContinuation').onclick=()=>{const found=selectedThread&&latestContinuation(selectedThread.id);if(found)void openThread(found.project,found.thread)};
   $('send').onclick=()=>{cancelRewrite();if(isCodexThread()&&handleSlashSubmit())return;
-    if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!isCodexThread()&&!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only&&!selectedThread.gemini_original?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',geminiOriginal:selectedThread.gemini_original===true,localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
+    if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!isCodexThread()&&!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only&&!selectedThread.gemini_original?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',geminiOriginal:selectedThread.gemini_original===true,localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};
+    if(pending.localCodex&&nextWebModel()){
+      showConfirmation();
+      const chosen=$('modelSelect').selectedOptions[0]?.textContent||pending.model;
+      $('confirmTarget').textContent='本次发送会用原窗口的模型。要用预选的 '+chosen+'，请返回，等本地任务完成并关闭原会话窗口后再发送。';
+      return;
+    }
+    if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
   function showConfirmation(){
     cancelRewrite();rewriteError('');
     $('confirmTarget').textContent=pending.kind==='new'?(pending.continueFrom?'新会话 · 接续「'+pending.title+'」':'新会话 · '+pending.projectName):'当前会话 · '+pending.title;
@@ -5975,6 +6016,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       queuedAt:Date.now(),isNew:request.kind==='new',projectId:request.source?.projectId||request.projectId,
       machine:request.source?.machine??currentMachine})}catch{}
     try{consumeAcceptedDraft(request)}catch{}
+    if(request.webKey&&request.model)try{
+      if(sessionStorage.getItem(request.webKey)===request.model){
+        sessionStorage.removeItem(request.webKey);queueMicrotask(refreshModelPicker);
+      }
+    }catch{}
     if(request.onceKey&&turnModels.has(request.onceKey)&&turnModels.get(request.onceKey)===request.model){
       turnModels.delete(request.onceKey);queueMicrotask(refreshModelPicker);
     }
@@ -6041,7 +6087,10 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 
     const target=request.kind==='new'?{provider:projects.find(p=>p.id===request.projectId)?.provider}:findThread(request.threadId)?.thread||selectedThread;
     if(!Object.hasOwn(providerNames,target?.provider))throw new Error('会话后端身份尚未确认，请刷新会话后重试；消息未发送。');
-    if(request.threadId)request.onceKey=turnKey(target.provider,request.source.machine,request.threadId);
+    if(request.threadId&&!request.localCodex){
+      request.onceKey=turnKey(target.provider,request.source.machine,request.threadId);
+      request.webKey=nextWebKey(target,request.source.machine);
+    }
     request.speedChoice=speedPayload(target.provider,request.model||target.model);
     if(request.kind==='reply'){
       request.priorUserIds=(cachedThreadEntry(request.threadId)?.messages||[])
