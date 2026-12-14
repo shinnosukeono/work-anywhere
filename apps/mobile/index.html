@@ -2377,9 +2377,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     });
     if(select.dataset.manual!==key)delete select.dataset.manual;
     const chosen=select.dataset.manual===key?select.value:webModel(tool,machine);
-    select.replaceChildren(new Option('工具默认',''));
+    const configured=codexConfiguredModel(list);
+    select.replaceChildren();
+    if(!configured)select.add(new Option('工具默认',''));
     for(const m of list)if(m.id!=='default')select.add(new Option(modelDisplayName(m.id,m.name),m.id));
-    select.value=list.some(m=>m.id===chosen&&chosen!=='default')?chosen:'';
+    select.value=list.some(m=>m.id===chosen&&chosen!=='default')?chosen:configured;
     syncSpeed($('newSpeed'),tool,select.value);
   }
   function newError(text){$('newError').textContent=text;$('newError').classList.toggle('hidden',!text)}
@@ -3219,11 +3221,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const match=/^gpt-([0-9.]+)-(sol|astra|terra|luna)$/i.exec(id||'');
     return match?'GPT-'+match[1]+'-'+match[2][0].toUpperCase()+match[2].slice(1).toLowerCase():name;
   }
-  // Collapse a CLI alias only when the actual model is in this provider's catalog.
+  // The configured model is a selection, not a list entry or a sort key.
+  function codexConfiguredModel(models){
+    const id=models.find(m=>m.provider==='codex'&&m.id==='default')?.cli_model;
+    return id&&id!=='default'&&models.some(m=>m.provider==='codex'&&m.id===id)?id:'';
+  }
   function concreteModels(models){
-    const alias=models.find(m=>m.provider==='codex'&&m.id==='default'&&m.cli_model);
-    const actual=alias&&models.find(m=>m.provider==='codex'&&m.id===alias.cli_model&&m!==alias);
-    return actual?[actual,...models.filter(m=>m!==alias&&m!==actual)]:models;
+    return codexConfiguredModel(models)?models.filter(m=>m.provider!=='codex'||m.id!=='default'):models;
   }
   function fillModels(select,value){
     if(selectedThread&&!Object.hasOwn(providerNames,selectedThread.provider)){
@@ -3231,7 +3235,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }
     const catalog=(modelList||[]).filter(m=>!m.provider||m.provider===(selectedThread?.provider||(workspaceProvider==='multi'?activeProvider:workspaceProvider)));
     const scoped=concreteModels(catalog);
-    if(value==='default'&&scoped!==catalog)value=scoped[0].id;
+    const configured=codexConfiguredModel(catalog);
+    if(configured&&!scoped.some(m=>m.id===value))value=configured;
     const extra=value&&!scoped.some(m=>m.id===value)?value:'';
     const fp=JSON.stringify([!value,scoped.map(m=>[m.id,m.name]),extra]);
     if(select._pickerFingerprint!==fp){
@@ -6542,7 +6547,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(chosen)return chosen;
     let saved='';try{saved=localStorage.getItem(quickModelStorageKey(provider))||''}catch{}
     if(saved&&scoped.some(m=>m.id===saved))return saved;
-    return scoped[0]?.id||'';
+    return codexConfiguredModel(modelsForTool(provider,machineForProvider(provider)))||scoped[0]?.id||'';
   }
   function setQuickModel(id){
     const provider=quickProvider();

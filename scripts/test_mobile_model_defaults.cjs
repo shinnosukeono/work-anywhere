@@ -5,7 +5,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  const settings={theme:'classic',sendMode:'fast',runningSend:'queued',fastDelivery:'queue'};
  const tools=['codex','gemini','claude'],errors=[];
  const models=tools.flatMap(provider=>['default',provider+'-a',provider+'-b'].map(id=>({id,name:id,provider})));
- Object.assign(models.find(m=>m.provider==='codex'&&m.id==='default'),{cli_model:'codex-a',name:'跟随 CLI · codex-a'});
+ Object.assign(models.find(m=>m.provider==='codex'&&m.id==='default'),{cli_model:'codex-b',name:'跟随 CLI · codex-b'});
  const id='11111111-1111-1111-1111-111111111111';
  try{
   for(const tool of tools){
@@ -33,6 +33,13 @@ const fs=require('fs'),assert=require('node:assert/strict');
    });
    await page.goto('http://workanywhere.test/');
    await page.waitForFunction(()=>!!accountPreferencesUser&&modelList?.length);
+   if(tool==='codex'){
+    assert.equal(await page.evaluate(()=>quickSelectedModel()),'codex-b');
+    await page.click('#newButton');
+    assert.deepEqual(await page.locator('#newModel option').evaluateAll(os=>os.map(o=>o.value)),['codex-a','codex-b']);
+    assert.equal(await page.inputValue('#newModel'),'codex-b');
+    await page.click('#newCancel');
+   }
    await page.click('#settingsButton');
    const picker=page.locator('#modelDefaults select[data-tool="'+tool+'"]');
    assert.deepEqual(await picker.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),['',tool+'-a',tool+'-b']);
@@ -42,9 +49,10 @@ const fs=require('fs'),assert=require('node:assert/strict');
    assert.equal(await page.evaluate(()=>quickSelectedModel()),tool+'-b');
    await page.click('#newButton');
    assert.equal(await page.inputValue('#newModel'),tool+'-b');
-   await page.selectOption('#newModel','');
+   const manual=tool==='codex'?'codex-a':'';
+   await page.selectOption('#newModel',manual);
    await page.evaluate(()=>fillNewModels());
-   assert.equal(await page.inputValue('#newModel'),'');
+   assert.equal(await page.inputValue('#newModel'),manual);
    await page.reload();
    await page.waitForFunction(()=>!!accountPreferencesUser&&modelList?.length);
    await page.evaluate(id=>{const f=findThread(id);return openThread(f.project,f.thread)},id);
@@ -75,9 +83,10 @@ const fs=require('fs'),assert=require('node:assert/strict');
    if(tool==='codex'){
     assert.deepEqual(await page.evaluate(()=>quickScopedModels().map(m=>m.id)),['codex-a','codex-b']);
     assert.deepEqual(await page.evaluate(()=>{
-     const select=document.createElement('select');fillModels(select,'default');
-     return [select.value,...Array.from(select.options,o=>o.value)];
-    }),['codex-a','codex-a','codex-b']);
+     const select=document.createElement('select');
+     const selected=['default','retired','codex-a'].map(id=>{fillModels(select,id);return select.value});
+     return [selected,Array.from(select.options,o=>o.value)];
+    }),[['codex-b','codex-b','codex-a'],['codex-a','codex-b']]);
     const local=await page.evaluate(()=>{
      selectedThread.can_queue_codex=true;refreshModelPicker();
      const body=JSON.parse(submitBody('queue',{kind:'reply',text:'demo',localCodex:true,threadId:selectedThread.id}));
