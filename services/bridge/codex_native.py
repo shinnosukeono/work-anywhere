@@ -177,16 +177,20 @@ def rpc_batch(codex_bin: str, calls: list[tuple[str, dict | Callable[[list], dic
     if not codex_bin:
         err = CodexRpcError("未找到本机 Codex 可执行文件")
         return [(None, err) for _ in calls]
-    proc = subprocess.Popen(
-        [resolve_binary(codex_bin), "app-server", "--stdio"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        creationflags=_creationflags(),
-    )
+    try:
+        proc = subprocess.Popen(
+            [resolve_binary(codex_bin), "app-server", "--stdio"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=_creationflags(),
+        )
+    except (CodexRpcError, OSError) as exc:
+        err = exc if isinstance(exc, CodexRpcError) else CodexRpcError("Codex app-server could not start")
+        return [(None, err) for _ in calls]
     timer = threading.Timer(timeout, lambda: _kill_quiet(proc))
     timer.start()
     req_id = 0

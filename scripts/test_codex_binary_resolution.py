@@ -30,6 +30,22 @@ class BinaryTests(unittest.TestCase):
             self.assertEqual(codex_native.codex_version(old), 'codex-cli test-version')
             self.assertEqual(run.call_args.args[0][0], 'current-codex.exe')
 
+    def test_missing_binary_returns_error_for_every_rpc(self):
+        calls = [('thread/loaded/list', {}), ('experimentalFeature/list', {})]
+        with patch('shutil.which', return_value=None):
+            results = codex_native.rpc_batch('/missing/custom/codex.exe', calls)
+        self.assertEqual(len(results), len(calls))
+        for result, error in results:
+            self.assertIsNone(result)
+            self.assertIsInstance(error, codex_native.CodexRpcError)
+
+    def test_process_start_failure_is_a_protocol_error(self):
+        with patch('shutil.which', return_value='codex'), \
+                patch.object(codex_native.subprocess, 'Popen', side_effect=FileNotFoundError('missing')):
+            result, error = codex_native.rpc_batch('codex', [('thread/loaded/list', {})])[0]
+        self.assertIsNone(result)
+        self.assertIsInstance(error, codex_native.CodexRpcError)
+
     def test_missing_custom_path_is_not_silently_replaced(self):
         with patch('shutil.which', return_value='other'):
             with self.assertRaises(codex_native.CodexRpcError):
