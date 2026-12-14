@@ -1621,7 +1621,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(415, {"error": "JSON required"})
             thread_id = delete_match.group(1)
             if GEMINI.has_thread(thread_id):
-                res = GEMINI.delete_thread(thread_id)
+                try:
+                    res = GEMINI.delete_thread(thread_id)
+                except KeyError:
+                    return self.send_json(404, {"error": "会话不存在或已删除"})
+                except OSError:
+                    return self.send_json(503, {"error": "无法保存删除结果，请稍后重试"})
                 PROJECTS_SNAPSHOT_AT = 0.0
                 return self.send_json(200, res)
             if visible_thread(thread_id):
@@ -1643,7 +1648,13 @@ class Handler(BaseHTTPRequestHandler):
         if stop_match:
             thread_id = stop_match.group(1)
             if GEMINI.has_thread(thread_id):
-                GEMINI.stop_thread(thread_id)
+                try:
+                    if not GEMINI.stop_thread(thread_id):
+                        return self.send_json(409, {"stopped": False, "error": "网页无法停止当前任务，请同步状态或在原窗口停止"})
+                except current_turn.TurnError as exc:
+                    return self.send_json(exc.status, {"stopped": False, "error": str(exc)})
+                except OSError:
+                    return self.send_json(503, {"stopped": False, "error": "无法确认停止结果，请刷新状态"})
                 return self.send_json(200, {"stopped": True})
             if visible_thread(thread_id):
                 with GOAL_RUNNERS_LOCK:
