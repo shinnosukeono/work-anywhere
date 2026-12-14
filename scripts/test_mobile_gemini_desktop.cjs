@@ -164,7 +164,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  // A bridge that can load the original must never post to the create/fork endpoint.
  const original=listing.projects[0].threads.find(t=>t.id===desk);
  Object.assign(original,{gemini_original:true,cli_resume:{command:terminalCommand,session_id:desk},updated_at:now+1});
- await page.evaluate(()=>loadProjects(true));await open(desk);
+ await page.waitForFunction(async id=>{
+   if(projectBusy)return false;
+   await loadProjects(true);
+   return findThread(id)?.thread.gemini_original===true;
+ },desk);
+ await open(desk);
  assert.match(await page.locator('#handoffText').innerText(),/直接续写/);
  assert.equal(await visible('#importFullContinuation'),false);
  assert.equal(await visible('#cliResumeButton'),true);

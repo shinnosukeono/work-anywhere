@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import time
 import uuid
 
 CLI = 'antigravity-cli'
@@ -12,7 +13,7 @@ EDITOR = 'antigravity'
 
 
 @lru_cache(maxsize=2048)
-def _origin(path, inode, modified):
+def _origin(path, inode, modified, changed):
     # The summary source is often blank or reflects the most recent client.
     # Read the creation client from the first generation, never the prompt.
     with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=0)) as db:
@@ -29,7 +30,10 @@ def _origin(path, inode, modified):
 def origin(path, summary_source=''):
     try:
         info = path.stat()
-        name = _origin(path, info.st_ino, info.st_mtime_ns)
+        # A quickly replaced database can reuse its inode and filesystem clock tick.
+        # Only cache once that tick is safely in the past.
+        read = _origin if time.time_ns() - info.st_ctime_ns > 2_000_000_000 else _origin.__wrapped__
+        name = read(path, info.st_ino, info.st_mtime_ns, info.st_ctime_ns)
     except (OSError, sqlite3.Error):
         name = None
     name = name or (summary_source or '').removeprefix('CORTEX_TRAJECTORY_SOURCE_')
