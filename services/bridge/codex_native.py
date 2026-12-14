@@ -277,14 +277,14 @@ def codex_version(codex_bin: str) -> str:
         return ""
     try:
         out = subprocess.run(
-            [str(codex_bin), "--version"],
+            [resolve_binary(codex_bin), "--version"],
             capture_output=True,
             text=True,
             timeout=5,
             creationflags=_creationflags(),
         )
         return (out.stdout or out.stderr or "").strip().splitlines()[0] if (out.stdout or out.stderr) else ""
-    except (OSError, subprocess.TimeoutExpired):
+    except (CodexRpcError, OSError, subprocess.TimeoutExpired):
         return ""
 
 
