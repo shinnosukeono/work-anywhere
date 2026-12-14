@@ -68,18 +68,42 @@ const fs=require('fs'),assert=require('node:assert/strict');
    await page.evaluate(tool=>{
     setQuickModel(tool+'-a');
     if(quickSelectedModel()!==tool+'-a')throw new Error('quick selection lost');
-    const onceKey=turnKey(tool,currentMachine,null);
-    recordAcceptedSubmission({},{onceKey,model:tool+'-a',preserveDraft:true});
+    recordAcceptedSubmission({thread_id:'22222222-2222-2222-2222-222222222222'},{kind:'new',provider:tool,model:tool+'-a',source:{machine:currentMachine},preserveDraft:true});
    },tool);
-   assert.equal(await page.evaluate(()=>quickSelectedModel()),tool+'-b');
+   // Manual quick-chat pick persists across sends and propagates to the newly created thread.
+   assert.equal(await page.evaluate(()=>quickSelectedModel()),tool+'-a');
+   assert.equal(await page.evaluate(tool=>selectedWebModel(tool,currentMachine,'22222222-2222-2222-2222-222222222222'),tool),tool+'-a');
    await page.selectOption('#modelSelect',tool+'-a',{force:true});
    await page.evaluate(()=>refreshModelPicker());
    assert.equal(await page.inputValue('#modelSelect'),tool+'-a');
    await page.evaluate(tool=>{
-    const onceKey=turnKey(tool,currentMachine,selectedThread.id);
-    recordAcceptedSubmission({},{onceKey,model:tool+'-a',preserveDraft:true});
+    recordAcceptedSubmission({},{kind:'reply',provider:tool,threadId:selectedThread.id,model:tool+'-a',source:{machine:currentMachine},preserveDraft:true});
    },tool);
+   // Manual in-thread switch stays sticky across turns and reloads until changed again or Settings default changes.
+   assert.equal(await page.inputValue('#modelSelect'),tool+'-a');
+   await page.reload();
+   await page.waitForFunction(()=>!!accountPreferencesUser&&modelList?.length);
+   await page.evaluate(id=>{const f=findThread(id);return openThread(f.project,f.thread)},id);
+   await page.waitForFunction(tool=>document.querySelector('#modelSelect').value===tool+'-a',tool);
+   assert.equal(await page.evaluate(()=>quickSelectedModel()),tool+'-a');
+   // Switching back to the global default works and submits that model cleanly.
+   await page.selectOption('#modelSelect',tool+'-b',{force:true});
    assert.equal(await page.inputValue('#modelSelect'),tool+'-b');
+   // Running-turn model switch queues even without a global web default.
+   if(tool==='codex'){
+    const runningMode=await page.evaluate(()=>{
+     const savedPref=accountPreferences[modelDefaultKey('codex',currentMachine)];
+     delete accountPreferences[modelDefaultKey('codex',currentMachine)];
+     selectedThread.status={type:'active'};selectedThread.model='codex-a';
+     $('modelSelect').value='codex-b';
+     const m=cliReplyMode();
+     selectedThread.status={type:'idle'};selectedThread.model='codex-a';
+     accountPreferences[modelDefaultKey('codex',currentMachine)]=savedPref;
+     refreshModelPicker();
+     return m;
+    });
+    assert.equal(runningMode,'queue');
+   }
    if(tool==='codex'){
     assert.deepEqual(await page.evaluate(()=>quickScopedModels().map(m=>m.id)),['codex-a','codex-b']);
     assert.deepEqual(await page.evaluate(()=>{
@@ -99,6 +123,44 @@ const fs=require('fs'),assert=require('node:assert/strict');
    assert.equal(posts[0]?.model,tool+'-b');
    assert.deepEqual(errors,[]);await page.close();
    console.log('PASS',tool);
+  }
+  // Multi-machine CLI switch reloads models, Settings can configure another device, and desktop never cross-contaminates.
+  {
+   const mPage=await browser.newPage({viewport:{width:1280,height:844}});
+   mPage.setDefaultTimeout(6000);mPage.on('pageerror',e=>errors.push(e.message));
+   const mSettings={theme:'classic',sendMode:'fast',runningSend:'queued',fastDelivery:'queue'};
+   const mModels={
+    m1:[{id:'default',name:'Codex 默认',provider:'codex',cli_model:'m1-a'},{id:'m1-a',name:'M1 A',provider:'codex'},{id:'m1-b',name:'M1 B',provider:'codex'}],
+    m2:[{id:'default',name:'Codex 默认',provider:'codex',cli_model:'m2-a'},{id:'m2-a',name:'M2 A',provider:'codex'},{id:'m2-b',name:'M2 B',provider:'codex'}],
+   };
+   await mPage.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};localStorage.setItem('workanywhere-provider','codex')});
+   await mPage.route('**/*',r=>{
+    const url=new URL(r.request().url()),path=url.pathname,m=url.searchParams.get('machine')||'m1';
+    if(path==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('apps/mobile/index.html')});
+    if(path==='/assets/markdown-it.min.js')return r.fulfill({contentType:'application/javascript',body:fs.readFileSync('apps/mobile/vendor/markdown-it.min.js')});
+    if(path==='/api/preferences'){
+     if(r.request().method()==='POST')Object.assign(mSettings,r.request().postDataJSON().settings);
+     return r.fulfill({json:{user:'demo',revision:1,settings:mSettings}});
+    }
+    if(path.endsWith('/models'))return r.fulfill({json:{models:mModels[m]||[]}});
+    if(path==='/api/codex/projects')return r.fulfill({json:{provider:'multi',machine:m,machines:[{id:'m1',label:'Server 1'},{id:'m2',label:'Server 2'}],providers:[{id:'codex',ready:true}],projects:[]}});
+    return r.fulfill({json:{}});
+   });
+   await mPage.goto('http://workanywhere.test/');
+   await mPage.waitForFunction(()=>!!accountPreferencesUser&&modelList?.some(m=>m.id==='m1-a'));
+   await mPage.click('#settingsButton');
+   await mPage.waitForSelector('#modelDefaultMachine');
+   await mPage.selectOption('#modelDefaultMachine','m2');
+   await mPage.waitForFunction(()=>!!document.querySelector('#modelDefaults select[data-tool="codex"] option[value="m2-b"]'));
+   await mPage.selectOption('#modelDefaults select[data-tool="codex"]','m2-b');
+   await mPage.waitForFunction(()=>!preferenceBusy&&!Object.keys(pendingPreferences).length);
+   assert.equal(mSettings['model:codex:m2'],'m2-b');
+   await mPage.click('#settingsClose');
+   await mPage.evaluate(()=>switchMachine('m2'));
+   await mPage.waitForFunction(()=>currentMachine==='m2'&&modelList?.some(m=>m.id==='m2-b'));
+   assert.equal(await mPage.evaluate(()=>quickSelectedModel()),'m2-b');
+   assert.deepEqual(errors,[]);await mPage.close();
+   console.log('PASS multi-machine switch & settings device picker');
   }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

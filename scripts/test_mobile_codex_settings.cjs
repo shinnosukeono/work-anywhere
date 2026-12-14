@@ -57,6 +57,10 @@ async function check(browser,width,desktop){
     await page.click('#cliResumeShared');
     assert.equal(await page.inputValue('#cliResumeCommand'),thread.cli_resume.command);
     await page.click('#cliResumeClose');
+    await page.evaluate(()=>openModelMenu('quota'));
+    await page.waitForSelector('#modelMenu:visible');
+    assert.equal(await page.isVisible('#modelOptions'),false,'shared session hides modelOptions in quota menu');
+    await page.keyboard.press('Escape');
     await page.click('#modelButton');
     await page.waitForSelector('#codexSettings[open]');
     assert(await page.isDisabled('#codexSharedFast'));
@@ -102,6 +106,14 @@ async function check(browser,width,desktop){
     await open(other);
     assert.equal(await page.isVisible('#codexSettings'),false);
     assert.match(await page.innerText('#modelButtonLabel'),/^本地 · /);
+    // Clicking #modelButton while initial shared-settings probe is still in-flight for a private window
+    // waits for the 409 and opens #modelMenu instead of flashing a disabled #codexSettings dialog.
+    privateOwner=true;
+    await open(tid);
+    await page.click('#modelButton');
+    await page.waitForSelector('#modelMenu:visible');
+    assert.equal(await page.isVisible('#codexSettings'),false);
+    await page.keyboard.press('Escape');
     assert(posts.every(p=>p.path.endsWith('/'+tid+'/settings')));
     assert.deepEqual(errors,[]);
   }finally{await page.close()}

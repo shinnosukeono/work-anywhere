@@ -630,6 +630,8 @@ def refresh_native():
             else:
                 active = any(j['thread_id'] == item['id'] and j['status'] == 'running' and not j.get('codex_local')
                              for j in STATE['jobs'].values())
+                waiting = any(j['thread_id'] == item['id'] and j['status'] == 'waiting'
+                              for j in STATE['jobs'].values())
                 # Ignore scans started before the write. A later CLI rename may already
                 # have replaced our name by the first scan after a successful write.
                 if source.get('codex_named') and not item.get('codex_name_pending'):
@@ -648,7 +650,9 @@ def refresh_native():
                               + (['local_open'] if 'local_open' in source else [])
                               + (['codex_queue_available'] if 'codex_queue_available' in source else [])
                               + (['native_last_message_at'] if source.get('native_last_message_at') else [])
-                              + (['updated_at', 'title', 'model'] if item.get('imported') and not active else [])):
+                              + (['updated_at', 'title'] if item.get('imported') and not active else [])
+                              + (['model'] if item.get('imported') and not active and not waiting
+                                 and source['provider'] == 'codex' and source.get('model') and source['model'] != 'default' else [])):
                     if field == 'title' and item.get('title_override'):
                         continue  # web names survive native discovery and bridge restarts
                     value = source[field]
@@ -666,8 +670,7 @@ def refresh_native():
                         changed_threads.add(item['id'])
                 # A later native turn can change a web-created thread's model too.
                 if not active and not item.get('imported') and source['updated_at'] > item.get('updated_at', 0):
-                    if source['provider'] == 'codex' and source.get('model') and not any(
-                            j['thread_id'] == item['id'] and j['status'] == 'waiting' for j in STATE['jobs'].values()):
+                    if source['provider'] == 'codex' and source.get('model') and source['model'] != 'default' and not waiting:
                         item['model'] = source['model']
                     item['updated_at'] = source['updated_at']
                     changed_threads.add(item['id'])
@@ -842,6 +845,11 @@ def account_monitor():
                 account.refresh()
             except Exception as exc:
                 print('Usage refresh failed:', type(exc).__name__, flush=True)
+        if MULTI:
+            try:
+                native_sessions.refresh_codex_models()
+            except Exception as exc:
+                print('Codex model refresh failed:', type(exc).__name__, flush=True)
         time.sleep(10)
 
 
@@ -951,7 +959,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
             if command:
                 raise RuntimeError('这条指令需要单独执行，请选择排队或等当前轮结束后发送')
             wait_for_claude_input(thread_id)
-        steered = steer_running_job(thread_id, text, model, speed, image_paths=image_paths, mentions=mentions, attachments=attachments, draft_text=original_text, insert_only=insert_only)
+        steered = steer_running_job(thread_id, text, model, speed, thinking=thinking, image_paths=image_paths, mentions=mentions, attachments=attachments, draft_text=original_text, insert_only=insert_only)
         if steered:
             return steered
         if insert_only:
@@ -1049,7 +1057,7 @@ def wait_for_claude_input(thread_id):
         raise RuntimeError(INSERT_UNAVAILABLE)
 
 
-def steer_running_job(thread_id, text, model, speed=None, *, insert_only=False, image_paths=None, mentions=None, attachments=None, draft_text=None):
+def steer_running_job(thread_id, text, model, speed=None, thinking=None, *, insert_only=False, image_paths=None, mentions=None, attachments=None, draft_text=None):
     """Put a message into the thread's running turn, like typing while the CLI works; None when that turn cannot take it.
     Called under LOCK, and only records the message: `_deliver` writes it to the CLI afterwards, outside LOCK (see
     post_turn). Claude reads it from the stdin it keeps open; Codex gets turn/steer. agy runs every message it reads as
@@ -1057,8 +1065,13 @@ def steer_running_job(thread_id, text, model, speed=None, *, insert_only=False, 
     took it (Claude replays it, Codex adds its userMessage item)."""
     running = next((j for j in STATE['jobs'].values() if j['thread_id'] == thread_id and j['status'] == 'running'), None)
     handle = RUNNING.get(running['id']) if running and not running.get('cancel_requested') else None
-    # A steer cannot change an active turn’s service tier. Queue an explicit speed change.
-    if not handle or not handle.get('steer') or speed != running.get('speed'):
+    running_model = (running.get('model') or 'default') if running else 'default'
+    effective_model = model or 'default'
+    thread_model = STATE['threads'].get(thread_id, {}).get('model') or 'default'
+    model_changed = effective_model != running_model and not (running_model == 'default' and effective_model == thread_model)
+    thinking_changed = thinking is not None and running is not None and thinking != running.get('thinking')
+    # A steer cannot change an active turn’s model, reasoning effort, or service tier. Queue any change.
+    if not handle or not handle.get('steer') or speed != running.get('speed') or model_changed or thinking_changed:
         return None
     # Claude records the message under the id it was sent with, so history finds this copy in the session file.
     message_id, steer = str(uuid.uuid4()), handle['steer']
@@ -1067,16 +1080,36 @@ def steer_running_job(thread_id, text, model, speed=None, *, insert_only=False, 
     item = STATE['threads'][thread_id]
     item['updated_at'] = item['last_message_at'] = time.time()
     running.setdefault('steers', []).append({'id': message_id, 'text': text, 'draft_text': text if draft_text is None else draft_text, 'attachments': attachments or [], 'image_paths': image_paths or [], 'mentions': mentions or [], 'model': model, 'at': time.time(), 'writing': True, **({'insert_only': True} if insert_only else {}),
-                                             **({'speed': speed} if speed else {})})
+                                             **({'speed': speed} if speed else {}),
+                                             **({'thinking': thinking} if thinking else {})})
     asset_store().bind(attachments or [], thread_id, message_id, message_id, text=text if draft_text is None else draft_text)
     save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
     return {'job_id': running['id'], 'thread_id': thread_id, 'status': 'steered', 'message_id': message_id, 'attachments': attachments or [], 'attachment_schema': 1,
             '_deliver': lambda: steer(text, message_id)}
 
 
+def ensure_codex_model_catalog(payload, thread_id=None, project=None):
+    if not MULTI or not isinstance(payload, dict):
+        return
+    model = payload.get('model') or 'default'
+    thinking = payload.get('thinking')
+    if model == 'default' and thinking is None:
+        return
+    with LOCK:
+        provider = (STATE['threads'].get(thread_id, {}).get('provider', 'claude')
+                    if thread_id else (project or {}).get('provider', 'claude'))
+    if provider != 'codex':
+        return
+    available = {m['id']: m for m in native_sessions.models()}
+    entry = available.get(model)
+    if entry is None or (thinking is not None and thinking not in entry.get('reasoning_efforts', [])):
+        native_sessions.refresh_codex_models()
+
+
 def post_turn(thread_id, payload, project=None):
     """Take a message the page sent (POST .../turns). One for the running turn is written to its CLI outside LOCK: a CLI
     that is not reading its input must not hold up every other request."""
+    ensure_codex_model_catalog(payload, thread_id, project)
     with LOCK:
         response = submit(thread_id, payload, project)
     deliver = response.pop('_deliver', None)
@@ -1150,6 +1183,7 @@ def requeue_steer(job, message_id):
                                 **({'mentions': record['mentions']} if record.get('mentions') else {}),
                                 'model': record.get('model') or job['model'], 'created_at': record['at'],
                                 **({'speed': record['speed']} if record.get('speed') else {}),
+                                **({'thinking': record['thinking']} if record.get('thinking') else {}),
                                 **({'permission': job['permission']} if job.get('permission') else {})}
     asset_store().bind(record.get('attachments', []), job['thread_id'], queued_id, queued_id + ':user', text=user_text(record))
     if record.get('attachments'):asset_store().bind_message(queued_id, job['thread_id'], str(uuid.UUID(queued_id)))
@@ -3424,6 +3458,7 @@ class Handler(BaseHTTPRequestHandler):
                 project = {'id': str(uuid.uuid5(uuid.NAMESPACE_URL, 'workanywhere-chat:' + req_provider)),
                            'name': '普通对话', 'root': str(chat_root.resolve()), 'provider': req_provider, 'plain_chat': True}
             elif create and isinstance(payload, dict) and 'text' not in payload and 'title' in payload:
+                ensure_codex_model_catalog(payload, None, project)
                 with LOCK:
                     created = create_thread(payload, project)  # 新建会话: a name and no text creates the session empty
                 return self.send_json(201, created)

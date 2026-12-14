@@ -4279,5 +4279,67 @@ for line in sys.stdin:
         self.assertEqual(restarted.STATE['threads'][named]['title'], '重启后还在')
         self.assertEqual(restarted.STATE['threads'][unnamed]['title'], '重启后起名', 'an unnamed session is still named by its first message')
 
+    def test_imported_claude_and_gemini_models_survive_native_refresh(self):
+        b = self.bridge
+        b.MULTI = b.GEMINI = True
+        home = Path(self.tmp.name) / 'home'
+        c_path = home / '.claude/projects/p/c.jsonl'
+        g_path = home / '.gemini/antigravity-cli/conversations/gem-1.db'
+        x_path = home / '.codex/sessions/t.jsonl'
+        for path in (c_path, g_path, x_path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('ok')
+        claude_src = self._native_source('claude', str(b.uuid.uuid4()), c_path)
+        gemini_src = self._native_source('gemini', 'gem-1', g_path)
+        codex_src = {**self._native_source('codex', str(b.uuid.uuid4()), x_path), 'model': 'gpt-5.4'}
+        self._discover(claude_src, gemini_src, codex_src)
+        by_prov = {t['provider']: t for t in b.STATE['threads'].values()}
+        by_prov['claude']['model'] = 'opus'
+        by_prov['gemini']['model'] = 'gemini-3-pro'
+        codex_src_updated = {**codex_src, 'model': 'gpt-5.3-codex', 'updated_at': codex_src['updated_at'] + 5}
+        self._discover(claude_src, gemini_src, codex_src_updated)
+        self.assertEqual(by_prov['claude']['model'], 'opus')
+        self.assertEqual(by_prov['gemini']['model'], 'gemini-3-pro')
+        self.assertEqual(by_prov['codex']['model'], 'gpt-5.3-codex')
+
+    def test_model_or_thinking_change_during_running_turn_queues_instead_of_steering(self):
+        b = self.bridge
+        models = [
+            {'id': 'default', 'provider': 'codex'},
+            {'id': 'codex-a', 'provider': 'codex', 'reasoning_efforts': ['low', 'high']},
+            {'id': 'codex-b', 'provider': 'codex', 'reasoning_efforts': ['high']},
+        ]
+        steers = []
+        with patch.object(b, 'model_catalog', return_value=models), b.LOCK:
+            first = b.submit(None, {'text': 'first', 'confirmed': True, 'model': 'codex-a', 'thinking': 'low'},
+                             {'provider': 'codex', 'root': str(b.ROOT)})
+            job = b.STATE['jobs'][first['job_id']]
+            job['status'] = 'running'
+            b.RUNNING[job['id']] = {'steer': lambda text, mid: steers.append((text, mid)) or True}
+            same = b.submit(first['thread_id'], {'text': 'same', 'confirmed': True, 'mode': 'steer', 'model': 'codex-a', 'thinking': 'low'})
+            self.assertEqual(same['status'], 'steered')
+            diff_model = b.submit(first['thread_id'], {'text': 'switch model', 'confirmed': True, 'mode': 'steer', 'model': 'codex-b', 'thinking': 'high'})
+            self.assertEqual(diff_model['status'], 'waiting')
+            self.assertEqual(b.STATE['jobs'][diff_model['job_id']]['model'], 'codex-b')
+            diff_effort = b.submit(first['thread_id'], {'text': 'switch effort', 'confirmed': True, 'mode': 'steer', 'model': 'codex-a', 'thinking': 'high'})
+            self.assertEqual(diff_effort['status'], 'waiting')
+            self.assertEqual(b.STATE['jobs'][diff_effort['job_id']]['thinking'], 'high')
+            b.RUNNING.pop(job['id'], None)
+
+    def test_post_turn_refreshes_codex_models_on_catalog_miss(self):
+        b = self.bridge
+        b.MULTI = True
+        catalog = [[{'id': 'default', 'provider': 'codex'}]]
+        refreshed = []
+        def do_refresh():
+            refreshed.append(True)
+            catalog[0] = [{'id': 'default', 'provider': 'codex'}, {'id': 'fresh-codex', 'provider': 'codex'}]
+        with patch.object(b.native_sessions, 'models', side_effect=lambda: catalog[0]), \
+             patch.object(b.native_sessions, 'refresh_codex_models', side_effect=do_refresh):
+            res = b.post_turn(None, {'text': 'hi', 'confirmed': True, 'model': 'fresh-codex'},
+                              {'provider': 'codex', 'root': str(b.ROOT)})
+        self.assertEqual(len(refreshed), 1)
+        self.assertEqual(b.STATE['jobs'][res['job_id']]['model'], 'fresh-codex')
+
 if __name__ == '__main__':
     unittest.main()

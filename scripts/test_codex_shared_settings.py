@@ -30,7 +30,8 @@ class Owner:
             return {'data': [
                 {'model': 'one', 'supportedReasoningEfforts': [{'reasoningEffort': 'low'}]},
                 {'model': 'two', 'serviceTiers': [{'id': 'priority'}],
-                 'supportedReasoningEfforts': [{'reasoningEffort': e} for e in ('high', 'xhigh')]}]}
+                 'supportedReasoningEfforts': [{'reasoningEffort': e} for e in ('high', 'xhigh')]},
+                {'model': 'plain'}]}
         assert params['threadId'] == self.tid
         if method == 'thread/resume':
             assert params == {'threadId': self.tid, 'excludeTurns': True}
@@ -67,6 +68,19 @@ class SettingsTests(unittest.TestCase):
         self.owner.state.update(reasoningEffort='high', approvalPolicy='never', sandbox={'type': 'workspaceWrite'})
         state = shared.exchange(self.owner, self.tid)[1]['settings']
         self.assertEqual((state['effort'], state['approval'], state['access']), ('high', 'never', 'workspace-write'))
+
+    def test_switch_to_model_without_reasoning_efforts_clears_effort(self):
+        code, data = self.change({'model': 'two', 'effort': 'xhigh', 'fast': True})
+        self.assertEqual(code, 200)
+        self.rev = data['settings']['revision']
+        code, data = self.change({'model': 'plain', 'fast': False})
+        self.assertEqual(code, 200, data)
+        self.assertEqual(self.owner.writes[-1], {'threadId': self.tid, 'model': 'plain', 'effort': None, 'serviceTier': None})
+        self.assertEqual((data['settings']['model'], data['settings']['effort'], data['settings']['fast']), ('plain', None, False))
+        self.rev = data['settings']['revision']
+        code, back = self.change({'model': 'two', 'effort': 'high'})
+        self.assertEqual(code, 200, back)
+        self.assertEqual((back['settings']['model'], back['settings']['effort']), ('two', 'high'))
 
     def test_policy_challenge_binds_entire_patch_expires_and_is_single_use(self):
         change = {'approval': 'never', 'access': 'full', 'reviewer': 'auto_review'}

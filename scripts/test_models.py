@@ -47,6 +47,8 @@ class ModelTests(unittest.TestCase):
         with patch.object(bridge,'MODEL_CACHE',None),patch.object(bridge,'rpc',return_value={'data':[{'model':'a','displayName':'A'},{'model':'hidden','hidden':True}],'nextCursor':None}) as rpc:
             self.assertEqual(bridge.model_catalog(),{'models':[{'id':'a','name':'A','provider':'codex'}]})
             bridge.model_catalog();self.assertEqual(rpc.call_count,1)
+        with patch.object(bridge,'MODEL_CACHE',None),patch.object(bridge,'rpc',return_value={'data':[{'model':'b','displayName':'B','serviceTiers':[{'id':'priority'}],'supportedReasoningEfforts':[{'reasoningEffort':'high'},{'reasoningEffort':'xhigh'}],'defaultReasoningEffort':'high'}],'nextCursor':None}):
+            self.assertEqual(bridge.model_catalog(),{'models':[{'id':'b','name':'B','provider':'codex','fast_tier':'priority','reasoning_efforts':['high','xhigh'],'default_effort':'high'}]})
 
     def test_model_only_change_notifies_mobile(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -71,14 +73,18 @@ class ModelTests(unittest.TestCase):
             request=urllib.request.Request(f'http://127.0.0.1:{server.server_port}/threads/11111111-1111-1111-1111-111111111111/turns',data=json.dumps(body).encode(),headers={'Content-Type':'application/json'})
             with urllib.request.urlopen(request) as r: return json.load(r)
         try:
-            with tempfile.TemporaryDirectory() as folder,patch.object(bridge.Handler,'authorized',return_value=True),patch.object(bridge,'visible_thread',return_value={'cwd':str(Path.cwd())}),patch.object(bridge,'model_catalog',return_value={'models':[{'id':'model-a'}]}),patch.object(bridge,'QUEUE_DIR',Path(folder)),patch.object(bridge,'queue_worker'):
+            with tempfile.TemporaryDirectory() as folder,patch.object(bridge.Handler,'authorized',return_value=True),patch.object(bridge,'visible_thread',return_value={'cwd':str(Path.cwd())}),patch.object(bridge,'model_catalog',return_value={'models':[{'id':'model-a','provider':'codex'},{'id':'gemini-only','provider':'gemini'}]}),patch.object(bridge,'QUEUE_DIR',Path(folder)),patch.object(bridge,'queue_worker'):
                 result=submit({'text':'queued','confirmed':True,'mode':'queue','model':'model-a'})
                 saved=json.loads((Path(folder)/(result['job_id']+'.json')).read_text())
                 self.assertEqual(saved['model'],'model-a');self.assertEqual(saved['status'],'waiting')
-                with self.assertRaises(urllib.error.HTTPError) as error:
-                    submit({'text':'invalid','confirmed':True,'model':'missing'})
-                self.assertEqual(error.exception.code,400)
-                self.assertEqual(len(list(Path(folder).glob('*.json'))),1)
+                default_res=submit({'text':'use default','confirmed':True,'mode':'queue','model':'default'})
+                saved_default=json.loads((Path(folder)/(default_res['job_id']+'.json')).read_text())
+                self.assertIsNone(saved_default['model'])
+                for bad in ('missing','gemini-only'):
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        submit({'text':'invalid','confirmed':True,'model':bad})
+                    self.assertEqual(error.exception.code,400)
+                self.assertEqual(len(list(Path(folder).glob('*.json'))),2)
         finally:
             server.shutdown();server.server_close();worker.join();bridge.JOBS.clear()
 

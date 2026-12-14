@@ -162,6 +162,18 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    await page.click('#modelButton');
    await page.click('#modelOptions [data-value="b"]');
    assert.equal(await page.innerText('#modelButtonLabel'),'预选 · Beta');
+   // Forking while idle on a locally-open Codex thread preserves the preselected model.
+   Object.assign(original,{external_active:false,status:{type:'idle'},can_fork_codex:true});
+   await page.evaluate(()=>loadProjects(true));
+   await page.click('#forkThread');
+   await page.fill('#forkTitleInput','带预选分叉');
+   await page.click('#forkConfirm');
+   await page.waitForFunction(id=>selectedThread?.id===id&&!forkBusy,branch);
+   assert.equal(await page.inputValue('#modelSelect'),'b');
+   await open();
+   created=false;
+   Object.assign(original,{external_active:true,status:{type:'active'},can_fork_codex:false});
+   await page.evaluate(()=>loadProjects(true));
    await page.fill('#reply','等待原窗口释放');
    const countBefore=posts.length;
    await page.click('#send');

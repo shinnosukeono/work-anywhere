@@ -147,10 +147,17 @@ def _patch(current, changes, models):
     model = models.get(values['model'])
     if 'model' in changes and not model:
         raise ValueError('请选择终端提供的模型')
+    clear_effort = ('model' in changes and 'effort' not in changes
+                    and model is not None and not model.get('reasoning_efforts')
+                    and current.get('effort') is not None)
+    if clear_effort:
+        values['effort'] = None
     if ('effort' in changes or 'model' in changes) and values['effort'] is not None:
         if not model or values['effort'] not in model.get('reasoning_efforts', []):
             raise ValueError('该模型不支持所选推理强度')
     params = {k: changes[k] for k in ('model', 'effort') if k in changes}
+    if clear_effort:
+        params['effort'] = None
     if 'fast' in changes or ('model' in changes and values['fast']):
         if values['fast'] and not (model and model.get('fast_tier')):
             raise ValueError('该模型不支持 Fast')
@@ -210,7 +217,10 @@ def exchange(call, tid, payload=None):
     call('thread/settings/update', {'threadId': tid, **patch})
     after = _snapshot(call, tid)
     data['settings'] = after
-    if any(after[k] != changes.get(k, current[k]) for k in _FIELDS):
+    expected = {**current, **changes}
+    if 'effort' in patch and patch['effort'] is None:
+        expected['effort'] = None
+    if any(after[k] != expected[k] for k in _FIELDS):
         return 409, {**data, 'code': 'settings_mismatch', 'error': '终端实际设置与请求不同，已显示回读结果，请核对'}
     return 200, data
 
