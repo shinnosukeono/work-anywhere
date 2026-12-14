@@ -693,6 +693,7 @@ def active_thread_monitor():
 
 def native_monitor():
     known_paths = None
+    recheck_after = 0
     while True:
         try:
             if MULTI:
@@ -705,7 +706,10 @@ def native_monitor():
         except Exception as exc:
             print('Native history refresh failed:', type(exc).__name__, flush=True)
         try:
-            poll_codex_local_jobs()
+            recheck = time.monotonic() >= recheck_after
+            poll_codex_local_jobs(recheck_uncertain=recheck)
+            if recheck:
+                recheck_after = time.monotonic() + 60
         except Exception as exc:
             print('Codex local queue refresh failed:', type(exc).__name__, flush=True)
         try:
@@ -1207,32 +1211,49 @@ def dispatch_codex_local(job):
         save({'projects': True, 'history': True, 'jobs': True}, thread_ids={tid})
 
 
-def poll_codex_local_jobs():
+CODEX_RECEIPT_UNKNOWN = '未能确认本地 Codex 的处理结果，请先检查原窗口和队列，避免重复发送'
+
+
+def poll_codex_local_jobs(recheck_uncertain=False):
     """Track handed-off messages without occupying a worker or reopening the thread."""
+    pending = []
     with LOCK:
-        pending = [(j, STATE['threads'][j['thread_id']]['native_id']) for j in STATE['jobs'].values()
-                   if j['status'] == 'running' and j.get('codex_local_state')]
-    for job, native_id in pending:
-        try:
-            state, turn = native_sessions.codex_queue_status(native_id, attachment_client_id(job['id']),
-                                                             job.get('codex_local_turn'))
-        except (OSError, sqlite3.Error):
-            state, turn = 'unavailable', None
+        for job in STATE['jobs'].values():
+            if not job.get('codex_local') or not job.get('codex_local_state'):
+                continue
+            # Revisit only receipt timeouts, never retry a submission or a genuine execution failure.
+            uncertain = job['status'] == 'failed' and job.get('error') == CODEX_RECEIPT_UNKNOWN
+            if job['status'] != 'running' and not (recheck_uncertain and uncertain):
+                continue
+            item = STATE['threads'].get(job['thread_id'])
+            if item and item.get('native_id'):
+                pending.append((job, item['native_id'], item.get('native_path'), uncertain))
+    for job, native_id, path, uncertain in pending:
+        state, turn = native_sessions.codex_queue_status(native_id, attachment_client_id(job['id']),
+                                                        job.get('codex_local_turn'), path)
         # An interrupted owner can leave a permanent inProgress row. Give
         # the final commit time to land, but do not block the thread forever.
         if state == 'inProgress' and not native_sessions.codex_thread_open(native_id):
             state = 'missing'
         with LOCK:
-            if job['status'] != 'running':
+            if STATE['jobs'].get(job['id']) is not job:
+                continue
+            if uncertain:
+                if job['status'] != 'failed' or job.get('error') != CODEX_RECEIPT_UNKNOWN:
+                    continue
+                if state not in ('completed', 'interrupted', 'failed'):
+                    continue
+                job.pop('error', None)
+            elif job['status'] != 'running':
                 continue
             if state in ('missing', 'unavailable'):
                 since = job.setdefault('receipt_missing_since', time.time())
                 if time.time() - since < (120 if state == 'unavailable' else 30):
                     continue
-                job.update(status='failed', error='未能确认本地 Codex 的处理结果，请先检查原窗口和队列，避免重复发送')
+                job.update(status='failed', error=CODEX_RECEIPT_UNKNOWN)
             else:
                 job.pop('receipt_missing_since', None)
-                if state == job.get('codex_local_state'):
+                if not uncertain and state == job.get('codex_local_state'):
                     continue
                 job['codex_local_state'] = state
                 if turn:

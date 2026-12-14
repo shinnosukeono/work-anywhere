@@ -369,7 +369,103 @@ def codex_queue_available():
         return False
 
 
-def codex_queue_status(thread_id, client_id, turn_id=None):
+class _CodexReceipts:
+    """Tail a single append-only rollout. Cache IDs and statuses only, never user text."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.reset()
+
+    def reset(self):
+        self.signature = self.current = None
+        self.offset = 0
+        self.clients = {}
+        self.turns = {}
+        self.foreign = False
+
+    def observe(self, row, thread_id):
+        kind, event = row.get('type'), row.get('payload')
+        if not isinstance(event, dict):
+            return
+        if kind == 'session_meta':
+            self.foreign = event.get('id') != thread_id
+            if self.foreign:
+                self.current = None
+            return
+        if self.foreign or kind not in ('turn_context', 'event_msg'):
+            return
+        typ, turn = event.get('type'), event.get('turn_id')
+        if not isinstance(turn, str) or not turn:
+            turn = None
+        if kind == 'turn_context' or typ in ('task_started', 'turn_started'):
+            self.current = turn
+        elif typ in ('user_message', 'item_completed'):
+            item = event if typ == 'user_message' else event.get('item')
+            if not isinstance(item, dict) or item.get('type') not in ('user_message', 'UserMessage'):
+                return
+            client = item.get('client_id')
+            turn = turn or self.current
+            # Duplicate emission of one user item must not move its receipt to a later turn.
+            if turn and attachment_message_id(client) and client not in self.clients:
+                self.clients[client] = turn
+                self.turns.setdefault(turn, 'inProgress')
+        elif typ in ('task_complete', 'turn_aborted', 'turn_failed'):
+            # Only an explicit end of the matching turn can confirm its outcome.
+            if self.turns.get(turn) == 'inProgress':
+                self.turns[turn] = {'task_complete': 'completed', 'turn_aborted': 'interrupted',
+                                    'turn_failed': 'failed'}[typ]
+            if not turn or turn == self.current:
+                self.current = None
+
+    def read(self, path, thread_id, client_id, turn_id):
+        with self.lock, path.open('rb') as f:
+            stat = os.fstat(f.fileno())
+            sig = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            if self.signature != sig:
+                if self.signature and (self.signature[:2] != sig[:2] or stat.st_size <= self.signature[2]):
+                    self.reset()
+                f.seek(self.offset)
+                for line in f:
+                    if not line.endswith(b'\n'):
+                        break  # The writer may still be appending this record.
+                    self.offset += len(line)
+                    if not any(key in line for key in (b'"session_meta"', b'"turn_context"', b'"event_msg"')):
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(row, dict):
+                        self.observe(row, thread_id)
+                self.signature = sig
+            turn = self.clients.get(client_id)
+            if turn and (not turn_id or turn_id == turn):
+                return self.turns[turn], turn
+
+
+@lru_cache(maxsize=32)
+def _codex_receipts(path, thread_id):
+    return _CodexReceipts()
+
+
+def codex_queue_status(thread_id, client_id, turn_id=None, rollout_path=None):
+    """Some Codex owners consume queued messages but record turns only in JSONL."""
+    try:
+        state, turn = _codex_sqlite_status(thread_id, client_id, turn_id)
+    except (OSError, sqlite3.Error):
+        state, turn = 'unavailable', None
+    if rollout_path and state in ('missing', 'unavailable', 'inProgress'):
+        path = Path(rollout_path)
+        try:
+            receipt = _codex_receipts(path, thread_id).read(path, thread_id, client_id, turn or turn_id)
+        except OSError:
+            receipt = None
+        if receipt:
+            return receipt
+    return state, turn
+
+
+def _codex_sqlite_status(thread_id, client_id, turn_id=None):
     """Read the owner's receipt. The most recent turn could belong to the local user."""
     home = HOME / '.codex'
     with closing(sqlite3.connect((home / 'thread_history_1.sqlite').as_uri() + '?mode=ro', uri=True, timeout=1)) as db:

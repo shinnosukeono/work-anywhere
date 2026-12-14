@@ -2540,10 +2540,10 @@ for line in sys.stdin:
             with patch.object(b.native_sessions, 'codex_queue_status',
                               side_effect=[('inProgress', 'turn'), ('completed', 'turn')]) as status:
                 b.poll_codex_local_jobs()
-                status.assert_called_once_with(item['native_id'], receipt, None)
+                status.assert_called_once_with(item['native_id'], receipt, None, item['native_path'])
                 self.assertEqual(listed()['codex_local_state'], 'inProgress')
                 b.poll_codex_local_jobs()
-                status.assert_called_with(item['native_id'], receipt, 'turn')
+                status.assert_called_with(item['native_id'], receipt, 'turn', item['native_path'])
             self.assertEqual(job['status'], 'completed')
             self.assertEqual(rpc.call_count, 1)
             with b.LOCK:
@@ -2566,6 +2566,49 @@ for line in sys.stdin:
             self.assertEqual(job['status'], 'failed')
             rpc.assert_not_called()
             self.assertNotIn('codex_local', b.STATE['jobs'][self.submit(tid)['job_id']])
+
+    def test_codex_local_rollout_only_owner_and_recovery_do_not_resend(self):
+        b = self.bridge
+        tid = self._local_codex()
+        item = b.STATE['threads'][tid]
+        path = Path(item['native_path'])
+        self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        client = b.attachment_client_id(job['id'])
+        job.update(codex_local_state='queued', receipt_missing_since=time.time() - 600)
+
+        def event(**payload):
+            with path.open('a') as f:
+                f.write(json.dumps({'type': 'event_msg', 'payload': payload}) + '\n')
+
+        with patch.object(b.codex_native, 'rpc_call') as rpc, \
+                patch.object(b.native_sessions, '_codex_sqlite_status', return_value=('missing', None)):
+            event(type='task_started', turn_id='local')
+            event(type='user_message', client_id=client)
+            b.poll_codex_local_jobs()
+            self.assertEqual((job['status'], job['codex_local_state']), ('running', 'inProgress'))
+            self.assertNotIn('receipt_missing_since', job)
+            self.assertEqual(job['codex_local_turn'], 'local')
+            # An old bridge timed out while this same submission was still executing.
+            job.update(status='failed', error=b.CODEX_RECEIPT_UNKNOWN, codex_local_state='queued',
+                       receipt_missing_since=time.time() - 600)
+            job.pop('codex_local_turn')
+            b.fail_interrupted_jobs()
+            b.poll_codex_local_jobs(recheck_uncertain=True)
+            self.assertEqual(job['status'], 'failed')
+            event(type='task_complete', turn_id='local')
+            b.poll_codex_local_jobs(recheck_uncertain=True)
+            self.assertEqual((job['status'], job['codex_local_turn']), ('completed', 'local'))
+            self.assertNotIn('error', job)
+            self.assertNotIn('receipt_missing_since', job)
+            saved = json.loads((b.ROOT / 'state.json').read_text())['jobs'][job['id']]
+            self.assertEqual(saved['status'], 'completed')
+            job.update(status='failed', error='real failure')
+            b.poll_codex_local_jobs(recheck_uncertain=True)
+            self.assertEqual(job['error'], 'real failure')
+            self.assertIsNone(b.claim_job())
+            rpc.assert_not_called()
 
     def test_codex_local_stale_turn_does_not_block_the_thread_forever(self):
         b = self.bridge

@@ -200,6 +200,61 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(native.codex_queue_status('a', 'client'), ('inProgress', 'match'))
             self.assertEqual(native.codex_queue_status('a', 'client', 'match'), ('inProgress', 'match'))
 
+    def test_codex_queue_follows_exact_receipt_through_partial_jsonl_and_other_turns(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
+            path = Path(directory) / 'rollout.jsonl'
+            client = 'workanywhere-attachment:' + 'a' * 32
+            other = 'workanywhere-attachment:' + 'b' * 32
+
+            def write(kind, **payload):
+                with path.open('a') as f:
+                    f.write(json.dumps({'type': kind, 'payload': payload}) + '\n')
+
+            def receipt(turn=None):
+                return native.codex_queue_status('original', client, turn, path)
+
+            write('session_meta', id='original')
+            write('event_msg', type='task_started', turn_id='one')
+            write('event_msg', type='user_message', message='same', client_id=other)
+            write('event_msg', type='task_complete', turn_id='one')
+            self.assertEqual(receipt(), ('unavailable', None))
+            write('event_msg', type='task_started', turn_id='two')
+            write('event_msg', type='user_message', message='same', client_id=client)
+            self.assertEqual(receipt(), ('inProgress', 'two'))
+            self.assertEqual(receipt('one'), ('unavailable', None))
+            self.assertEqual(native.codex_queue_status('different', client, None, path), ('unavailable', None))
+            write('event_msg', type='task_complete', turn_id='unrelated')
+            end = json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete', 'turn_id': 'two'}})
+            with path.open('a') as f:
+                f.write(end[:-2])
+            self.assertEqual(receipt('two'), ('inProgress', 'two'))
+            with path.open('a') as f:
+                f.write(end[-2:] + '\n')
+            self.assertEqual(receipt('two'), ('completed', 'two'))
+            write('event_msg', type='task_started', turn_id='three')
+            write('event_msg', type='user_message', client_id=client)
+            write('event_msg', type='turn_aborted', turn_id='three')
+            self.assertEqual(receipt(), ('completed', 'two'))
+            path.write_text('broken\n')
+            self.assertEqual(receipt(), ('unavailable', None))
+
+    def test_codex_queue_item_completion_and_terminal_sqlite_precedence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'rollout.jsonl'
+            client = 'workanywhere-attachment:' + 'a' * 32
+            for end, expected in [('turn_aborted', 'interrupted'), ('turn_failed', 'failed')]:
+                records = [{'type': 'turn_context', 'payload': {'turn_id': 'mine'}},
+                           {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                               'type': 'UserMessage', 'client_id': client}}},
+                           {'type': 'event_msg', 'payload': {'type': end, 'turn_id': 'mine'}}]
+                fresh = path.with_suffix('.new')
+                fresh.write_text(''.join(json.dumps(r) + '\n' for r in records))
+                fresh.replace(path)
+                with patch.object(native, '_codex_sqlite_status', return_value=('inProgress', 'mine')):
+                    self.assertEqual(native.codex_queue_status('a', client, None, path), (expected, 'mine'))
+                with patch.object(native, '_codex_sqlite_status', return_value=('completed', 'mine')):
+                    self.assertEqual(native.codex_queue_status('a', client, None, path), ('completed', 'mine'))
+
     def test_codex_rollout_fallback_and_deduplication(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'rollout.jsonl'
