@@ -324,6 +324,7 @@ class GeminiBridge:
                 target["threads"].append({
                     "id": item["id"], "title": item.get("title") or "Gemini 会话",
                     "updated_at": item.get("updated_at") or 0, "model": item.get("model") or "default",
+                    "session_origin": item.get("gemini_origin") if item.get("imported") else "web",
                     **({"gemini_origin": item["gemini_origin"]} if item.get("gemini_origin") else {}),
                     "provider": "gemini", "status": {"type": "active" if active else "idle"},
                     "runtime_phase": "running" if running else "waiting" if waiting else "idle",

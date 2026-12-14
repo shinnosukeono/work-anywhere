@@ -8,10 +8,12 @@ const providers=[{id:'codex',name:'Codex',ready:true},{id:'claude',name:'Claude 
 const project=(id,threads,provider='codex')=>({id,name:id,root:'/home/demo/'+id,provider,threads});
 function listing(machine){
  const main=thread(1,'Mataria A1'),running=thread(2,'推进 MATARIA-A1 研发');
- Object.assign(running,{status:{type:'active'},runtime_phase:'running'});
+ main.session_origin='web';
+ Object.assign(running,{session_origin:'plugin',status:{type:'active'},runtime_phase:'running'});
  const projects=machine==='217'?[project('mat_llm',[main,running]),
   project('older',Array.from({length:90},(_,i)=>thread(i+3,'Sample '+(i+1)))),
-  project('other',[{...thread(201,'Other tool'),provider:'claude'}],'claude')]:
+  project('other',['cli','plugin','desktop','web'].map((session_origin,i)=>({
+    ...thread(201+i,'Other tool '+i),provider:'claude',session_origin})),'claude')]:
   [project('other',[thread(1,'Another device')])];
  return {provider:'multi',device:machine,machine,machines,providers,projects};
 }
@@ -47,6 +49,7 @@ function listing(machine){
    assert.equal((await titles('#allSessions')).length,92);
    assert.deepEqual((await titles('#allSessions')).slice(0,2),pair);
    assert.equal(await page.locator('#allSessions .thread.running').count(),1);
+   assert.deepEqual(await page.locator('#allSessions .thread-desktop').allTextContents(),['网页','插件']);
    assert(await toggle.evaluate(b=>b.getBoundingClientRect().right<=document.querySelector('.sidebar').getBoundingClientRect().right));
    await page.click('#sessionSearchToggle');
    const search=page.locator('#sessionSearch');
@@ -59,6 +62,16 @@ function listing(machine){
    await search.press('Escape');assert.equal((await titles('#allSessions')).length,92);
    await toggle.click();assert(await folder.evaluate(el=>el.open));
    await toggle.click();
+   await page.locator('#providerSwitch [data-provider="claude"]').click();
+   await page.waitForFunction(()=>!projectBusy&&activeProvider==='claude');
+   const badges=page.locator('#allSessions .thread-desktop');
+   assert.deepEqual(await badges.allTextContents(),['CLI','插件','桌面版','网页']);
+   assert(await badges.evaluateAll(nodes=>nodes.every(tag=>{
+    const rect=tag.getBoundingClientRect(),row=tag.closest('.thread').getBoundingClientRect();
+    return rect.width>0&&rect.left>=row.left&&rect.right<=row.right;
+   })));
+   await page.locator('#providerSwitch [data-provider="codex"]').click();
+   await page.waitForFunction(()=>!projectBusy&&activeProvider==='codex');
    await page.locator('#machineSwitch [data-machine="218"]').click();
    await page.waitForFunction(()=>currentMachine==='218'&&!projectBusy);
    assert.deepEqual(await titles('#allSessions'),['Another device']);

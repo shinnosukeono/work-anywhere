@@ -1,4 +1,5 @@
 """Read the Linux user's native Claude/Codex sessions without modifying their stores."""
+import codex_native
 import gemini_links
 import question_replies
 import json
@@ -685,6 +686,11 @@ def last_transcript_message(path, provider):
 
 
 PASTED = re.compile(r'</?pasted_content[^>]*>')
+CLAUDE_ORIGINS = {
+    'claude-vscode': 'plugin', 'vscode': 'plugin', 'claude-jetbrains': 'plugin',
+    'cli': 'cli', 'sdk-cli': 'cli',
+    'desktop': 'desktop', 'claude-desktop': 'desktop', 'claude-code-desktop': 'desktop',
+}
 CLAUDE_META = {}  # path -> what has been read of a session file so far, see claude_metadata()
 
 
@@ -721,6 +727,9 @@ def claude_metadata(path):
             state['relocated'] = allowed_root(row.get('relocatedCwd')) or state['relocated']
         if row.get('isSidechain'):
             continue
+        # Freeze the first real turn even when an old log has no origin information.
+        if kind in ('user', 'assistant') and not row.get('isMeta') and 'session_origin' not in state:
+            state['session_origin'] = CLAUDE_ORIGINS.get(str(row.get('entrypoint') or '').lower())
         state['cwd'] = state['cwd'] or allowed_root(row.get('cwd'))
         if kind == 'user' and not row.get('isMeta') and not state['title']:
             text = claude_text(row)
@@ -736,6 +745,8 @@ def claude_metadata(path):
     value = {'id': path.stem, 'native_id': path.stem, 'provider': 'claude', 'cwd': cwd,
              'title': title, 'updated_at': stat.st_mtime, 'model': 'default', 'resumable': True,
              'native_path': str(path), 'archived': False}
+    if state.get('session_origin'):
+        value['session_origin'] = state['session_origin']
     CACHE[str(path)] = (signature, value)
     return dict(value)
 
@@ -830,6 +841,7 @@ def discover():
                     title = name or codex_user_text(row['title'] or '').strip()
                     found.append({'id': row['id'], 'native_id': row['id'], 'provider': 'codex', 'cwd': cwd,
                                   'title': title.splitlines()[0][:200 if name else 100] if title else 'Codex 会话',
+                                  'session_origin': codex_native.session_origin(row['id'], row['source'], rollout_path),
                                   'codex_named': bool(name), 'updated_at': updated,
                                   'model': row['model'] or 'default', 'resumable': True, 'archived': bool(row['archived']),
                                   'native_path': rollout_path, 'external_active': False,

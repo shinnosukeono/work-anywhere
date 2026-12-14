@@ -501,6 +501,12 @@ def snapshot():
         waiting = any(j['status'] == 'waiting' for j in jobs)
         active = running or waiting
         thread = {k: item[k] for k in ('id', 'title', 'updated_at', 'model')}
+        # Web creation takes precedence over the underlying command-line transport.
+        # Older web threads predate the explicit field but have no native import flag.
+        origin = ('web' if not item.get('imported') or item.get('continued_from') else
+                  item.get('session_origin') or item.get('gemini_origin'))
+        if origin:
+            thread['session_origin'] = origin
         thread.update(can_rename=True, can_cancel_queued=True, can_edit_queued=True)
         thread.update(interrupt_status(item['id'], jobs))
         last_message = max(item.get('last_message_at', 0), item.get('native_last_message_at', 0))
@@ -621,6 +627,8 @@ def refresh_native():
                         changed_threads.add(item['id'])
                 for field in (['native_path', 'cwd', 'archived', 'external_active'] + (['desktop_only'] if source['provider'] == 'gemini' else [])
                               + (['gemini_origin'] if source.get('gemini_origin') else [])
+                              + (['session_origin'] if source.get('session_origin') and item.get('imported')
+                                 and not item.get('continued_from') else [])
                               + (['local_open'] if 'local_open' in source else [])
                               + (['codex_queue_available'] if 'codex_queue_available' in source else [])
                               + (['native_last_message_at'] if source.get('native_last_message_at') else [])
@@ -929,7 +937,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
         if not Path(cwd).is_dir():
             raise ValueError('项目目录已不存在，只能查看历史')
         thread_id = str(uuid.uuid4())
-        STATE['threads'][thread_id] = {'id': thread_id, 'title': title,
+        STATE['threads'][thread_id] = {'id': thread_id, 'title': title, 'session_origin': 'web',
                                      'updated_at': time.time(), 'model': model, 'resumable': False, 'messages': [], 'provider': provider, 'cwd': cwd,
                                      'permission': permission,
                                      **({'continued_from': source_id, 'native_import_source': source_id} if source_id is not None else {})}
@@ -975,7 +983,7 @@ def create_thread(payload, project):
         raise ValueError('项目目录已不存在，只能查看历史')
     title, thread_id = title.strip(), str(uuid.uuid4())
     # A named Codex session will publish its title once its first turn creates a native record.
-    STATE['threads'][thread_id] = {'id': thread_id, 'title': title or '新会话', 'updated_at': time.time(), 'model': model,
+    STATE['threads'][thread_id] = {'id': thread_id, 'session_origin': 'web', 'title': title or '新会话', 'updated_at': time.time(), 'model': model,
                                    'resumable': False, 'messages': [], 'provider': provider, 'cwd': cwd,
                                    'permission': 'full' if provider == 'gemini' else permission,
                                    **({'title_override': title} if title else {'untitled': True})}

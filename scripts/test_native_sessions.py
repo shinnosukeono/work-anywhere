@@ -971,6 +971,31 @@ class NativeTests(unittest.TestCase):
             found = {item['id']: item['title'] for item in native.gemini_discover()}
         self.assertEqual(found, {'gem-named': 'Named', 'gem-untitled': '搭建 gym 环境', 'gem-empty': 'Gemini 会话'})
 
+    def test_claude_creation_client_survives_a_different_resume_client(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
+            for name, expected in [('claude-vscode','plugin'), ('claude-desktop','desktop'),
+                                   ('cli','cli'), ('sdk-cli','cli'), ('unknown',None)]:
+                path = Path(directory) / (name + '.jsonl')
+                def record(entry, **extra):
+                    return json.dumps(dict(type='user', cwd=directory, entrypoint=entry,
+                                           message={'role':'user','content':'First prompt'}, **extra)) + '\n'
+                path.write_text(record('cli', isSidechain=True) + record(name))
+                self.assertEqual(native.claude_metadata(path).get('session_origin'), expected)
+                with path.open('a') as file:
+                    file.write(record('claude-vscode'))
+                self.assertEqual(native.claude_metadata(path).get('session_origin'), expected)
+
+    def test_codex_client_metadata_takes_precedence_over_sqlite_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for client, expected in [('codex_vscode','plugin'), ('Codex Desktop','desktop'),
+                                     ('codex_cli_rs','cli'), ('codex_exec','cli'), ('workanywhere','web')]:
+                path = Path(directory) / (client + '.jsonl')
+                path.write_text(json.dumps({'type':'session_meta','payload':{'id':'id','originator':client}}) + '\n')
+                self.assertEqual(native.codex_native.session_origin('id', 'vscode', path), expected)
+                self.assertEqual(native.codex_native.session_origin('other', 'vscode', path), 'editor')
+            self.assertIsNone(native.codex_native.session_origin('id', 'appServer'))
+            self.assertEqual(native.codex_native.session_origin('id', 'exec'), 'cli')
+
     def _codex_discover(self, threads, turns):
         """Run discover() over a fake Codex home. threads: {id: updated_at}."""
         import sqlite3

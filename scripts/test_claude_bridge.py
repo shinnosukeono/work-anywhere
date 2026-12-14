@@ -854,6 +854,24 @@ for line in sys.stdin:
                                         'native_path': str(native_path), 'archived': False, 'external_active': False}
         return log_dir / 'transcript.jsonl'
 
+    def test_origin_survives_native_refresh_for_imported_and_web_threads(self):
+        b = self.bridge
+        tid = self.submit()['thread_id']
+        b.MULTI = True
+        def origins():
+            return {t['id']:t.get('session_origin') for p in b.snapshot()['projects'] for t in p['threads']}
+        self.assertEqual(origins()[tid], 'web')
+        rows = []
+        for ident, origin in [(tid, 'cli'), ('other', 'plugin')]:
+            rows.append(dict(id=ident, native_id=ident, cwd=str(b.ROOT), provider='claude', session_origin=origin,
+                             title='Example', updated_at=10, model='default', resumable=True, archived=False,
+                             native_path=str(b.ROOT/'config.json'), external_active=False))
+        with patch.object(b.native_sessions, 'discover', return_value=rows):
+            b.refresh_native()
+            b.refresh_native()
+        self.assertEqual(origins()[tid], 'web')
+        self.assertEqual(origins()['other'], 'plugin')
+
     def test_editor_resume_keeps_native_identity_and_refuses_stale_jobs(self):
         b = self.bridge
         b.GEMINI = True
