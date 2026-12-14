@@ -17,6 +17,7 @@ import queue_edit
 import current_turn
 import goal_control
 import plan_control
+import codex_shared
 import codex_plan
 import forward_export
 from image_http import serve_image
@@ -417,7 +418,15 @@ def codex_cli_resume(item):
     path, cwd = item.get('native_path'), item.get('cwd')
     if not native_id or item.get('archived') or not cwd or not path or not Path(path).is_file():
         return None
-    return {'session_id': native_id, 'command': 'cd -- ' + shlex.quote(cwd) + ' && codex resume ' + native_id}
+    prefix = 'cd -- ' + shlex.quote(cwd) + ' && '
+    info = {'session_id': native_id, 'command': prefix + 'codex resume ' + native_id}
+    launcher = Path(__file__).resolve().with_name('wa_codex.py')
+    if item.get('codex_queue_available', True) and codex_shared.unix_connect and os.name == 'posix' and launcher.is_file():
+        shortcut = Path.home() / '.local/bin/wa-codex'
+        command = ([str(shortcut)] if launcher.parent == Path.home() / '.local/share/workanywhere'
+                   and shortcut.is_file() and os.access(shortcut, os.X_OK) else [sys.executable, str(launcher)])
+        info['shared_command'] = prefix + shlex.join([*command, 'resume', native_id])
+    return info
 
 
 def gemini_shared_command(binary, sid):
@@ -492,6 +501,7 @@ def snapshot():
     for j in STATE['jobs'].values():
         if j['status'] in ('running', 'waiting'):
             jobs_by_thread.setdefault(j['thread_id'], []).append(j)
+    shared_settings = MULTI and codex_shared.available()
     goals_by_thread = codex_native.read_goals_sqlite() if MULTI else {}
     for item in STATE['threads'].values():
         provider = item.get('provider', 'claude')
@@ -543,6 +553,8 @@ def snapshot():
                 thread['codex_local_state'] = local_job.get('codex_local_state', 'sending')
             if can_queue_codex(item, jobs):
                 thread['can_queue_codex'] = True
+                if shared_settings:
+                    thread['can_check_codex_settings'] = True
             if not active or (local_job and not item.get('local_open')):
                 resume_info = codex_cli_resume(item)
         if resume_info:
@@ -3064,6 +3076,34 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def codex_settings(self, tid, post=False):
+        # The web id may differ from the native Codex id. Never trust an id,
+        # endpoint, or filesystem path supplied in the body.
+        with LOCK:
+            item = STATE['threads'].get(tid) or {}
+            native_id = codex_session_id(item)
+            jobs = [j for j in STATE['jobs'].values() if j['thread_id'] == tid and j['status'] in ('running', 'waiting')]
+            eligible = MULTI and can_queue_codex(item, jobs)
+        if not native_id or not eligible or not native_sessions.codex_thread_open(native_id):
+            return self.send_json(409, {'error': '原会话已释放或未连接共享终端'})
+        try:
+            payload = None
+            if post:
+                if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
+                    return self.send_json(415, {'error': 'JSON required'})
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 1 <= length <= 4096:
+                    raise ValueError('无效的请求长度')
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError('无效的设置请求')
+            code, data = codex_shared.request(native_id, payload)
+        except (TypeError, ValueError):
+            return self.send_json(400, {'error': '请检查模型、推理强度、Fast 和权限选项'})
+        except codex_shared.Unavailable as exc:
+            return self.send_json(409, {'code': 'settings_unavailable', 'error': str(exc)})
+        return self.send_json(code, data)
+
     def do_GET(self):
         if not self.authorized():
             return self.send_json(403, {'error': 'Forbidden'})
@@ -3220,6 +3260,9 @@ class Handler(BaseHTTPRequestHandler):
             force = parse_qs(url.query).get('refresh', [''])[0] == '1'
             cbin = native_sessions.codex_binary() if MULTI else None
             return self.send_json(200, codex_native.probe_capabilities(cbin, force=force))
+        settings = re.fullmatch(r'/threads/([0-9a-f-]{36})/settings', url.path)
+        if settings:
+            return self.codex_settings(settings[1])
         if plan_control.handle(self, url.path, plan_controller): return
         if goal_control.handle(self, url.path, goal_controller, operation_id=parse_qs(url.query).get('operation_id', [None])[0]):
             return
@@ -3291,6 +3334,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if forward_export.handle(self, urlsplit(self.path).path, export_forward):
             return
+        settings = re.fullmatch(r'/threads/([0-9a-f-]{36})/settings', urlsplit(self.path).path)
+        if settings:
+            return self.codex_settings(settings[1], post=True)
         if plan_control.handle(self, urlsplit(self.path).path, plan_controller, post=True): return
         if goal_control.handle(self, urlsplit(self.path).path, goal_controller, post=True):
             return

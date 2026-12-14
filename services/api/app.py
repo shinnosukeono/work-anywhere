@@ -334,6 +334,31 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                 machine["label"] = names[machine["id"]]
         return listed
 
+    def codex_settings(self, tid, *, post=False):
+        machine, _, error = self.machine_target()
+        if error:
+            return self.send_json(*error)
+        if machine.get("shared_share") or tid in self.team_store.host_hidden_thread_ids(self.workspace()[0], machine["id"]):
+            return self.send_json(403, {"error": "只有设备所有者可以修改自己的终端会话"})
+        payload = None
+        if post:
+            if self.headers.get("Origin") not in (None, ALLOWED_ORIGIN):
+                return self.send_json(403, {"error": "Invalid origin"})
+            if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                return self.send_json(415, {"error": "JSON required"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= length <= 4096:
+                    raise ValueError
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError
+                json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            except (TypeError, ValueError):
+                return self.send_json(400, {"error": "无效的会话设置"})
+        return self.send_json(*bridge_request("/threads/" + tid + "/settings", payload,
+                                             base=machine["base"], token_file=machine["token_file"]))
+
     def _check_shared_thread(self, machine, thread_id):
         share = machine.get("shared_share") if isinstance(machine, dict) else None
         if not share:
@@ -444,7 +469,7 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                 continue
             raw_threads = proj.get("threads") if isinstance(proj.get("threads"), list) else []
             # Only the owner can resume in a terminal or submit under local Codex settings.
-            my_threads = [{k: v for k, v in t.items() if k not in ("cli_resume", "can_queue_codex", "codex_local_state")}
+            my_threads = [{k: v for k, v in t.items() if k not in ("cli_resume", "can_queue_codex", "codex_local_state", "can_check_codex_settings")}
                           for t in raw_threads if isinstance(t, dict) and t.get("id") in owned]
             if is_guest_sandbox_project(proj.get("name", ""), sandbox):
                 entry = {
@@ -927,6 +952,9 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                                     if isinstance(thread, dict):
                                         thread.setdefault("provider", project["provider"])
             return self.send_json(code, data)
+        settings = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/settings", path)
+        if settings:
+            return self.codex_settings(settings[1])
         collaboration_get = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/collaboration-mode", path)
         if collaboration_get:
             m_chk, _, m_err = self.machine_target()
@@ -1304,6 +1332,9 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             except (ValueError, TypeError):
                 return self.send_json(400, {'error': '无效的目标参数'})
             return self.send_json(*self.bridge_request("/threads/" + goal_clear.group(1) + "/goal/clear", payload))
+        settings = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/settings", path)
+        if settings:
+            return self.codex_settings(settings[1], post=True)
         collaboration_set = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/collaboration-mode", path)
         if collaboration_set:
             if self.headers.get("Origin") not in (None, ALLOWED_ORIGIN):

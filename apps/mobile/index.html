@@ -945,7 +945,22 @@ html[data-theme="orange"]{--user-bubble:#433832;--on-user-bubble:#fff5e8;--user-
 .chat-title-line{gap:10px}
 .chat-title-line .fork-thread{width:18px;padding-left:0;padding-right:0;margin-left:0;margin-right:0}
 #renameThread+#forkThread{margin-left:0}
-#modelMenu.local-codex > :not(#usageDetail):not(#modelMenuTitle):not(#modelOptions){display:none!important}
+#codexSettings{max-height:90dvh;overflow:auto;width:min(94vw,440px);padding:20px}
+#codexSettings .settings-head{margin-bottom:6px}
+#codexSettingsTarget{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 0 14px}
+#codexSettingsForm{display:grid;gap:10px;margin:0;padding:0;min-width:0;border:0}
+#codexSettingsForm label{display:grid;grid-template-columns:5em minmax(0,1fr);align-items:center;font-size:14px;margin:0;gap:8px}
+#codexSettingsForm select{width:100%;min-width:0;margin:0;height:42px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px}
+#codexSettingsForm .shared-fast{grid-template-columns:1fr auto;padding:5px 0 12px;border-bottom:1px solid var(--line)}
+#codexSharedFast{height:22px;width:22px;accent-color:var(--accent);margin:0 8px}
+#codexFastHint{font-weight:400;color:var(--muted);margin-left:6px}
+#codexSettingsStatus{margin:14px 0 0;line-height:1.5;white-space:pre-line}
+#codexSettingsStatus[data-alert]{color:var(--warn)}
+#codexSettings .dialog-actions{margin-top:14px;flex-wrap:wrap}
+#codexSettings button{margin:0;width:auto;min-height:40px}
+#codexSettings [hidden],#cliResumeShared[hidden],#cliResumeConnect[hidden]{display:none!important}
+#modelMenu.local-codex > :not(#usageDetail):not(#modelMenuTitle):not(#modelOptions):not(#cliResumeConnect){display:none!important}
+#modelMenu:not(.local-codex) #cliResumeConnect{display:none}
 
 .chat-title-line .fork-thread,.chat-title-line .fork-thread:hover,.chat-title-line .fork-thread:active{appearance:none;-webkit-appearance:none;background:transparent;border:0;box-shadow:none;transform:none;-webkit-tap-highlight-color:transparent}
 .chat-title-line .fork-thread:focus:not(:focus-visible){outline:none}
@@ -1639,7 +1654,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   </main>
 </div>
 <div id="projectMenu" class="project-menu hidden" role="menu" aria-label="项目操作"><button id="projectMenuItem" type="button" role="menuitem"></button></div>
-<dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle"><div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="settingsClose" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-body"><button id="accountSettings" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button><fieldset id="modelDefaults"><legend>网页默认模型</legend><div id="modelDefaultRows"></div><small>按设备保存。新建、常规对话和已有会话从下一轮生效。在对话中手选其他模型只影响一轮。本地窗口接管的 Codex 仍用该窗口的模型。</small></fieldset><fieldset class="theme-options"><legend>配色</legend><label class="theme-option"><input type="radio" name="theme" value="gemini-light"><span class="theme-swatch" data-swatch="gemini-light" aria-hidden="true"></span><span>晴空极光</span></label><label class="theme-option"><input type="radio" name="theme" value="gemini-dark"><span class="theme-swatch" data-swatch="gemini-dark" aria-hidden="true"></span><span>猫头鹰</span></label><label class="theme-option"><input type="radio" name="theme" value="classic"><span class="theme-swatch" data-swatch="classic" aria-hidden="true"></span><span>卡皮巴拉</span></label><label class="theme-option"><input type="radio" name="theme" value="orange"><span class="theme-swatch" data-swatch="orange" aria-hidden="true"></span><span>小熊猫</span></label></fieldset><label class="business-mode-row"><input id="businessModeToggle" name="businessMode" type="checkbox"><span><strong>商务版</strong><small>隐藏主题背景插画与装饰元素，保持极简清爽</small></span></label><fieldset id="sendModeOptions" class="running-send-options cli-only"><legend>发送模式</legend><div class="delivery-modes"><label><input type="radio" name="sendMode" value="fast"><span>快速模式<small>点击发送直接执行</small></span></label><label><input type="radio" name="sendMode" value="confirm"><span>确认模式<small>发送前弹窗核对并选择执行方式</small></span></label></div><div id="fastDeliveryOptions" class="fast-sub-options desktop-only hidden"><div class="fast-sub-label">运行中发送方式</div><div class="delivery-modes"><label><input type="radio" name="fastDelivery" value="queue"><span>排队<small>本轮结束后执行</small></span></label><label><input type="radio" name="fastDelivery" value="immediate"><span>立即执行<small>直接发给会话</small></span></label></div></div></fieldset><fieldset id="runningSendOptions" class="running-send-options cli-only"><legend>运行中发送</legend><div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队<small>等这一轮结束后再执行</small></span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入<small>送进正在运行的这一轮，下一步就能看到；Gemini 仍排队</small></span></label></div></fieldset><p class="settings-note">配色与发送偏好随账号同步；商务版显示仅保存在这台设备上。</p><section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
+<dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle"><div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="settingsClose" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-body"><button id="accountSettings" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button><fieldset id="modelDefaults"><legend>网页默认模型</legend><div id="modelDefaultRows"></div><small>按设备保存。新建、常规对话和已有会话从下一轮生效。在对话中手选其他模型只影响一轮。共享终端可在聊天框左下角切换模型，独立窗口仍用本地设置。</small></fieldset><fieldset class="theme-options"><legend>配色</legend><label class="theme-option"><input type="radio" name="theme" value="gemini-light"><span class="theme-swatch" data-swatch="gemini-light" aria-hidden="true"></span><span>晴空极光</span></label><label class="theme-option"><input type="radio" name="theme" value="gemini-dark"><span class="theme-swatch" data-swatch="gemini-dark" aria-hidden="true"></span><span>猫头鹰</span></label><label class="theme-option"><input type="radio" name="theme" value="classic"><span class="theme-swatch" data-swatch="classic" aria-hidden="true"></span><span>卡皮巴拉</span></label><label class="theme-option"><input type="radio" name="theme" value="orange"><span class="theme-swatch" data-swatch="orange" aria-hidden="true"></span><span>小熊猫</span></label></fieldset><label class="business-mode-row"><input id="businessModeToggle" name="businessMode" type="checkbox"><span><strong>商务版</strong><small>隐藏主题背景插画与装饰元素，保持极简清爽</small></span></label><fieldset id="sendModeOptions" class="running-send-options cli-only"><legend>发送模式</legend><div class="delivery-modes"><label><input type="radio" name="sendMode" value="fast"><span>快速模式<small>点击发送直接执行</small></span></label><label><input type="radio" name="sendMode" value="confirm"><span>确认模式<small>发送前弹窗核对并选择执行方式</small></span></label></div><div id="fastDeliveryOptions" class="fast-sub-options desktop-only hidden"><div class="fast-sub-label">运行中发送方式</div><div class="delivery-modes"><label><input type="radio" name="fastDelivery" value="queue"><span>排队<small>本轮结束后执行</small></span></label><label><input type="radio" name="fastDelivery" value="immediate"><span>立即执行<small>直接发给会话</small></span></label></div></div></fieldset><fieldset id="runningSendOptions" class="running-send-options cli-only"><legend>运行中发送</legend><div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队<small>等这一轮结束后再执行</small></span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入<small>送进正在运行的这一轮，下一步就能看到；Gemini 仍排队</small></span></label></div></fieldset><p class="settings-note">配色与发送偏好随账号同步；商务版显示仅保存在这台设备上。</p><section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
   <h3 id="machineNamesTitle">服务器名称</h3>
   <form id="machineNameForm">
     <label for="machineNameTarget">选择服务器</label><select id="machineNameTarget"></select>
@@ -1681,7 +1696,21 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   <p id="accountsStatus" class="account-note" role="status" aria-live="polite"></p>
   <p class="account-note">信息最多缓存 1 分钟。「未知」表示工具未提供订阅级别。</p>
 </dialog>
-<dialog id="cliResumeDialog" aria-labelledby="cliResumeTitle"><div class="settings-head"><h2 id="cliResumeTitle">在终端继续</h2><button id="cliResumeClose" class="secondary" type="button" aria-label="关闭终端续聊">关闭</button></div><p id="cliResumeMachine"></p><textarea id="cliResumeCommand" readonly rows="4" aria-label="继续当前会话的终端命令" spellcheck="false"></textarea><p class="settings-note">等当前这一轮结束后再切换。终端已打开时，先退出当前 CLI，再运行这条命令加载网页上的最新消息。终端的后续回复会同步回网页。</p><p id="cliResumeStatus" class="settings-note" role="status"></p><div class="dialog-actions"><button id="cliResumeCopy" class="primary" type="button">复制命令</button></div></dialog>
+<dialog id="codexSettings" aria-labelledby="codexSettingsTitle">
+  <div class="settings-head"><h2 id="codexSettingsTitle">Codex 会话设置</h2><button type="button" class="secondary" id="codexSettingsClose">关闭</button></div>
+  <p class="settings-note" id="codexSettingsTarget"></p>
+  <fieldset id="codexSettingsForm" disabled>
+    <label>模型<select id="codexSharedModel"></select></label>
+    <label>推理强度<select id="codexSharedEffort"></select></label>
+    <label class="shared-fast"><span>Fast <small id="codexFastHint"></small></span><input type="checkbox" id="codexSharedFast"></label>
+    <label>执行权限<select id="codexSharedAccess"></select></label>
+    <label>审批策略<select id="codexSharedApproval"></select></label>
+    <label>审批人<select id="codexSharedReviewer"></select></label>
+  </fieldset>
+  <p class="settings-note" id="codexSettingsStatus" role="status"></p>
+  <div class="dialog-actions"><button type="button" class="secondary" id="codexSettingsConnect" hidden>查看接续命令</button><button type="button" class="secondary" id="codexSettingsReload">重新读取</button><button type="button" class="primary" id="codexSettingsSave" disabled>保存设置</button></div>
+</dialog>
+<dialog id="cliResumeDialog" aria-labelledby="cliResumeTitle"><div class="settings-head"><h2 id="cliResumeTitle">在终端继续</h2><button id="cliResumeClose" class="secondary" type="button" aria-label="关闭终端续聊">关闭</button></div><p id="cliResumeMachine"></p><textarea id="cliResumeCommand" readonly rows="4" aria-label="继续当前会话的终端命令" spellcheck="false"></textarea><p class="settings-note">等当前这一轮结束后再切换。终端已打开时，先退出当前 CLI，再运行这条命令加载网页上的最新消息。终端的后续回复会同步回网页。</p><p id="cliResumeStatus" class="settings-note" role="status"></p><div class="dialog-actions"><button id="cliResumeShared" class="secondary" type="button" hidden>使用普通终端</button><button id="cliResumeCopy" class="primary" type="button">复制命令</button></div></dialog>
 <dialog id="activityDialog" tabindex="-1" aria-labelledby="activityTitle"><div class="activity-dialog-head"><h2 id="activityTitle"></h2><button id="activityClose" type="button" aria-label="关闭任务列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="activityItems"></div></dialog>
 <dialog id="sproutVerificationDialog" style="width:min(1200px,96vw);max-width:96vw;height:90dvh;max-height:94dvh;padding:0;border:1px solid var(--line,#ccd9cf);border-radius:16px"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px"><strong>Sprout 验证工作台</strong><button id="sproutClose" type="button" aria-label="关闭 Sprout 验证">关闭</button></div><iframe id="sproutVerificationFrame" title="Sprout 方案、验证进展与设备状态" style="display:block;width:100%;height:calc(100% - 58px);border:0"></iframe></dialog>
 <dialog id="newDialog"><h2>新建 Codex 任务</h2><div id="newToolField" class="hidden"><span id="newToolLabel" class="field">工具</span><div id="newTool" class="provider-switch new-tool" role="group" aria-labelledby="newToolLabel"></div></div><div class="project-field-head"><label class="field" for="newProject">项目</label><div id="manageProjects" class="hidden"><button id="createProject" type="button">新建项目</button><button id="addProject" type="button">添加已有项目</button></div></div><select id="newProject"></select><div id="newModelField" class="hidden"><label class="field" for="newModel">模型</label><select id="newModel"></select></div><label class="codex-speed hidden"><span>Codex 速度</span><select id="newSpeed"></select><small class="speed-hint">Fast 加快输出，会增加额度消耗；从下一条消息生效。</small></label><label class="field" for="newTask">任务内容</label><textarea id="newTask" placeholder="描述要 Codex 完成的任务"></textarea><label class="field hidden" for="newTitle">会话名称</label><input id="newTitle" class="hidden" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="可不填，默认用第一条消息"><div id="newError" class="compose-error hidden" role="alert"></div><div class="dialog-actions"><button id="newClear" class="secondary" type="button">清空</button><button id="newCancel" class="secondary" type="button">取消</button><button id="newReview" class="primary" type="button">核对任务</button></div></dialog>
@@ -3428,21 +3457,213 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     syncModelButton();
   };
   const modelMenuOpen=()=>!$('modelMenu').classList.contains('hidden');
+  // The native owner is authoritative. Never write these fields to browser defaults or a turn payload.
+  const sharedAccess={'read-only':'只读','workspace-write':'工作区可写',full:'完全访问',custom:'自定义权限'};
+  const sharedApproval={untrusted:'仅信任的命令免审批','on-request':'需要时请求审批',never:'不请求审批',custom:'自定义策略'};
+  const sharedReviewer={user:'本人',auto_review:'自动审核',custom:'自定义审批人'};
+  const sharedFields={model:$('codexSharedModel'),effort:$('codexSharedEffort'),fast:$('codexSharedFast'),
+    access:$('codexSharedAccess'),approval:$('codexSharedApproval'),reviewer:$('codexSharedReviewer')};
+  const settingsDialog=$('codexSettings');
+  let sharedSession=null;
+  function sharedKey(){
+    return localCodex()&&selectedThread.can_check_codex_settings===true?eventContextIdentity():null;
+  }
+  function hasSharedSettings(){
+    return sharedSession&&sharedSession.key===sharedKey()&&sharedSession.data?.settings;
+  }
+  function sharedStatus(text,alert=false){
+    $('codexSettingsConnect').hidden=!!sharedSession?.data||!selectedThread?.cli_resume?.shared_command;
+    $('codexSettingsStatus').textContent=text;
+    $('codexSettingsStatus').toggleAttribute('data-alert',alert);
+  }
+  function sharedOptions(select,values,current){
+    if(!Object.hasOwn(values,current))values[current]=current;
+    select.replaceChildren(...Object.entries(values).map(([key,name])=>new Option(name,key)));
+    select.value=current;
+  }
+  function sharedModelControls(session,initial){
+    const state=session.data.settings,model=session.data.models.find(m=>m.id===sharedFields.model.value);
+    const efforts=model?.reasoning_efforts||[],effort=initial?state.effort:sharedFields.effort.value;
+    const current=initial?effort||'':efforts.includes(effort)?effort:(model?.default_effort||'');
+    const choices=Object.fromEntries(efforts.map(e=>[e,e]));
+    if(!current)choices['']='模型默认';
+    sharedOptions(sharedFields.effort,choices,current);
+    sharedFields.effort.disabled=!efforts.length;
+    const canFast=Boolean(model?.fast_tier);
+    sharedFields.fast.checked=initial?state.fast:canFast&&sharedFields.fast.checked;
+    sharedFields.fast.disabled=!canFast&&!sharedFields.fast.checked;
+    $('codexFastHint').textContent=canFast?'加快输出，增加额度消耗':'此模型未提供 Fast';
+  }
+  function sharedChanges(session){
+    const changes={},state=session.data.settings;
+    for(const [name,field] of Object.entries(sharedFields)){
+      const value=name==='fast'?field.checked:field.value;
+      if(value!==state[name]&&value!=='')changes[name]=value;
+    }
+    return changes;
+  }
+  function syncSharedSave(session){
+    $('codexSettingsSave').disabled=!!session.saving||!session.data||!Object.keys(sharedChanges(session)).length;
+  }
+  function renderSharedForm(session,message='',alert=false){
+    const {settings:state,models}=session.data;
+    const options=Object.fromEntries(models.map(m=>[m.id,m.name||m.id]));
+    sharedOptions(sharedFields.model,options,state.model);
+    sharedModelControls(session,true);
+    for(const [key,labels] of [['access',sharedAccess],['approval',sharedApproval],['reviewer',sharedReviewer]]){
+      const values={...labels};
+      if(state[key]!=='custom')delete values.custom;
+      sharedOptions(sharedFields[key],values,state[key]);
+    }
+    $('codexSettingsForm').disabled=false;
+    $('codexSettingsForm').hidden=false;
+    sharedStatus(message||'与终端共用，仅影响此会话的后续轮次。',alert);
+    syncSharedSave(session);
+  }
+  function sharedCurrent(s){return sharedSession===s&&s.key===sharedKey()}
+  function resetShared(){
+    sharedSession=null;
+    if(settingsDialog.open)settingsDialog.close();
+  }
+  async function readShared(session,force=false){
+    if(!sharedCurrent(session)||session.saving||session.reading)return;
+    const version=session.version;
+    session.reading=true;
+    try{
+      const data=await api(session.path,{machine:session.machine});
+      if(!sharedCurrent(session)||session.version!==version||session.saving)return;
+      if(!data.settings?.revision||!Array.isArray(data.models))throw new Error('无法读取终端设置');
+      const changed=session.data?.settings.revision!==data.settings.revision;
+      if(!force&&settingsDialog.open&&session.data&&Object.keys(sharedChanges(session)).length){
+        if(changed)sharedStatus('终端设置已更新。重新读取会替换未保存的选择。',true);
+        return;
+      }
+      session.data=data;session.error='';
+      if(changed&&modelMenuOpen()&&modelMenuReturnFocus==='modelButton')closeModelMenu(false);
+      if(settingsDialog.open&&(force||changed))renderSharedForm(session);
+      if(changed)syncModelButton();
+    }catch(error){
+      if(!sharedCurrent(session)||session.version!==version)return;
+      session.error=error.message||'请重新读取终端设置';
+      session.data=null;
+      if(settingsDialog.open){
+        $('codexSettingsForm').disabled=true;$('codexSettingsSave').disabled=true;
+        sharedStatus(session.error,true);
+      }
+      syncModelButton();
+    }finally{session.reading=false}
+  }
+  function trackShared(){
+    const key=sharedKey();
+    if(sharedSession?.key===key)return;
+    if(sharedSession)resetShared();
+    if(!key)return;
+    sharedSession={key,machine:currentMachine,path:'/api/codex/threads/'+selectedThread.id+'/settings',version:0};
+    void readShared(sharedSession);
+  }
+  function openShared(){
+    const session=sharedSession;
+    if(!session||!sharedCurrent(session)||session.saving)return;
+    $('codexSettingsTarget').textContent=machineLabel()+' · '+selectedThread.title;
+    $('codexSettingsClose').disabled=$('codexSettingsReload').disabled=false;
+    $('codexSettingsForm').hidden=!session.data;
+    $('codexSettingsSave').disabled=true;
+    if(session.data)renderSharedForm(session);
+    else sharedStatus(session.error||'正在读取终端设置…',!!session.error);
+    settingsDialog.showModal();
+    void readShared(session);
+  }
+  $('codexSettingsForm').onchange=event=>{
+    const session=sharedSession;
+    if(!session||!sharedCurrent(session)||!session.data)return;
+    if(event.target===sharedFields.model)sharedModelControls(session,false);
+    syncSharedSave(session);
+  };
+  $('codexSettingsClose').onclick=()=>settingsDialog.close();
+  $('codexSettingsConnect').onclick=()=>{
+    if(!selectedThread?.cli_resume?.shared_command)return;
+    settingsDialog.close();$('cliResumeButton').click();
+  };
+  settingsDialog.oncancel=e=>{if(sharedSession?.saving)e.preventDefault()};
+  $('codexSettingsReload').onclick=()=>{if(sharedSession)void readShared(sharedSession,true)};
+  $('codexSettingsSave').onclick=async()=>{
+    const s=sharedSession;
+    if(!s||!sharedCurrent(s)||s.saving||!s.data)return;
+    const changes=sharedChanges(s);
+    if(!Object.keys(changes).length)return;
+    const before=s.data.settings,request={revision:before.revision,changes};
+    const save=()=>api(s.path,{machine:s.machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});
+    s.saving=true;s.version++;
+    $('codexSettingsForm').disabled=$('codexSettingsSave').disabled=$('codexSettingsReload').disabled=$('codexSettingsClose').disabled=true;
+    sharedStatus('正在等待终端确认…');
+    try{
+      let data;
+      try{data=await save()}
+      catch(e){
+        if(!sharedCurrent(s))return;
+        if(e.data?.code!=='confirmation_required'||!e.data.confirmation)throw e;
+        const summary=[['access','执行权限',sharedAccess],['approval','审批策略',sharedApproval],['reviewer','审批人',sharedReviewer]]
+          .filter(([k])=>k in changes).map(([k,title,names])=>title+'  '+names[before[k]]+' → '+names[changes[k]]).join('\n');
+        const risk=changes.access==='full'?'完全访问允许修改工作区以外的文件。':'';
+        if(!window.confirm('确认修改「'+selectedThread.title+'」的权限或审批设置？\n\n'+summary+'\n\n'+risk+'会影响终端与网页的后续操作。')){
+          sharedStatus('已取消，未修改任何设置。');return;
+        }
+        if(!sharedCurrent(s))return;
+        request.confirmation=e.data.confirmation;
+        data=await save();
+      }
+      if(!sharedCurrent(s))return;
+      if(!data?.settings?.revision)throw new Error('未确认保存结果，请重新读取。');
+      s.data=data;s.error='';
+      if(changes.model)try{sessionStorage.removeItem(nextWebKey())}catch{}
+      syncModelButton();renderSharedForm(s,'已同步到终端，从下一轮生效。');
+    }catch(e){
+      if(!sharedCurrent(s))return;
+      if(e.data?.settings?.revision&&Array.isArray(e.data.models)){
+        s.data=e.data;renderSharedForm(s,e.message,true);
+      }else{
+        s.data=null;sharedStatus(e.message+' 请重新读取后核对。',true);
+      }
+      syncModelButton();
+    }finally{
+      s.saving=false;
+      if(sharedCurrent(s)){
+        $('codexSettingsForm').disabled=!s.data;
+        $('codexSettingsReload').disabled=$('codexSettingsClose').disabled=false;
+        syncSharedSave(s);
+      }
+    }
+  };
+  function pollShared(){
+    if(document.hidden||!$('shell').classList.contains('chat-open'))return;
+    trackShared();
+    if(sharedSession)void readShared(sharedSession);
+  }
+  setInterval(pollShared,5000);
+  document.addEventListener('visibilitychange',pollShared);
   function syncModelButton(){
     const select=$('modelSelect'),value=select.value,name=value?(select.selectedOptions[0]?.textContent||value):(modelList?'默认模型':'读取模型…');
     const provider=selectedThread?selectedThread.provider:(workspaceProvider==='multi'?activeProvider:workspaceProvider),icon=$('modelButtonIcon');
     const local=localCodex();
+    trackShared();
+    const shared=hasSharedSettings();
     syncSpeed($('threadSpeed'),local?null:provider,value);
     $('modelMenu').classList.toggle('local-codex',local);
+    $('modelOptions').hidden=!!shared;
+    // A shared server may coexist with independent CLI and editor windows.
+    const dialog=sharedSession&&!sharedSession.error;
     const preselected=local&&nextWebModel();
     const localModel=selectedThread?.model;
     const localLabel=preselected?'预选 · '+name:'本地 · '+(localModel&&localModel!=='default'?
       modelDisplayName(localModel,modelsForTool('codex',currentMachine).find(m=>m.id===localModel)?.name||localModel):'Codex');
-    $('modelMenuTitle').textContent=local?'预选下一轮网页模型。退出占用此会话的本地窗口后生效。':'模型';
-    const label=local?localLabel:selectedThread&&!Object.hasOwn(providerNames,provider)?'后端身份待确认':name;
+    $('modelMenuTitle').textContent=shared?'模型和权限可在聊天框左下角修改':local?'预选下一轮网页模型。退出占用此会话的本地窗口后生效。':'模型';
+    const label=shared?[shared.model,shared.effort,shared.fast?'Fast':'',sharedAccess[shared.access]].filter(Boolean).join(' · '):
+      local?localLabel:selectedThread&&!Object.hasOwn(providerNames,provider)?'后端身份待确认':name;
     $('modelButtonLabel').textContent=label;
-    $('modelButton').title=local?label+'，预选网页模型':'当前模型 '+label+'，点击切换';
+    $('modelButton').title=shared?label+'，修改会话设置':local?label+'，预选网页模型':'当前模型 '+label+'，点击切换';
     $('modelButton').setAttribute('aria-label',$('modelButton').title);
+    $('modelButton').setAttribute('aria-haspopup',dialog?'dialog':'menu');
+    $('modelButton').setAttribute('aria-controls',dialog?'codexSettings':'modelOptions');
     if(icon.dataset.icon!==provider){icon.dataset.icon=provider;icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(providerIcons[provider]||'')+'</svg>'}
     if(modelMenuOpen())renderModelOptions();
   }
@@ -3482,7 +3703,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(option.disabled)continue;
       const item=document.createElement('button');item.type='button';item.tabIndex=-1;item.setAttribute('role','menuitemradio');item.dataset.value=option.value;item.setAttribute('aria-checked',String(option.value===select.value));item.textContent=option.textContent;list.append(item);
     }
-    if(localCodex()&&nextWebModel()){
+    if(localCodex()&&!hasSharedSettings()&&nextWebModel()){
       const reset=document.createElement('button');reset.type='button';reset.tabIndex=-1;
       reset.setAttribute('role','menuitemradio');reset.setAttribute('aria-checked','false');
       reset.dataset.value='';reset.textContent='取消预选';list.append(reset);
@@ -3495,6 +3716,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   let modelMenuReturnFocus='modelButton';
   function openModelMenu(trigger='modelButton'){
     modelMenuReturnFocus=trigger;
+    connectTerminal.hidden=!(localCodex()&&!hasSharedSettings()&&selectedThread?.cli_resume?.shared_command);
     renderModelOptions();renderPermission();
     $('modelMenu').classList.remove('hidden');$('modelBackdrop').classList.remove('hidden');$('modelButton').setAttribute('aria-expanded','true');$('quota').setAttribute('aria-expanded','true');
     focusCheckedModel();
@@ -3508,7 +3730,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(focusButton)$(modelMenuReturnFocus).focus();
   }
   $('modelMenu').tabIndex=-1;
-  $('modelButton').onclick=$('quota').onclick=$('usage').onclick=()=>modelMenuOpen()?closeModelMenu(true):openModelMenu();
+  $('quota').onclick=$('usage').onclick=()=>modelMenuOpen()?closeModelMenu(true):openModelMenu();
+  $('modelButton').onclick=()=>{
+    if(modelMenuOpen()){closeModelMenu(true);return}
+    trackShared();
+    if(sharedSession&&!sharedSession.error)openShared();else openModelMenu();
+  };
   $('modelBackdrop').onclick=()=>closeModelMenu(true);
   // 权限 (CLI workspaces): how freely a web turn may act. An existing session: this browser's choice for it, else the mode
   // it last ran with, else full access (what the computer assumes); the last choice made is the default for new sessions
@@ -3595,7 +3822,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     // Renaming follows the bridge's capability; older desktop bridges retain their existing controls.
     $('forkThread').hidden=cliBridge()?!(localCodex()&&canContinueCodex()):!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
     $('deleteThread').hidden=cliBridge()||!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
-    $('cliResumeButton').hidden=!(cliBridge()||selectedThread?.gemini_original)||!selectedThread?.cli_resume?.command;
+    $('cliResumeButton').hidden=!(cliBridge()||selectedThread?.gemini_original||selectedThread?.cli_resume?.shared_command)||!selectedThread?.cli_resume?.command;
     $('renameThread').hidden=!selectedThread||!(selectedThread.can_rename??(!cliBridge()&&['codex','gemini',undefined,null].includes(selectedThread.provider)));
     renderQueuedInstructions();
     const running=selectedThread&&isRunning(selectedThread),queued=selectedThread?.queued_count||0;
@@ -5924,11 +6151,26 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }finally{stopBusy=false;refreshComposerMode();queueSync({projects:true,history:true,jobs:true})}
   }
   $('stop').onclick=()=>void stopTask();
+  const connectTerminal=document.createElement('button');
+  connectTerminal.type='button';connectTerminal.id='cliResumeConnect';connectTerminal.className='secondary';
+  connectTerminal.textContent='连接共享终端，双向切换模型';connectTerminal.hidden=true;
+  $('modelMenuTitle').after(connectTerminal);
+  connectTerminal.onclick=()=>{closeModelMenu(false);$('cliResumeButton').click()};
   $('cliResumeButton').onclick=()=>{
-    const info=selectedThread?.cli_resume;if(!info?.command||(!cliBridge()&&!selectedThread?.gemini_original))return;
+    const info=selectedThread?.cli_resume;if(!info?.command||(!cliBridge()&&!selectedThread?.gemini_original&&!info.shared_command))return;
     const machine=multiMachine()?machineLabel():connectionState==='online'?$('connection').textContent.replace(/ 已连接$/, ''):'当前电脑';
     $('cliResumeMachine').textContent='在 '+machine+' 的终端执行，继续「'+selectedThread.title+'」。';
-    $('cliResumeCommand').value=info.command;$('cliResumeStatus').textContent='';
+    const sharedButton=$('cliResumeShared');
+    let shared=!!info.shared_command;
+    sharedButton.hidden=!shared;
+    function showCommand(){
+      $('cliResumeCommand').value=shared?info.shared_command:info.command;
+      $('cliResumeStatus').textContent=shared?'先等当前任务结束，退出占用这条会话的独立窗口。用此命令接续后，可在网页和终端两端修改模型。':'';
+      sharedButton.textContent=shared?'使用普通终端':'使用共享终端';
+      $('cliResumeCopy').textContent='复制命令';
+    }
+    sharedButton.onclick=()=>{shared=!shared;showCommand()};
+    showCommand();
     $('cliResumeCopy').textContent='复制命令';$('cliResumeDialog').showModal();
   };
   $('cliResumeClose').onclick=()=>$('cliResumeDialog').close();
@@ -5946,7 +6188,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   $('openContinuation').onclick=()=>{const found=selectedThread&&latestContinuation(selectedThread.id);if(found)void openThread(found.project,found.thread)};
   $('send').onclick=()=>{cancelRewrite();if(isCodexThread()&&handleSlashSubmit())return;
     if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!isCodexThread()&&!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only&&!selectedThread.gemini_original?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',geminiOriginal:selectedThread.gemini_original===true,localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};
-    if(pending.localCodex&&nextWebModel()){
+    if(pending.localCodex&&!hasSharedSettings()&&nextWebModel()){
       showConfirmation();
       const chosen=$('modelSelect').selectedOptions[0]?.textContent||pending.model;
       $('confirmTarget').textContent='本次发送会用原窗口的模型。要用预选的 '+chosen+'，请返回，等本地任务完成并关闭原会话窗口后再发送。';

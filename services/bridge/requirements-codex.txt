@@ -1,0 +1,2 @@
+# Optional, for the shared Unix socket used by wa-codex (Linux/macOS).
+websockets>=13.1,<17
