@@ -3290,7 +3290,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     new MutationObserver(()=>$(buttonId).setAttribute('aria-expanded',String(!$(menuId).classList.contains('hidden')))).observe($(menuId),{attributes:true,attributeFilter:['class']});
   }
 
-  const modelDefaultKey=(tool,machine)=>'model:'+tool+':'+encodeURIComponent(machine||'');
+  // With a single device the URL omits its ID. Keep the same key when a second device joins.
+  const modelDefaultKey=(tool,machine)=>'model:'+tool+':'+encodeURIComponent(machine||machines[0]?.id||'');
   const turnModels=new Map();
   function modelsForTool(tool,machine){
     const catalog=machine===currentMachine?modelList:machineModels.get(machine);
