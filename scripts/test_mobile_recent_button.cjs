@@ -46,7 +46,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  for(const width of [390,1280]){
   const page=await start(cli,width);
-  assert.deepEqual(await button(page),{shown:true,text:'最近 · 运行 1',icon:true,rightEdge:true,top:true,label:'最近会话，1 个任务正在运行'},width+': top right of the conversation');
+  assert.deepEqual(await button(page),{shown:true,text:'运行 1',icon:true,rightEdge:true,top:true,label:'最近会话，1 个任务正在运行'},width+': top right of the conversation');
   await page.evaluate(n=>{completionUnread[n]='1';renderSidebar()},id(14));
   assert.equal(await page.locator('#notificationCount').innerText(),'1','unread as a badge');
   assert.match(await page.locator('#runningSummary').getAttribute('aria-label'),/1 个会话有新消息$/);
@@ -76,7 +76,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // The desktop page shows the same 最近.
  const page=await start(desktop,1280);
- assert.deepEqual(await button(page).then(b=>[b.shown,b.text,b.icon,b.rightEdge]),[true,'最近 · 运行 1',true,true]);
+ assert.deepEqual(await button(page).then(b=>[b.shown,b.text,b.icon,b.rightEdge]),[true,'运行 1',true,true]);
  await page.click('#runningSummary');
  assert.equal(await page.locator('#activityItems .thread-title').first().innerText(),'会话 2');
  await page.close();

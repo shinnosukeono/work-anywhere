@@ -58,7 +58,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await page.locator('#runningTasks .thread:not(.running) .thread-title').allTextContents(),['Claude done']);
  assert.equal(await page.locator('#runningTasks .thread:not(.running) .thread-provider').getAttribute('data-provider'),'claude');
  assert.equal(await page.locator('#notificationCount').textContent(),'1');
- assert.equal(await page.locator('#runningLabel').textContent(),'最近 · 运行 1');
+ assert.equal(await page.locator('#runningLabel').textContent(),'运行 1');
 
  // Below them, only Claude's folders: one group per folder, most recent first.
  assert.deepEqual(await topNames(),['mat_llm','MiniTrading','notes']);
@@ -78,11 +78,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await page.locator('#runningTasks .thread:not(.running) .thread-title').allTextContents(),['Claude done'],'refresh keeps the tool scope');
 
  // Search covers the picked tool.
- await page.fill('#sessionSearch','trading');
+ await page.click('#sessionSearchToggle');await page.fill('#sessionSearch','trading');
  assert.deepEqual(await page.locator('#searchResults .thread-title').allTextContents(),['Trading claude']);
  await page.fill('#sessionSearch','codex mat');
  assert.deepEqual(await page.locator('#searchResults .thread-title').allTextContents(),[]);
- await page.fill('#sessionSearch','');
+ await page.locator('#sessionSearch').press('Escape');
 
  // A new task starts in the open session's folder.
  await group('MiniTrading').locator('summary').click();
@@ -116,17 +116,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await pickTool('gemini');
  assert.deepEqual(await page.locator('#runningTasks .thread.running .thread-title').allTextContents(),[]);
  assert.deepEqual(await page.locator('#runningTasks .thread:not(.running) .thread-title').allTextContents(),['Gemini done']);
- assert.equal(await page.locator('#runningLabel').textContent(),'最近');
+ assert.equal(await page.locator('#runningLabel').textContent(),'');
  assert.equal(await page.locator('#notificationCount').textContent(),'1');
  assert.equal(await page.locator('#back').textContent(),'‹ 会话 · 1');
  assert.deepEqual(await topNames(),['work-anywhere','notes','blog']);
  assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-provider')),'gemini','the picked tool is remembered');
 
- // Offline: the device bar (the admin's e042f1d shows it for one machine too, in place of the status line) offers a retry
- // that reloads the list at once.
+ // An offline device shows a status line and a button that immediately retries the list.
  offline=true;await page.evaluate(()=>loadProjects(false));
  const device=page.locator('#machineSwitch button');
- assert.equal(await page.locator('#connection').isVisible(),false,'the device bar replaces the status line');
+ assert.equal(await page.locator('#connection').isVisible(),true,'offline status is shown alongside the retry button');
  assert.equal(await device.getAttribute('aria-label'),'217 · 离线，点按重试');
  offline=false;const before=listHits;
  await device.click();
