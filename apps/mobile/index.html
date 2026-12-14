@@ -610,47 +610,23 @@ html[data-theme="classic"] .composer{position:relative;background:rgba(255,253,2
 .capy-pet{display:none;pointer-events:none;user-select:none}
 html[data-theme="classic"]:not(.business-mode) .capy-pet{display:block;transform-origin:50% 100%}
 .capy-corner{aspect-ratio:360/522;--pet:url('/assets/capybara-corner.png');--left:35%;--right:65%;--cut:16%;--pivot:50% 19%}
-.capy-track{--size:84px;--margin:18px;position:absolute;left:var(--margin);right:calc(var(--margin) + var(--size));bottom:calc(100% - 4px);height:0;z-index:2;pointer-events:none}
-.capy-nap{position:absolute;left:0;bottom:0;width:var(--size);aspect-ratio:3/2;filter:drop-shadow(0 3px 6px rgba(45,96,68,.12));--pet:url('/assets/capybara-lie.png');--left:21%;--right:40%;--cut:22%;--pivot:30% 25%}
-.capy-pet::before,.capy-pet::after{content:"";position:absolute;inset:0;background:var(--pet) center bottom/contain no-repeat}
-.capy-pet::before{clip-path:polygon(0 0,var(--left) 0,var(--left) var(--cut),var(--right) var(--cut),var(--right) 0,100% 0,100% 100%,0 100%)}
-.capy-pet::after{clip-path:polygon(var(--left) 0,var(--right) 0,var(--right) calc(var(--cut) + 2px),var(--left) calc(var(--cut) + 2px));transform-origin:var(--pivot)}
-html[data-theme="classic"] .composer-wrap:has(:is(#modelStatus,#composeError,#queuedInstructions,#handoffNote,#goalCard,#imageAttachments,#attachedMentions,#terminalNote,#localNote,#slashMenu):not(.hidden)) .capy-track{display:none!important}
+.capy-nap{position:absolute;left:18px;bottom:calc(100% - 4px);width:84px;aspect-ratio:3/2;opacity:.32;background:url('/assets/capybara-lie.png') center bottom/contain no-repeat}
+#composerWrap.has-queue .capy-nap,#queuedInstructions:not(.hidden) ~ .composer .capy-nap{display:none!important}
+.capy-corner::before,.capy-corner::after{content:"";position:absolute;inset:0;background:var(--pet) center bottom/contain no-repeat}
+.capy-corner::before{clip-path:polygon(0 0,var(--left) 0,var(--left) var(--cut),var(--right) var(--cut),var(--right) 0,100% 0,100% 100%,0 100%)}
+.capy-corner::after{clip-path:polygon(var(--left) 0,var(--right) 0,var(--right) calc(var(--cut) + 2px),var(--left) calc(var(--cut) + 2px));transform-origin:var(--pivot)}
+html[data-theme="classic"] .composer-wrap:has(:is(#modelStatus,#composeError,#handoffNote,#goalCard,#imageAttachments,#attachedMentions,#terminalNote,#localNote,#slashMenu):not(.hidden)) .capy-nap{display:none!important}
 @media(max-width:700px){
   html[data-theme="classic"] .capy-corner{opacity:.38;width:96px;right:10px;bottom:calc(104px + env(safe-area-inset-bottom))}
-  .capy-track{--margin:14px;--size:72px}
+  .capy-nap{left:14px;width:72px}
 }
 @media(prefers-reduced-motion:no-preference){
   html[data-theme="classic"] .capy-corner{animation:capyDoze 6.6s ease-in-out infinite}
-  html[data-theme="classic"] .capy-pet::after{animation:capyOrange 6.6s ease-in-out infinite}
-  html[data-theme="classic"] .capy-nap::after{animation-delay:-2.4s}
-  .capy-track.ready .capy-nap::before,.capy-track.ready .capy-nap::after{display:none}
-  .capy-track.ready svg{display:block;width:100%;overflow:visible}
-  .capy-track.ready{animation:capyWalk var(--trip) linear infinite alternate}
-  .capy-track.ready .capy-nap{animation:capyTurn calc(2 * var(--trip)) steps(1,end) infinite}
-  .composer:focus-within .capy-track.ready .capy-nap{animation:capyTurn calc(2 * var(--trip)) steps(1,end) infinite,capyPerk .68s ease-out}
-  .capy-limb{animation:capyStride var(--cycle) linear infinite;transform-box:fill-box;transform-origin:50% 85%}
-  .capy-diagonal{animation-delay:calc(-.5 * var(--cycle))}
-  .capy-back{animation:capyGather calc(.5 * var(--cycle)) ease-in-out infinite;transform-origin:90px 99px}
-  .capy-face{animation:capyNod calc(.5 * var(--cycle)) ease-in-out infinite;transform-origin:68px 84px}
-  .capy-fruit{animation:capyOrange calc(2 * var(--cycle)) ease-in-out infinite;transform-origin:54px 32px}
+  html[data-theme="classic"] .capy-corner::after{animation:capyOrange 6.6s ease-in-out infinite}
   html[data-theme="classic"] .capy-backdrop.catching .capy-corner{animation:capyCatch 1.95s ease-in-out}
   .capy-backdrop.catching::after{content:"";position:absolute;width:32px;height:30px;left:calc(var(--x) - 16px);top:calc(var(--y) - 15px);clip-path:polygon(0 0,100% 0,100% 76%,72% 100%,28% 100%,0 76%);background:url('/assets/capybara-corner.png') center top/104px auto no-repeat;animation:capyDrop 1.95s linear both}
   .capy-backdrop.catching::before{content:"✦";position:absolute;left:var(--x);top:var(--y);color:#ffad19;font-size:18px;text-shadow:-31px 8px #ffbd4a,25px 15px #ff9850;animation:capySpark 1.95s ease-out both}
 }
-/* In the ground phase the paw moves exactly opposite the body's advance.
-   During recovery the wrist curls up and reaches forward for the next push. */
-@keyframes capyStride{
-  0%,100%{transform:translateX(calc(-1 * var(--reach)))}
-  50%{transform:translateX(var(--reach))}
-  61%{transform:translate(var(--reach),-5px) rotate(-16deg)}
-  76%{transform:translate(0,-11px) rotate(-9deg)}
-  91%{transform:translate(calc(-1 * var(--reach)),-5px) rotate(10deg)}
-}
-@keyframes capyGather{50%{transform:scale(.94,1.09) translateY(-1px)}}
-@keyframes capyNod{50%{transform:translate(-4px,3px) rotate(-3deg)}}
-@keyframes capyWalk{from{translate:0}to{translate:100%}}
-@keyframes capyTurn{0%,100%{scale:-1 1}50%{scale:1 1}}
 @keyframes capyCatch{
   0%,100%{transform:none}
   25%{transform:translate(calc(var(--run)*.8),-6px) rotate(-6deg);opacity:.86}
@@ -667,11 +643,8 @@ html[data-theme="classic"] .composer-wrap:has(:is(#modelStatus,#composeError,#qu
   60%,100%{transform:translateY(12px) scale(.1);opacity:0}
 }
 @keyframes capySpark{0%,45%{opacity:0;transform:translate(-50%,0) scale(.2)}52%{opacity:1}70%,100%{opacity:0;transform:translate(-50%,-54px) scale(1.35)}}
-html:not([data-theme="classic"]) .capy-track,html.business-mode .capy-track{display:none}
-.capy-nap svg{display:none}
 @keyframes capyDoze{0%,100%{transform:none}30%{transform:rotate(-1.5deg) scaleY(1.018)}56%{transform:rotate(.7deg) scaleY(.98)}78%{transform:rotate(.45deg) scaleY(1.012)}}
 @keyframes capyOrange{0%,22%,70%,100%{transform:none}37%{transform:rotate(8deg)}48%{transform:rotate(-5deg)}58%{transform:rotate(2deg)}}
-@keyframes capyPerk{0%,100%{transform:none}23%{transform:translateY(-5px) rotate(-2deg)}49%{transform:scaleY(.96)}73%{transform:scaleY(1.02)}}
 html[data-theme="classic"] .composer:focus-within{border-color:rgba(214,126,44,.52);box-shadow:0 10px 30px rgba(132,84,42,.12),0 0 0 3px rgba(230,136,44,.14),inset 0 1px 0 rgba(255,255,255,.95)}
 html[data-theme="classic"] .compose-actions #send,html[data-theme="classic"] .quick-compose-actions #quickSend{background:linear-gradient(135deg,#2d7053,#3d8a68);color:#f7fbf8;border:0;box-shadow:0 4px 12px rgba(45,112,83,.22),inset 0 1px 0 rgba(255,255,255,.26)}
 html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .compose-actions #send:hover,html[data-theme="classic"] :where(body.can-hover) .compose-actions #send:hover,html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .quick-compose-actions #quickSend:hover,html[data-theme="classic"] :where(body.can-hover) .quick-compose-actions #quickSend:hover{background:linear-gradient(135deg,#256147,#347a5b)}
@@ -1522,43 +1495,6 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   </svg>
   <img class="rp-corner" src="/assets/redpanda.png?v=2" alt="" loading="lazy" decoding="async">
 </div>
-<template id="capyCrawler">
-  <svg viewBox="0 0 180 120" fill="#d69054" stroke="#562719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-    <g fill="#a85c32">
-      <path class="capy-limb capy-diagonal" d="M37 85Q25 90 17 103Q10 115 27 115Q50 116 53 95Z"/>
-      <path class="capy-limb" d="M139 86Q134 100 131 106Q127 116 143 115Q161 115 161 104L156 92Z"/>
-    </g>
-    <g class="capy-back">
-      <path d="M60 66Q92 50 123 53Q159 56 159 90Q159 108 137 108Q92 113 54 106Z"/>
-      <path d="M76 99Q104 106 134 97L134 107Q104 111 76 107Z" fill="#fff2d7" stroke="none"/>
-    </g>
-    <g class="capy-face">
-      <path d="M18 49C3 30 22 15 34 36M78 35C91 15 110 30 94 50" fill="#af6336"/>
-      <path d="M18 42Q12 26 27 37M84 37Q101 26 94 43" fill="#ffc88f" stroke="none"/>
-      <path d="M98 84Q101 100 74 104Q22 111 10 92Q-1 80 11 62Q17 28 54 28Q92 28 99 67" />
-      <ellipse cx="54" cy="33" rx="16" ry="4" fill="#b36435" stroke="none"/>
-      <g class="capy-fruit">
-        <ellipse cx="54" cy="20" rx="15" ry="12" fill="#ff992c"/>
-        <path d="M54 12Q53 5 49 4M54 10Q57 0 69 2Q66 10 54 10" fill="#95b44c"/>
-        <path d="M44 18L46 16" stroke="#ffda8e" stroke-width="3"/>
-      </g>
-      <path d="M29 81Q30 58 48 58Q67 60 69 84Q70 102 50 102Q27 102 29 81" fill="#fff5e1" stroke="none"/>
-      <path d="M21 65Q26 60 31 66M69 66Q75 60 81 64" stroke-width="4" fill="none"/>
-      <path d="M37 72C39 65 58 65 59 72Q48 88 37 72" stroke="none" fill="#a3572e"/>
-      <path d="M41 72l2 1M54 73l2 -1M48 78L49 89Q44 95 39 90M49 89Q55 95 60 89" fill="none" stroke-width="1.9"/>
-      <path d="M14 75h6M76 75h6" stroke="#f6a27f" stroke-width="8"/>
-    </g>
-    <g class="capy-limb">
-      <path d="M87 88Q63 91 53 106Q45 118 64 118Q91 119 99 100" />
-      <path d="M53 107Q61 96 70 106Q77 112 74 117Q44 121 53 107" fill="#b96a39" stroke="none"/>
-      <path d="M59 117q0 -4 3 -6M65 117q0 -4 3 -5"/>
-    </g>
-    <g class="capy-limb capy-diagonal">
-      <path d="M144 79Q123 80 122 101Q106 111 117 116Q128 121 147 113Q166 105 154 87" />
-      <path d="M118 117q-1 -4 3 -6M125 117q0 -4 3 -5"/>
-    </g>
-  </svg>
-</template>
 <div class="capy-backdrop" aria-hidden="true">
   <svg class="capy-leaves" viewBox="0 0 240 200" fill="none">
     <path d="M234 -6C198 34 166 72 122 118" stroke="#7d5434" stroke-width="4" stroke-linecap="round"/>
@@ -1640,7 +1576,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     <div id="quickChatWrap" class="quick-chat-wrap">
       <button id="quickChatToggle" class="quick-chat-bar" type="button" aria-expanded="false" aria-controls="quickReply"><span>常规对话</span><span class="quick-chat-bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></span></button>
       <div id="quickChatError" class="compose-error hidden" role="alert"></div>
-      <div class="composer quick-composer"><span class="capy-track" aria-hidden="true"><span class="capy-pet capy-nap" aria-hidden="true"></span></span>
+      <div class="composer quick-composer"><span class="capy-pet capy-nap" aria-hidden="true"></span>
         <textarea id="quickReply" rows="1" aria-label="普通会话" placeholder="普通会话"></textarea>
         <div class="compose-actions quick-compose-actions">
           <div class="model-picker">
@@ -1684,7 +1620,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         <div class="goal-card-top"><span id="goalStatusPill" class="goal-pill" role="status"></span><button id="goalObjectiveText" class="goal-objective" type="button" aria-label="查看目标详情" aria-expanded="false" aria-controls="goalDetails"><span id="goalSummaryText"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="goal-actions"><button id="goalEditBtn" class="secondary " type="button" aria-label="修改目标" title="修改目标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button><button id="goalToggleBtn" class="secondary " type="button" aria-label="暂停目标" title="暂停目标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6v12M16 6v12"/></svg></button><button id="goalContinueBtn" class="secondary hidden" type="button" aria-label="继续推进目标" title="继续推进目标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7Z"/></svg></button><button id="goalClearBtn" class="secondary goal-clear" type="button" aria-label="清除目标" title="清除目标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg></button></div></div>
         <div id="goalDetails" class="goal-details" role="region" aria-label="目标详情" hidden><div id="goalStats" class="goal-stats"></div><div id="goalFullObjective"></div><div id="goalRuntimeText" class="goal-stats" role="status"></div><button id="goalRefreshBtn" class="secondary " type="button" aria-label="刷新目标状态" title="刷新目标状态"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12"/></svg></button></div>
       </section>
-      <div class="composer"><span class="capy-track" aria-hidden="true"><span class="capy-pet capy-nap" aria-hidden="true"></span></span>
+      <div class="composer"><span class="capy-pet capy-nap" aria-hidden="true"></span>
         <textarea id="reply" rows="1" aria-label="发送给当前 Codex 会话" placeholder="输入下一步…"></textarea><div class="compose-actions"><div class="attachment-picker"><button id="attachmentAdd" type="button" aria-label="添加附件" title="添加附件" aria-haspopup="menu" aria-expanded="false" aria-controls="attachmentMenu">＋</button><div id="attachmentMenu" class="attachment-menu hidden" role="menu" aria-label="添加附件"><button id="attachmentScreenshot" type="button" role="menuitem" disabled>截图</button><small id="attachmentScreenshotHint"></small><button id="attachmentPhoto" type="button" role="menuitem">上传照片</button><button id="attachmentFile" type="button" role="menuitem">上传文件</button><small>任意类型文件；合计 20 MiB</small><div id="attachmentCodexModes"><hr><button id="attachmentGoal" type="button" role="menuitem">◎ Goal · 目标模式</button><button id="attachmentPlan" type="button" role="menuitem" disabled aria-describedby="attachmentPlanHint">☷ Plan mode · 计划模式</button><small id="attachmentPlanHint">当前桥接尚未接入原生计划模式切换</small></div><hr><button id="attachmentPlugins" type="button" role="menuitem">⊞ Add plugins</button></div><input id="attachmentPhotoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><input id="attachmentFileInput" type="file" multiple hidden></div><div class="model-picker"><button id="modelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelOptions" title="切换模型"><span id="modelButtonIcon" class="model-button-icon" aria-hidden="true"></span><span id="modelButtonLabel" class="model-button-label">读取模型…</span><svg id="permissionIcon" class="permission-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="权限"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/></svg><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button id="threadSpeedButton" class="codex-speed-button hidden" type="button" aria-label="Codex 速度，跟随 Codex" title="选择 Codex 速度" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg><span>跟随</span></button><div id="modelBackdrop" class="model-backdrop hidden"></div><div id="modelMenu" class="model-menu hidden"><div id="usageDetail" class="usage-box" role="status"></div><div class="model-menu-title" id="modelMenuTitle">模型</div><label class="codex-speed hidden"><span>Codex 速度</span><select id="threadSpeed"></select><small class="speed-hint">Fast 加快输出，会增加额度消耗；从下一条消息生效。</small></label><div id="effortControls" hidden><div class="effort-heading">推理强度</div><div id="effortButtons" role="group" aria-label="推理强度"></div><select id="effortSelect" hidden aria-label="推理强度"></select></div><div id="modelOptions" class="model-options" role="menu" aria-labelledby="modelMenuTitle"></div><div id="permissionMenu" class="permission-menu"></div></div></div><div id="usage" class="usage-inline" role="status" aria-label="本周剩余额度"></div><button id="quota" class="quota-inline" type="button" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"></button><span id="composeSpacer" class="compose-spacer"></span><button id="rewriteDraft" class="secondary draft-tool hidden" type="button" data-state="idle" aria-label="整理表达" title="整理表达：整理输入框里的文字，保留原意，不会发送"><svg class="draft-icon draft-icon-rewrite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9a1.5 1.5 0 0 0 1 1l5.6 2-5.6 2a1.5 1.5 0 0 0-1 1L12 20.5 10.1 15a1.5 1.5 0 0 0-1-1L3.5 12l5.6-2a1.5 1.5 0 0 0 1-1z"/><path d="M19 2.5v4M17 4.5h4"/></svg><svg class="draft-icon draft-icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span id="rewriteDraftLabel">整理</span></button><button id="clear" class="secondary" type="button">清空</button><button id="draftActionsButton" class="draft-actions-button" type="button" aria-label="输入框操作" title="输入框操作" aria-haspopup="dialog" aria-controls="draftActionsDialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button><button id="stop" class="icon stop-button hidden" type="button" aria-label="停止" title="停止"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button><button id="send" class="primary" type="button">发送</button></div></div><span id="draftStatus" class="visually-hidden" role="status"></span>
       <select id="modelSelect" class="visually-hidden" tabindex="-1" aria-hidden="true"><option value="" disabled>读取模型…</option></select>
       <div class="hint" id="jobStatus">可以用手机输入法的语音输入；发送前会显示确认。</div>
@@ -4850,26 +4786,6 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   };
   $('activityClose').onclick=()=>$('activityDialog').close();
   const themeSettings=['gemini-light','gemini-dark','classic','orange'],themeColors={'gemini-light':'#eaf1fb','gemini-dark':'#0b0d14',classic:'#eaece3',orange:'#eeeae3'};
-  // Fit whole gait cycles to each crossing. Half a cycle is spent on the ground,
-  // so each paw travels a quarter stride to either side of its neutral position.
-  if(window.ResizeObserver){
-    const fitGait=new ResizeObserver(entries=>{
-      for(const {target:track,contentRect:{width}} of entries){
-        const size=track.firstElementChild.offsetWidth;
-        if(!width||!size){track.classList.remove('ready');continue}
-        const cycles=Math.max(1,Math.round(width/(size*.30)));
-        track.style.setProperty('--reach',width*180/(size*cycles*4)+'px');
-        track.style.setProperty('--trip','calc('+cycles+' * var(--cycle))');
-        track.classList.add('ready');
-      }
-    });
-    for(const track of document.querySelectorAll('.capy-track')){
-      track.style.setProperty('--cycle','1s');
-      track.firstElementChild.append($('capyCrawler').content.cloneNode(true));
-      fitGait.observe(track);
-    }
-  }
-
   // Only empty surfaces feed the pet. Never intercept chat controls or text selection.
   {
     const scene=document.querySelector('.capy-backdrop'),pet=scene.querySelector('.capy-corner');
@@ -6201,6 +6117,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   function renderQueuedInstructions(){
     const wrap=$('queuedInstructions');if(!wrap)return;
+    $('composerWrap').classList.toggle('has-queue',Boolean(selectedThread?.queued_count||selectedThread?.codex_local_state==='queued'));
     const separate=usesComposerQueue(selectedThread?.id);
     const items=cliBridge()&&!separate?[]:composerQueue(separate);
     // Repeated syncs of the same waiting jobs should not re-announce the live region.
