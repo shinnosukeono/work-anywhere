@@ -56,6 +56,7 @@ async function bounded(promise,label){let timer;try{return await Promise.race([p
     await page.locator('#queueEditCancel').click();
     if(width<700)await page.locator('#back').click();
     if(destination==='thread'){
+     if(!await page.locator('#sessionSearch').isVisible())await page.getByRole('button',{name:'搜索会话或项目',exact:true}).click();
      await page.getByRole('searchbox',{name:'搜索会话或项目',exact:true}).fill('Other isolated conversation');
      await page.locator('.thread').filter({hasText:'Other isolated conversation'}).first().click();
      await page.waitForFunction(()=>document.getElementById('threadTitle').textContent==='Other isolated conversation');

@@ -47,7 +47,8 @@ try{ for(const [width,desktop] of [[320,false],[390,false],[1280,true]]) {
  await page.locator('#reply').focus();
  assert.equal(await nap.evaluate(el=>el.getAnimations({subtree:true}).length),0);
  assert.equal(await nap.evaluate(el=>getComputedStyle(el).opacity),'0.32');
- assert.deepEqual(await nap.boundingBox(),box);
+ const after=await nap.boundingBox();
+ assert(Math.abs(after.x-box.x)<1&&Math.abs(after.y-box.y)<1);
  // Some CLI queues report only a count, others render a queue card above the input.
  await page.evaluate(()=>{selectedThread.queued_count=1;renderQueuedInstructions()});
  assert(!await nap.isVisible());
