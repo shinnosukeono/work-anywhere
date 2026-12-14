@@ -624,17 +624,33 @@ html[data-theme="classic"] .composer-wrap:has(:is(#modelStatus,#composeError,#qu
   html[data-theme="classic"] .capy-corner{animation:capyDoze 6.6s ease-in-out infinite}
   html[data-theme="classic"] .capy-pet::after{animation:capyOrange 6.6s ease-in-out infinite}
   html[data-theme="classic"] .capy-nap::after{animation-delay:-2.4s}
-  /* Translate the track by its own width, leaving room for the pet at both ends. */
-  html[data-theme="classic"]:not(.business-mode) .capy-track{animation:capyWalk 28s linear infinite}
-  html[data-theme="classic"]:not(.business-mode) .capy-nap{scale:-1 1;animation:capyBreathe 3.8s ease-in-out infinite,capyTurn 28s steps(1,end) infinite,capyStep .68s ease-in-out infinite}
-  html[data-theme="classic"]:not(.business-mode) .composer:focus-within .capy-nap{animation-name:capyBreathe,capyTurn,capyStep,capyPerk;animation-duration:3.8s,28s,.68s,.68s;animation-iteration-count:infinite,infinite,infinite,1}
+  .capy-track.ready .capy-nap::before,.capy-track.ready .capy-nap::after{display:none}
+  .capy-track.ready svg{display:block;width:100%;overflow:visible}
+  .capy-track.ready{animation:capyWalk var(--trip) linear infinite alternate}
+  .capy-track.ready .capy-nap{animation:capyTurn calc(2 * var(--trip)) steps(1,end) infinite}
+  .composer:focus-within .capy-track.ready .capy-nap{animation:capyTurn calc(2 * var(--trip)) steps(1,end) infinite,capyPerk .68s ease-out}
+  .capy-limb{animation:capyStride var(--cycle) linear infinite;transform-box:fill-box;transform-origin:50% 85%}
+  .capy-diagonal{animation-delay:calc(-.5 * var(--cycle))}
+  .capy-back{animation:capyGather calc(.5 * var(--cycle)) ease-in-out infinite;transform-origin:90px 99px}
+  .capy-face{animation:capyNod calc(.5 * var(--cycle)) ease-in-out infinite;transform-origin:68px 84px}
+  .capy-fruit{animation:capyOrange calc(2 * var(--cycle)) ease-in-out infinite;transform-origin:54px 32px}
   html[data-theme="classic"] .capy-backdrop.catching .capy-corner{animation:capyCatch 1.95s ease-in-out}
   .capy-backdrop.catching::after{content:"";position:absolute;width:32px;height:30px;left:calc(var(--x) - 16px);top:calc(var(--y) - 15px);clip-path:polygon(0 0,100% 0,100% 76%,72% 100%,28% 100%,0 76%);background:url('/assets/capybara-corner.png') center top/104px auto no-repeat;animation:capyDrop 1.95s linear both}
   .capy-backdrop.catching::before{content:"✦";position:absolute;left:var(--x);top:var(--y);color:#ffad19;font-size:18px;text-shadow:-31px 8px #ffbd4a,25px 15px #ff9850;animation:capySpark 1.95s ease-out both}
 }
-@keyframes capyWalk{0%,5%,95%,100%{translate:0}45%,55%{translate:100%}}
-@keyframes capyTurn{0%,99%,100%{scale:-1 1}50%{scale:1 1}}
-@keyframes capyStep{50%{translate:0 -2px;rotate:1.6deg}}
+/* In the ground phase the paw moves exactly opposite the body's advance.
+   During recovery the wrist curls up and reaches forward for the next push. */
+@keyframes capyStride{
+  0%,100%{transform:translateX(calc(-1 * var(--reach)))}
+  50%{transform:translateX(var(--reach))}
+  61%{transform:translate(var(--reach),-5px) rotate(-16deg)}
+  76%{transform:translate(0,-11px) rotate(-9deg)}
+  91%{transform:translate(calc(-1 * var(--reach)),-5px) rotate(10deg)}
+}
+@keyframes capyGather{50%{transform:scale(.94,1.09) translateY(-1px)}}
+@keyframes capyNod{50%{transform:translate(-4px,3px) rotate(-3deg)}}
+@keyframes capyWalk{from{translate:0}to{translate:100%}}
+@keyframes capyTurn{0%,100%{scale:-1 1}50%{scale:1 1}}
 @keyframes capyCatch{
   0%,100%{transform:none}
   25%{transform:translate(calc(var(--run)*.8),-6px) rotate(-6deg);opacity:.86}
@@ -651,7 +667,8 @@ html[data-theme="classic"] .composer-wrap:has(:is(#modelStatus,#composeError,#qu
   60%,100%{transform:translateY(12px) scale(.1);opacity:0}
 }
 @keyframes capySpark{0%,45%{opacity:0;transform:translate(-50%,0) scale(.2)}52%{opacity:1}70%,100%{opacity:0;transform:translate(-50%,-54px) scale(1.35)}}
-@keyframes capyBreathe{0%,100%{transform:none}42%{transform:scaleY(1.046) rotate(-.65deg)}75%{transform:scaleY(.993)}}
+html:not([data-theme="classic"]) .capy-track,html.business-mode .capy-track{display:none}
+.capy-nap svg{display:none}
 @keyframes capyDoze{0%,100%{transform:none}30%{transform:rotate(-1.5deg) scaleY(1.018)}56%{transform:rotate(.7deg) scaleY(.98)}78%{transform:rotate(.45deg) scaleY(1.012)}}
 @keyframes capyOrange{0%,22%,70%,100%{transform:none}37%{transform:rotate(8deg)}48%{transform:rotate(-5deg)}58%{transform:rotate(2deg)}}
 @keyframes capyPerk{0%,100%{transform:none}23%{transform:translateY(-5px) rotate(-2deg)}49%{transform:scaleY(.96)}73%{transform:scaleY(1.02)}}
@@ -1505,6 +1522,43 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   </svg>
   <img class="rp-corner" src="/assets/redpanda.png?v=2" alt="" loading="lazy" decoding="async">
 </div>
+<template id="capyCrawler">
+  <svg viewBox="0 0 180 120" fill="#d69054" stroke="#562719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+    <g fill="#a85c32">
+      <path class="capy-limb capy-diagonal" d="M37 85Q25 90 17 103Q10 115 27 115Q50 116 53 95Z"/>
+      <path class="capy-limb" d="M139 86Q134 100 131 106Q127 116 143 115Q161 115 161 104L156 92Z"/>
+    </g>
+    <g class="capy-back">
+      <path d="M60 66Q92 50 123 53Q159 56 159 90Q159 108 137 108Q92 113 54 106Z"/>
+      <path d="M76 99Q104 106 134 97L134 107Q104 111 76 107Z" fill="#fff2d7" stroke="none"/>
+    </g>
+    <g class="capy-face">
+      <path d="M18 49C3 30 22 15 34 36M78 35C91 15 110 30 94 50" fill="#af6336"/>
+      <path d="M18 42Q12 26 27 37M84 37Q101 26 94 43" fill="#ffc88f" stroke="none"/>
+      <path d="M98 84Q101 100 74 104Q22 111 10 92Q-1 80 11 62Q17 28 54 28Q92 28 99 67" />
+      <ellipse cx="54" cy="33" rx="16" ry="4" fill="#b36435" stroke="none"/>
+      <g class="capy-fruit">
+        <ellipse cx="54" cy="20" rx="15" ry="12" fill="#ff992c"/>
+        <path d="M54 12Q53 5 49 4M54 10Q57 0 69 2Q66 10 54 10" fill="#95b44c"/>
+        <path d="M44 18L46 16" stroke="#ffda8e" stroke-width="3"/>
+      </g>
+      <path d="M29 81Q30 58 48 58Q67 60 69 84Q70 102 50 102Q27 102 29 81" fill="#fff5e1" stroke="none"/>
+      <path d="M21 65Q26 60 31 66M69 66Q75 60 81 64" stroke-width="4" fill="none"/>
+      <path d="M37 72C39 65 58 65 59 72Q48 88 37 72" stroke="none" fill="#a3572e"/>
+      <path d="M41 72l2 1M54 73l2 -1M48 78L49 89Q44 95 39 90M49 89Q55 95 60 89" fill="none" stroke-width="1.9"/>
+      <path d="M14 75h6M76 75h6" stroke="#f6a27f" stroke-width="8"/>
+    </g>
+    <g class="capy-limb">
+      <path d="M87 88Q63 91 53 106Q45 118 64 118Q91 119 99 100" />
+      <path d="M53 107Q61 96 70 106Q77 112 74 117Q44 121 53 107" fill="#b96a39" stroke="none"/>
+      <path d="M59 117q0 -4 3 -6M65 117q0 -4 3 -5"/>
+    </g>
+    <g class="capy-limb capy-diagonal">
+      <path d="M144 79Q123 80 122 101Q106 111 117 116Q128 121 147 113Q166 105 154 87" />
+      <path d="M118 117q-1 -4 3 -6M125 117q0 -4 3 -5"/>
+    </g>
+  </svg>
+</template>
 <div class="capy-backdrop" aria-hidden="true">
   <svg class="capy-leaves" viewBox="0 0 240 200" fill="none">
     <path d="M234 -6C198 34 166 72 122 118" stroke="#7d5434" stroke-width="4" stroke-linecap="round"/>
@@ -4796,6 +4850,26 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   };
   $('activityClose').onclick=()=>$('activityDialog').close();
   const themeSettings=['gemini-light','gemini-dark','classic','orange'],themeColors={'gemini-light':'#eaf1fb','gemini-dark':'#0b0d14',classic:'#eaece3',orange:'#eeeae3'};
+  // Fit whole gait cycles to each crossing. Half a cycle is spent on the ground,
+  // so each paw travels a quarter stride to either side of its neutral position.
+  if(window.ResizeObserver){
+    const fitGait=new ResizeObserver(entries=>{
+      for(const {target:track,contentRect:{width}} of entries){
+        const size=track.firstElementChild.offsetWidth;
+        if(!width||!size){track.classList.remove('ready');continue}
+        const cycles=Math.max(1,Math.round(width/(size*.30)));
+        track.style.setProperty('--reach',width*180/(size*cycles*4)+'px');
+        track.style.setProperty('--trip','calc('+cycles+' * var(--cycle))');
+        track.classList.add('ready');
+      }
+    });
+    for(const track of document.querySelectorAll('.capy-track')){
+      track.style.setProperty('--cycle','1s');
+      track.firstElementChild.append($('capyCrawler').content.cloneNode(true));
+      fitGait.observe(track);
+    }
+  }
+
   // Only empty surfaces feed the pet. Never intercept chat controls or text selection.
   {
     const scene=document.querySelector('.capy-backdrop'),pet=scene.querySelector('.capy-corner');

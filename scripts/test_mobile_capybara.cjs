@@ -28,7 +28,7 @@ try{ for(const [width,desktop] of [[320,false],[390,false],[1280,true]]) {
  await nap.waitFor({state:'visible'});
  await page.waitForTimeout(480);
  const active=()=>page.evaluate(()=>[...document.getAnimations()].map(a=>a.animationName).filter(n=>n?.startsWith('capy')));
- const anim=await active();assert(anim.includes('capyBreathe')&&anim.includes('capyDoze')&&anim.includes('capyOrange'));
+ const anim=await active();assert(anim.includes('capyStride')&&anim.includes('capyDoze')&&anim.includes('capyOrange'));
  const box=await nap.boundingBox(),input=await page.locator('#reply').boundingBox();assert(box.y+box.height<input.y+await page.locator('#reply').evaluate(el=>parseFloat(getComputedStyle(el).paddingTop)));
 
  const history=await page.locator('#history').boundingBox();
@@ -44,13 +44,32 @@ try{ for(const [width,desktop] of [[320,false],[390,false],[1280,true]]) {
  assert(Math.abs(corner.x+corner.width/2-x)<2);
  await page.evaluate(()=>document.getAnimations().filter(a=>['capyCatch','capyDrop','capySpark'].includes(a.animationName)).forEach(a=>a.finish()));
  await page.waitForFunction(()=>!document.querySelector('.catching'));
- const pos=[];
- for(const t of [1000,14000,27000]){
- await page.evaluate(t=>document.getAnimations().filter(a=>['capyWalk','capyTurn'].includes(a.animationName)).forEach(a=>{a.pause();a.currentTime=t}),t);
- const box=await nap.boundingBox();pos.push(box.x);
- assert(box.width>65&&box.x>=input.x-5&&box.x+box.width<=input.x+input.width+5);
+ // Seek all body parts together and measure planted feet in screen coordinates.
+ const trip=await nap.evaluate(el=>el.parentElement.getAnimations()[0].effect.getTiming().duration);
+ const pose=async t=>nap.evaluate((el,t)=>{
+   for(const a of el.parentElement.getAnimations({subtree:true})){
+     a.pause();a.currentTime=t;
+   }
+   const box=el.getBoundingClientRect();
+   const feet=[...el.querySelectorAll('.capy-limb')].map(foot=>{
+     const b=foot.getBBox();
+     const toe=new DOMPoint(b.x+b.width*.25,b.y+b.height).matrixTransform(foot.getScreenCTM());
+     return {x:toe.x,y:toe.y};
+   });
+   return {x:box.x,width:box.width,feet};
+ },t);
+ for(const start of [0,trip]){
+   const a=await pose(start+250),b=await pose(start+470),c=await pose(start+750);
+   assert(Math.abs(b.x-a.x)>3);
+   for(const i of [1,2])assert(Math.abs(a.feet[i].x-b.feet[i].x)<.2);
+   const d=await pose(start+960);
+   for(const i of [0,3])assert(Math.abs(c.feet[i].x-d.feet[i].x)<.2);
+   assert(c.feet[2].y<a.feet[2].y-2);
+   assert(a.feet[3].y<c.feet[3].y-1);
  }
- assert(pos[1]>pos[0]+90&&Math.abs(pos[2]-pos[0])<4)
+ const left=await pose(0),right=await pose(trip),back=await pose(2*trip);
+ assert(right.x>left.x+90&&Math.abs(back.x-left.x)<1);
+ assert(left.x>=input.x-5&&right.x+right.width<=input.x+input.width+5);
  await page.locator('#reply').focus();
  assert((await active()).includes('capyPerk'));
  await page.emulateMedia({reducedMotion:'reduce'});await tap();assert.equal((await active()).length,0);
