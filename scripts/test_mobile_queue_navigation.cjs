@@ -65,6 +65,7 @@ async function bounded(promise,label){let timer;try{return await Promise.race([p
      // Drop the current machine from the visible multi-select, leaving the offline machine.
      await page.locator('#machineSwitch button[data-machine="host"]').click();
      await page.waitForFunction(()=>currentMachine==='other'&&selectedThread===null);
+     if(!await page.locator('#quickReply').isVisible())await page.locator('#quickChatToggle').click();
      await page.locator('#quickReply').fill('Other machine draft');
     }
     hold.release();await bounded(settled.wait,'old response settlement');
