@@ -4497,8 +4497,10 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       retrySync({projects:true})}
     finally{projectBusy=false;scheduleSync()}
   }
+  const historyAttachmentFailures=new Map();
   async function openThread(project,thread){
     $('historyAttachmentNotice')?.remove();
+    historyAttachmentFailures.clear();
     if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);
     clearForwardSelection();closeAttachmentMenu();
     cancelRewrite();hideSlashMenu();
@@ -4556,11 +4558,18 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       const prefetched=(!older&&!automatic)?prefetchCache.get(id):null;
       const data=(prefetched&&(await prefetched))||await api(historyPath(id,query));
       if(!current())return;
+      // A healthy latest page says nothing about attachment failures on older pages.
+      const attachmentPageIds=(data.messages||[]).map(row=>row.id).filter(mid=>typeof mid==='string');
+      if(!attachmentPageIds.length)attachmentPageIds.push('page:'+query);
+      for(const mid of attachmentPageIds){
+        if(typeof data.attachment_warning==='string'&&data.attachment_warning)historyAttachmentFailures.set(mid,data.attachment_warning);
+        else historyAttachmentFailures.delete(mid);
+      }
       $('historyAttachmentNotice')?.remove();
-      if(data.attachment_warning){
+      if(historyAttachmentFailures.size){
         const warning=document.createElement('div');warning.id='historyAttachmentNotice';
         warning.className='bubble system';warning.setAttribute('role','status');
-        warning.textContent=data.attachment_warning;$('messages').before(warning);
+        warning.textContent=historyAttachmentFailures.values().next().value;$('messages').before(warning);
       }
       if(!cliBridge()||usesComposerQueue(id)){
         const waitingJobs=new Set();
