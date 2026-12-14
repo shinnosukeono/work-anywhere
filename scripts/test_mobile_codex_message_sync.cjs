@@ -104,6 +104,35 @@ async function checkExternal(browser) {
   } finally { await page.close(); }
 }
 
+async function checkSplitFinal(browser) {
+  const {page,messages,errors,state}=await openCodex(browser,390);
+  try {
+    const text='上一轮完成', repeated=tid+':line:24:final', only=tid+':line:32:final';
+    const reply=id=>({id,role:'assistant',phase:'final_answer',text});
+    const end=n=>({id:tid+':line:'+n+':end',role:'system',phase:'turn_completed',text:'本轮已完成'});
+    const done=id=>page.evaluate(row=>handleStreamEvent(row),{...reply(id),thread_id:tid,op:'done',final_id:id});
+    messages.push({id:'from-phone',role:'user',text:'手机发送'},reply(tid+':line:22'),end(24));
+    await done(repeated);
+    await page.locator('[data-message-id="'+tid+':line:22"]').waitFor();
+    assert.equal(await page.locator('.bubble.assistant').count(),2,'a late completion must not repeat a reply');
+    // Simulate an existing cache entry left by a previous client.
+    await page.evaluate(({tid,row})=>{
+      const entry=cachedThreadEntry(tid);
+      entry.messages.push(row);cacheThread(tid,entry);
+      bubble(row.role,row.text,$('messages'),row.id,row.phase);
+    },{tid,row:reply(repeated)});
+    messages.push({id:'back-at-desk',role:'user',text:'回到电脑'},reply(only),end(32));
+    await done(only);
+    await page.locator('[data-message-id="'+only+'"]').waitFor();
+    assert.equal(await page.locator('[data-message-id="'+repeated+'"]').count(),0);
+    assert.equal(await page.evaluate(id=>cachedThreadEntry(selectedThread.id).messages.some(m=>m.id===id),repeated),false);
+    assert.equal(await page.locator('.bubble.assistant').count(),3,'keep real replies with identical text');
+    await page.reload();await page.locator('[data-message-id="'+only+'"]').waitFor();
+    assert.equal(await page.locator('.bubble.assistant').count(),3);
+    assert.equal(state.posts,0);assert.deepEqual(errors,[]);
+  } finally {await page.close()}
+}
+
 async function checkRepeatedHistoricalReceipt(browser) {
   const {page,state}=await openCodex(browser);
   try {
@@ -189,9 +218,9 @@ async function checkKnownRepeatedAndActive(browser) {
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
   try {
-    const results = await Promise.allSettled([checkDispatch(browser), checkExternal(browser), checkHistoryBeforeDispatch(browser),checkOldPending(browser,1280),checkOldPending(browser,390),checkOldPendingRecovery(browser),checkKnownRepeatedAndActive(browser),checkRepeatedHistoricalReceipt(browser)]);
+    const results = await Promise.allSettled([checkDispatch(browser), checkExternal(browser), checkHistoryBeforeDispatch(browser),checkOldPending(browser,1280),checkOldPending(browser,390),checkOldPendingRecovery(browser),checkKnownRepeatedAndActive(browser),checkRepeatedHistoricalReceipt(browser),checkSplitFinal(browser)]);
     for (const [index, result] of results.entries()) {
-      if (result.status === 'rejected') console.error(['dispatch','external','early history','old desktop','old mobile','old recovery','repeated/active','receipt ownership'][index], result.reason);
+      if (result.status === 'rejected') console.error(['dispatch','external','early history','old desktop','old mobile','old recovery','repeated/active','receipt ownership','split completion'][index], result.reason);
     }
     assert(results.every(r => r.status === 'fulfilled'));
     console.log('PASS Codex dispatch/history/SSE, repeated text, old-page cleanup on desktop/mobile, offline recovery, known prior rows and active queue preservation');

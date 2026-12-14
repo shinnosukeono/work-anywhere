@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import random
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -178,6 +179,82 @@ class NativeTests(unittest.TestCase):
             self.assertEqual([m['text'] for m in result], ['Question', 'Answer'])
             self.assertEqual(result[-1]['phase'], 'final_answer')
 
+    def test_codex_queue_status_matches_only_original_thread_and_submission(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
+            root = Path(directory) / '.codex'
+            root.mkdir()
+            with closing(sqlite3.connect(root / 'queue_1.sqlite')) as db, db:
+                db.execute('CREATE TABLE queued_items(thread_id TEXT, payload_json TEXT)')
+                db.execute('INSERT INTO queued_items VALUES (?,?)', ('a', json.dumps({'UserInput': {'client_id': 'client'}})))
+            with closing(sqlite3.connect(root / 'thread_history_1.sqlite')) as db, db:
+                db.execute('CREATE TABLE thread_items(thread_id TEXT, turn_id TEXT, item_type TEXT, item_json TEXT, rollout_ordinal INT)')
+                db.execute('CREATE TABLE thread_turns(thread_id TEXT, turn_id TEXT, status TEXT)')
+                for tid, turn, client in [('a', 'earlier', 'unrelated'), ('b', 'other', 'client')]:
+                    db.execute('INSERT INTO thread_items VALUES (?,?,?,?,1)', (tid, turn, 'userMessage', json.dumps({'clientId': client})))
+                    db.execute('INSERT INTO thread_turns VALUES (?,?,?)', (tid, turn, 'completed'))
+            self.assertEqual(native.codex_queue_status('a', 'client'), ('queued', None))
+            self.assertEqual(native.codex_queue_status('a', 'missing'), ('missing', None))
+            with closing(sqlite3.connect(root / 'thread_history_1.sqlite')) as db, db:
+                db.execute('INSERT INTO thread_items VALUES (?,?,?,?,2)', ('a', 'match', 'userMessage', json.dumps({'clientId': 'client'})))
+                db.execute('INSERT INTO thread_turns VALUES (?,?,?)', ('a', 'match', 'inProgress'))
+            self.assertEqual(native.codex_queue_status('a', 'client'), ('inProgress', 'match'))
+            self.assertEqual(native.codex_queue_status('a', 'client', 'match'), ('inProgress', 'match'))
+
+    def test_codex_queue_follows_exact_receipt_through_partial_jsonl_and_other_turns(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
+            path = Path(directory) / 'rollout.jsonl'
+            client = 'workanywhere-attachment:' + 'a' * 32
+            other = 'workanywhere-attachment:' + 'b' * 32
+
+            def write(kind, **payload):
+                with path.open('a') as f:
+                    f.write(json.dumps({'type': kind, 'payload': payload}) + '\n')
+
+            def receipt(turn=None):
+                return native.codex_queue_status('original', client, turn, path)
+
+            write('session_meta', id='original')
+            write('event_msg', type='task_started', turn_id='one')
+            write('event_msg', type='user_message', message='same', client_id=other)
+            write('event_msg', type='task_complete', turn_id='one')
+            self.assertEqual(receipt(), ('unavailable', None))
+            write('event_msg', type='task_started', turn_id='two')
+            write('event_msg', type='user_message', message='same', client_id=client)
+            self.assertEqual(receipt(), ('inProgress', 'two'))
+            self.assertEqual(receipt('one'), ('unavailable', None))
+            self.assertEqual(native.codex_queue_status('different', client, None, path), ('unavailable', None))
+            write('event_msg', type='task_complete', turn_id='unrelated')
+            end = json.dumps({'type': 'event_msg', 'payload': {'type': 'task_complete', 'turn_id': 'two'}})
+            with path.open('a') as f:
+                f.write(end[:-2])
+            self.assertEqual(receipt('two'), ('inProgress', 'two'))
+            with path.open('a') as f:
+                f.write(end[-2:] + '\n')
+            self.assertEqual(receipt('two'), ('completed', 'two'))
+            write('event_msg', type='task_started', turn_id='three')
+            write('event_msg', type='user_message', client_id=client)
+            write('event_msg', type='turn_aborted', turn_id='three')
+            self.assertEqual(receipt(), ('completed', 'two'))
+            path.write_text('broken\n')
+            self.assertEqual(receipt(), ('unavailable', None))
+
+    def test_codex_queue_item_completion_and_terminal_sqlite_precedence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'rollout.jsonl'
+            client = 'workanywhere-attachment:' + 'a' * 32
+            for end, expected in [('turn_aborted', 'interrupted'), ('turn_failed', 'failed')]:
+                records = [{'type': 'turn_context', 'payload': {'turn_id': 'mine'}},
+                           {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                               'type': 'UserMessage', 'client_id': client}}},
+                           {'type': 'event_msg', 'payload': {'type': end, 'turn_id': 'mine'}}]
+                fresh = path.with_suffix('.new')
+                fresh.write_text(''.join(json.dumps(r) + '\n' for r in records))
+                fresh.replace(path)
+                with patch.object(native, '_codex_sqlite_status', return_value=('inProgress', 'mine')):
+                    self.assertEqual(native.codex_queue_status('a', client, None, path), (expected, 'mine'))
+                with patch.object(native, '_codex_sqlite_status', return_value=('completed', 'mine')):
+                    self.assertEqual(native.codex_queue_status('a', client, None, path), ('completed', 'mine'))
+
     def test_codex_rollout_fallback_and_deduplication(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'rollout.jsonl'
@@ -327,8 +404,20 @@ class NativeTests(unittest.TestCase):
                 db.executemany('INSERT INTO threads VALUES (?,?,?,?,?,?,?,?,?)', [
                     ('named', str(Path(directory) / 'proj'), 'first prompt', 1, 'gpt', 0, 'vscode', None, '修复缓存'),
                     ('long', str(Path(directory) / 'proj'), 'line one\nline two ' + 'x' * 300, 1, 'gpt', 0, 'vscode', None, None)])
-            titles = {i['id']: i['title'] for i in native.discover() if i['provider'] == 'codex'}
-        self.assertEqual(titles, {'named': '修复缓存', 'long': 'line one'})
+            index = Path(directory) / '.codex/session_index.jsonl'
+            index.write_text('{"id":"named","thread_name":"old"}\n')
+            rows = {i['id']: i for i in native.discover() if i['provider'] == 'codex'}
+            self.assertEqual(rows['named']['title'], '修复缓存')
+            self.assertTrue(rows['named']['codex_named'])
+            self.assertEqual(rows['long']['title'], 'line one')
+            self.assertFalse(rows['long']['codex_named'])
+            # On a legacy session, /rename updates the name index and leaves threads.name NULL.
+            with index.open('a') as out:
+                out.write('{"id":"long","thread_name":"old"}\n')
+                out.write(json.dumps({'id':'long','thread_name':'改' * 200}) + '\n{"partial":')
+            updated = next(i for i in native.discover() if i['id'] == 'long')
+            self.assertTrue(updated['codex_named'])
+            self.assertEqual(updated['title'], '改' * 200)
 
     def test_home_scope(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
@@ -881,6 +970,31 @@ class NativeTests(unittest.TestCase):
                 {'step_index': 0, 'type': 'USER_INPUT', 'content': '<USER_REQUEST>\n搭建 gym 环境\n第二行\n</USER_REQUEST>'}, ensure_ascii=False) + '\n')
             found = {item['id']: item['title'] for item in native.gemini_discover()}
         self.assertEqual(found, {'gem-named': 'Named', 'gem-untitled': '搭建 gym 环境', 'gem-empty': 'Gemini 会话'})
+
+    def test_claude_creation_client_survives_a_different_resume_client(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
+            for name, expected in [('claude-vscode','plugin'), ('claude-desktop','desktop'),
+                                   ('cli','cli'), ('sdk-cli','cli'), ('unknown',None)]:
+                path = Path(directory) / (name + '.jsonl')
+                def record(entry, **extra):
+                    return json.dumps(dict(type='user', cwd=directory, entrypoint=entry,
+                                           message={'role':'user','content':'First prompt'}, **extra)) + '\n'
+                path.write_text(record('cli', isSidechain=True) + record(name))
+                self.assertEqual(native.claude_metadata(path).get('session_origin'), expected)
+                with path.open('a') as file:
+                    file.write(record('claude-vscode'))
+                self.assertEqual(native.claude_metadata(path).get('session_origin'), expected)
+
+    def test_codex_client_metadata_takes_precedence_over_sqlite_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for client, expected in [('codex_vscode','plugin'), ('Codex Desktop','desktop'),
+                                     ('codex_cli_rs','cli'), ('codex_exec','cli'), ('workanywhere','cli')]:
+                path = Path(directory) / (client + '.jsonl')
+                path.write_text(json.dumps({'type':'session_meta','payload':{'id':'id','originator':client}}) + '\n')
+                self.assertEqual(native.codex_native.session_origin('id', 'vscode', path), expected)
+                self.assertEqual(native.codex_native.session_origin('other', 'vscode', path), 'editor')
+            self.assertIsNone(native.codex_native.session_origin('id', 'appServer'))
+            self.assertEqual(native.codex_native.session_origin('id', 'exec'), 'cli')
 
     def _codex_discover(self, threads, turns):
         """Run discover() over a fake Codex home. threads: {id: updated_at}."""

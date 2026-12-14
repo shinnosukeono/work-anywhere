@@ -5,6 +5,7 @@ search/details (plugin/search, plugin/installed, plugin/read), MentionUserInput
 formatting, and fast read-only SQLite goal snapshots.
 """
 from contextlib import closing
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,39 @@ import subprocess
 import threading
 import time
 from typing import Callable
+
+@lru_cache(maxsize=2048)
+def _rollout_creator(path, thread_id, inode, modified):
+    # Only the first metadata record is authoritative. Later resumes may use another client.
+    with path.open('rb') as stream:
+        record = json.loads(stream.readline(128 * 1024))
+    if not isinstance(record, dict) or record.get('type') != 'session_meta':
+        return None
+    meta = record.get('payload')
+    if isinstance(meta, dict) and meta.get('id') == thread_id:
+        return meta.get('originator')
+    return None
+
+
+def session_origin(thread_id, source, path=None, originator=None):
+    # Several app-server clients all report "vscode" in the SQLite source column.
+    if isinstance(path, (str, Path)) and path and str(path).endswith('.jsonl'):
+        try:
+            file = Path(path)
+            if file.is_absolute() and file.is_file():
+                stat = file.stat()
+                originator = _rollout_creator(file, thread_id, stat.st_ino, stat.st_mtime_ns) or originator
+        except (OSError, ValueError, RecursionError):
+            pass
+    client = str(originator or '').lower().replace('-', '_').replace(' ', '_')
+    if client in ('codex_vscode', 'vscode'):
+        return 'plugin'
+    if client in ('codex_desktop', 'codex_app', 'desktop'):
+        return 'desktop'
+    if client in ('codex_cli_rs', 'codex_cli', 'codex_exec', 'workanywhere', 'work_anywhere'):
+        return 'cli'
+    return {'cli': 'cli', 'exec': 'cli', 'vscode': 'editor', 'desktop': 'desktop'}.get(str(source))
+
 
 UNSET = object()
 

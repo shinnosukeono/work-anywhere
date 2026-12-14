@@ -17,12 +17,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const terminalCommand="cd -- '/home/u/my project' && /home/u/.gemini/bin/agy --conversation native-gemini-id";
  const listing={provider:'multi',device:'217',providers:[{id:'claude',name:'Claude Code',ready:true},{id:'gemini',name:'Gemini',ready:true}],projects:[
   {id:project,name:'mat_llm',provider:'gemini',root:'/home/u/mat_llm',threads:[
-   {id:running,title:'Desktop run that is still going on in the app',provider:'gemini',status:{type:'active'},desktop_only:true,native_import_available:true,external_active:true,updated_at:now-20},
+   {id:running,gemini_origin:'plugin',title:'Desktop run that is still going on in the app',provider:'gemini',status:{type:'active'},desktop_only:true,native_import_available:true,external_active:true,updated_at:now-20},
    {id:newer,cli_resume:{session_id:'native-gemini-id',command:terminalCommand},title:'接续：Creating MATARIA-GYM Environment Ideas',provider:'gemini',status:{type:'idle'},continued_from:desk,updated_at:now-2*3600},
-   {id:desk,title:'Creating MATARIA-GYM Environment Ideas',provider:'gemini',status:{type:'idle'},desktop_only:true,native_import_available:true,updated_at:now-3*day},
+   {id:desk,gemini_origin:'desktop',title:'Creating MATARIA-GYM Environment Ideas',provider:'gemini',status:{type:'idle'},desktop_only:true,native_import_available:true,updated_at:now-3*day},
    {id:older,title:'接续：Creating MATARIA-GYM Environment Ideas',provider:'gemini',status:{type:'idle'},continued_from:desk,updated_at:now-4*day},
    {id:fresh,title:'Fresh desktop chat',provider:'gemini',status:{type:'idle'},desktop_only:true,native_import_available:true,updated_at:now-9*day},
-   {id:cli,title:'目标为 AGI',provider:'gemini',status:{type:'idle'},updated_at:now-10*day}]}]};
+   {id:cli,gemini_origin:'cli',title:'目标为 AGI',provider:'gemini',status:{type:'idle'},updated_at:now-10*day}]}]};
  await page.route('**/*',async route=>{
   const request=route.request(),path=new URL(request.url()).pathname;
   if(path==='/')return route.fulfill({contentType:'text/html',body:fs.readFileSync('apps/mobile/index.html','utf8')});
@@ -45,9 +45,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const checkTags=async width=>{
   for(const thread of listing.projects[0].threads){
    const tag=row(thread.id).locator('.thread-desktop');
-   assert.equal(await tag.count(),thread.desktop_only?1:0,thread.title+' at '+width+'px');
-   if(!thread.desktop_only)continue;
-   assert.equal(await tag.innerText(),'桌面版');
+   const origin=({plugin:'插件',desktop:'桌面版',cli:'CLI'})[thread.gemini_origin]||(thread.desktop_only?'编辑器':'');
+   assert.equal(await tag.count(),origin?1:0,thread.title+' at '+width+'px');
+   if(!origin)continue;
+   assert.equal(await tag.innerText(),origin);
    const box=await row(thread.id).boundingBox(),tagBox=await tag.boundingBox(),title=await row(thread.id).locator('.thread-title').boundingBox();
    assert(tagBox.x>=box.x&&tagBox.x+tagBox.width<=box.x+box.width,'the tag stays inside the row at '+width+'px');
    assert(title.x+title.width<=tagBox.x||tagBox.y+tagBox.height<=title.y,'the title does not run under the tag at '+width+'px');
@@ -60,7 +61,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.goto('http://workanywhere.test/');await page.locator('.project summary').click();await frames();
  await checkTags(1280);
  assert.equal(await row(desk).getAttribute('aria-label'),'Creating MATARIA-GYM Environment Ideas，桌面版','screen readers hear the tag too');
- assert.equal(await row(running).getAttribute('aria-label'),'Desktop run that is still going on in the app，桌面版，运行中');
+ assert.equal(await row(running).getAttribute('aria-label'),'Desktop run that is still going on in the app，插件，运行中');
  await page.locator('.sidebar').screenshot({path:shots+'/list-desktop.png'});
 
  // Already continued on the web: the note offers the newest continuation instead of yet another one.
@@ -112,11 +113,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  // Running in the desktop app right now: "在网页继续" is off and the note says why; Enter sends nothing either.
  await open(running);
  assert.equal(await visible('#handoffNote'),true);
- assert.match(await page.locator('#handoffNote').innerText(),/桌面端正在运行，等它结束后再在网页继续/);
+ assert.match(await page.locator('#handoffNote').innerText(),/编辑器正在运行，等它结束后再在网页继续/);
  assert.equal(await page.locator('#send').innerText(),'在网页继续');
  await page.fill('#reply','接着跑下一批');
  assert.equal(await page.locator('#send').isDisabled(),true,'no web session starts while the app is working in the folder');
- assert.equal(await page.locator('#send').getAttribute('title'),'桌面端正在运行，等它结束后再在网页继续');
+ assert.equal(await page.locator('#send').getAttribute('title'),'编辑器正在运行，等它结束后再在网页继续');
  await page.press('#reply','Enter');await page.waitForTimeout(100);
  assert.equal(posts.length,1,'nothing was sent');
  assert.equal(await page.inputValue('#reply'),'接着跑下一批','what was typed stays');
@@ -126,7 +127,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  listing.projects[0].threads[0]={...listing.projects[0].threads[0],status:{type:'idle'},external_active:false};
  await page.evaluate(()=>loadProjects(true));
  await page.waitForFunction(()=>!document.querySelector('#send').disabled);
- assert.doesNotMatch(await page.locator('#handoffNote').innerText(),/桌面端正在运行/);
+ assert.doesNotMatch(await page.locator('#handoffNote').innerText(),/编辑器正在运行/);
  listing.projects[0].threads[0]={...listing.projects[0].threads[0],status:{type:'active'},external_active:true};
  await page.evaluate(()=>loadProjects(true));
  await page.waitForFunction(()=>document.querySelector('#send').disabled);
@@ -160,6 +161,25 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await visible('#importFullContinuation'),false,'complete imports are reused, not offered again');
  assert.match(await page.locator('#handoffText').innerText(),/完整历史已导入/);
 
+ // A bridge that can load the original must never post to the create/fork endpoint.
+ const original=listing.projects[0].threads.find(t=>t.id===desk);
+ Object.assign(original,{gemini_original:true,cli_resume:{command:terminalCommand,session_id:desk},updated_at:now+1});
+ await page.waitForFunction(async id=>{
+   if(projectBusy)return false;
+   await loadProjects(true);
+   return findThread(id)?.thread.gemini_original===true;
+ },desk);
+ await open(desk);
+ assert.match(await page.locator('#handoffText').innerText(),/直接续写/);
+ assert.equal(await visible('#importFullContinuation'),false);
+ assert.equal(await visible('#cliResumeButton'),true);
+ const posted=page.waitForRequest(r=>r.method()==='POST'&&r.url().includes('/threads/'+desk+'/turns'));
+ await page.fill('#reply','同一条历史');await page.click('#send');
+ await posted;
+ assert.equal(posts.length,3);
+ assert.equal(posts[2].path,'/api/codex/threads/'+desk+'/turns');
+ assert.equal(posts[2].body.gemini_original,true);
+ assert(!posts[2].body.continue_from);
  assert.deepEqual(dialogs,[]);
  assert.deepEqual(errors,[]);
  console.log('PASS: Gemini handoffs reuse their session, copy the native CLI command, and wait while the desktop app runs them');

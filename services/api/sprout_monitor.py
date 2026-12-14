@@ -52,7 +52,7 @@ def decode(ticket):
 def binding(m):
     return hashlib.sha256((m['base']+'\0'+m['token_file'].read_text()).encode()).hexdigest()
 def machine(H,t):
-    if t['user']!='lipengwan267':raise ValueError('仅管理员可调用验证设备')
+    if t['user'] not in ('lipengwan267','yuhao') or t.get('wa_user','lipengwan267')!=t['user']:raise ValueError('仅管理员可调用验证设备')
     entry=H.lookup_workspace(t['user'])
     if not entry:raise ValueError('账号授权已撤销')
     m=next((m for m in H.super_agent_workspace_machines(entry) if m['id']==t['machine_id']),None)
@@ -182,7 +182,7 @@ def handle(h,path,post=False):
 def _handle(h,path,post=False):
     if not path.startswith('/api/sprout-verifications'):return False
     user=h.workspace()[0]
-    if user!='lipengwan267':
+    if user not in ('lipengwan267','yuhao'):
         h.send_json(403,{'error':'仅 lipengwan 可访问 CLI、小助理与实验设备。'});return True
     if not post and path=='/api/sprout-verifications/resources':
         h.send_json(200,{'assistant':assistant_settings(user),'machines':[{'id':m['id'],'label':m['label']} for m in h.own_machines()]});return True
@@ -194,12 +194,17 @@ def _handle(h,path,post=False):
     if body is None:return True
     try:
         if path=='/api/sprout-verifications/settings':
+            if user=='yuhao':
+                h.send_json(403,{'error':'仅开放 CLI 验证'});return True
             model=body.get('model','')
             if not isinstance(model,str) or (model and not re.fullmatch(r'[A-Za-z0-9._:/-]{1,100}',model)):raise ValueError('请输入有效模型ID')
             with connect() as db:db.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(user) DO UPDATE SET model=excluded.model',(user,model))
             h.send_json(200,{'assistant':assistant_settings(user)});return True
         if path=='/api/sprout-verifications':
-            grant=decode(body.get('ticket'));existing=get(grant['id'])
+            grant=decode(body.get('ticket'))
+            if grant.get('purpose')!='cli-verify-v1' or grant.get('wa_user')!=user:
+                raise ValueError('请用匹配的 Work Anywhere 账号从 Sprout 重新发起验证')
+            existing=get(grant['id'])
             if existing:
                 if existing['user']!=user:raise ValueError('方案授权已被使用')
                 h.send_json(200,{'task':public(existing)});return True

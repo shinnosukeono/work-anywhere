@@ -60,9 +60,16 @@ const observedWithin=promise=>new Promise((resolve,reject)=>{const timer=setTime
     const state=await command('peek');assert(state.running);assert.equal(state.job_id,fresh.job_id,'stale request must not stop the new process');
     assert.equal(await page.locator('#reply').inputValue(),'停止时保留的输入草稿');assert.equal(await page.evaluate(()=>composerImages()[0].id),draft);
     await page.waitForFunction(jid=>selectedThread?.interrupt_control?.job_id===jid,fresh.job_id);
-    await page.evaluate(()=>{window.stopOriginalControl=selectedThread.interrupt_control;selectedThread.can_stop_current=false;selectedThread.interrupt_control=null;selectedThread.stop_reason='原生窗口未提供可确认的中断能力';refreshComposerMode()});
     let unsupportedPosts=0;const countUnsupported=req=>{if(req.url().includes('/interrupt'))unsupportedPosts++};page.on('request',countUnsupported);
-    await page.click('#stop');assert((await page.locator('#composeError').innerText()).includes('未提供'));assert.equal(unsupportedPosts,0);page.off('request',countUnsupported);
+    // Inject and exercise the unsupported state before a real projects event can replace the mock.
+    await page.evaluate(()=>{
+     window.stopOriginalControl=selectedThread.interrupt_control;
+     selectedThread.can_stop_current=false;selectedThread.interrupt_control=null;
+     selectedThread.stop_reason='原生窗口未提供可确认的中断能力';refreshComposerMode();
+     const stop=document.querySelector('#stop');if(!stop.getClientRects().length)throw new Error('missing stop button');
+     stop.click();
+    });
+    assert((await page.locator('#composeError').innerText()).includes('未提供'));assert.equal(unsupportedPosts,0);page.off('request',countUnsupported);
     await page.evaluate(()=>{selectedThread.can_stop_current=true;selectedThread.interrupt_control=window.stopOriginalControl;refreshComposerMode()});
     // Deliver an old response after a controlled machine/thread navigation. Its status must not overwrite the new context.
     let releaseLate,seeLate;const lateGate=new Promise(resolve=>releaseLate=resolve),lateObserved=new Promise(resolve=>seeLate=resolve);

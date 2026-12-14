@@ -52,7 +52,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  assert.equal(await group('Gamma').locator('.thread').count(),12,'an expanded project stays expanded after the list is redrawn');
 
  const search=page.locator('#sessionSearch');
- await search.fill('gamma 1');
+ await page.click('#sessionSearchToggle');await search.fill('gamma 1');
  assert.deepEqual(await texts(page.locator('#searchResults'),'.thread-title'),['Gamma 1','Gamma 10','Gamma 11','Gamma 12']);
  assert.equal(await page.locator('#searchResults .activity-heading').innerText(),'搜索结果 · 4');
  assert.equal(await page.locator('details.project').count(),0);assert.equal(await page.locator('#runningTasks').count(),0);assert.equal(await page.locator('#recentTasks').count(),0);
@@ -65,7 +65,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  assert.equal(await group('Gamma').locator('.thread').count(),12,'groups return as they were after the search is cleared');
  assert.equal(await group('Beta').evaluate(e=>e.open),true);assert.equal(await group('Delta').evaluate(e=>e.open),false);
 
- await search.fill('delta 10');await page.locator('#searchResults .thread').click();
+ await page.click('#sessionSearchToggle');await search.fill('delta 10');await page.locator('#searchResults .thread').click();
  await search.press('Escape');
  assert.equal(await group('Delta').evaluate(e=>e.open),false,'opening a session does not expand its project');
  await group('Delta').locator('summary').click();

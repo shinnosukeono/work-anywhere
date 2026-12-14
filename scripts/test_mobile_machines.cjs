@@ -50,7 +50,8 @@ const lists={
   return page;
  };
  const names=page=>page.locator('#projects details.project > summary .project-name').allTextContents();
- const switchText=(page,name)=>page.locator('#machineSwitch button[data-machine="'+name+'"]').innerText();
+ const switchText=(page,name)=>page.locator('#machineSwitch button[data-machine="'+name+'"] .machine-text').innerText();
+ const badge=(page,name)=>page.locator('#machineSwitch button[data-machine="'+name+'"] .machine-pill-badge').innerText();
  const pressed=page=>page.locator('#machineSwitch button[aria-pressed="true"]').getAttribute('data-machine');
  // The dot before a machine's name tells whether it is connected; with several machines the status line is hidden.
  const dot=(page,name)=>page.locator('#machineSwitch button[data-machine="'+name+'"] .machine-dot').getAttribute('data-state');
@@ -147,17 +148,22 @@ const lists={
  await page.evaluate(()=>{document.querySelector('#projects details.project').dataset.mark='kept'});
  lists['218'].projects[0].threads[0]={...lists['218'].projects[0].threads[0],status:{type:'active'},runtime_phase:'running'};
  await page.evaluate(()=>pollOtherMachines());
- assert.equal(await switchText(page,'218'),'218 · 运行 1');
+ assert.equal(await switchText(page,'218'),'218');
+ assert.equal(await badge(page,'218'),'•');
+ assert.equal(await label(page,'218'),'218 · 运行 1');
  assert.equal(await dot(page,'218'),'online');
  lists['218'].projects[0].threads[0]={...lists['218'].projects[0].threads[0],status:{type:'idle'},runtime_phase:'idle',updated_at:500};
  await page.evaluate(()=>pollOtherMachines());
- assert.equal(await switchText(page,'218'),'218 · 1 新');
+ assert.equal(await switchText(page,'218'),'218');
+ assert.equal(await badge(page,'218'),'1');
+ assert.equal(await label(page,'218'),'218 · 1 新');
  assert.equal(await page.locator('#projects details.project').first().getAttribute('data-mark'),'kept','background polling does not redraw the sidebar');
  // Unread marks of 218 survive while 217 is on screen and its list refreshes.
  await page.evaluate(()=>queueSync({projects:true}));await page.waitForTimeout(300);
  assert.ok(JSON.parse(await page.evaluate(()=>localStorage.getItem('working996-unread:218')))[id(2)]);
  offline.add('218');await page.evaluate(()=>pollOtherMachines());
- assert.equal(await switchText(page,'218'),'218 · 离线');
+ assert.equal(await switchText(page,'218'),'218');
+ assert.equal(await label(page,'218'),'218 · 离线');
  assert.equal(await dot(page,'218'),'offline');
  offline.delete('218');
 
@@ -183,7 +189,7 @@ const lists={
  await page.waitForFunction(()=>document.querySelector('#connection').textContent==='217 未连接');
  assert.equal(await page.locator('#machineSwitch').isVisible(),true,'switch drawn from the 503');
  assert.equal(await page.locator('#machineSwitch button').count(),2);
- assert.equal(await switchText(page,'217'),'217 · 离线');
+ assert.equal(await switchText(page,'217'),'217');
  assert.equal(await dot(page,'217'),'offline');
  assert.equal(await label(page,'217'),'217 · 离线，点按重试');
  // Pressing the offline machine on screen reads its list again; once it answers, it shows as connected.

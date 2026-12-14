@@ -578,6 +578,10 @@ def threads_snapshot(include_cwd: bool = False) -> dict:
                 "can_accept_input": thread.get("canAcceptDirectInput", True),
                 "model": thread.get("model"), "provider": "codex",
             }
+            origin = codex_native.session_origin(thread['id'], thread.get('source'), thread.get('path'),
+                                                 thread.get('originator'))
+            if origin:
+                entry['session_origin'] = origin
             if include_cwd:
                 entry["cwd"] = thread.get("cwd")
             by_id[project["id"]]["threads"].append(entry)
@@ -590,14 +594,16 @@ def threads_snapshot(include_cwd: bool = False) -> dict:
     if THREAD_METADATA_READER is None:
         try:
             with closing(sqlite3.connect((CODEX_HOME / 'state_5.sqlite').resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
-                rows = db.execute("SELECT id,name,title,cwd,updated_at,model FROM threads "
+                columns = {col[1] for col in db.execute("PRAGMA table_info(threads)")}
+                path_column = "rollout_path" if "rollout_path" in columns else "NULL"
+                rows = db.execute(f"SELECT id,name,title,cwd,updated_at,model,source,{path_column} FROM threads "
                                   "WHERE archived=0 AND source IN ('cli','vscode','exec','appServer') "
                                   "ORDER BY updated_at DESC").fetchall()
         except sqlite3.OperationalError:
             rows = []  # Older profiles can rely on thread/list before the local index exists.
     else:
         rows = []  # The configured reader already supplied its complete authorized index.
-    for tid, name, title, cwd, updated, model in rows:
+    for tid, name, title, cwd, updated, model, source, rollout in rows:
         if tid in private_threads:
             continue
         if cwd not in cwd_cache:
@@ -608,6 +614,9 @@ def threads_snapshot(include_cwd: bool = False) -> dict:
         entry = {'id': tid, 'title': (name or title or '未命名任务').strip()[:140],
                  'updated_at': updated, 'status': {'type': 'notLoaded'},
                  'can_accept_input': True, 'model': model, 'provider': 'codex'}
+        origin = codex_native.session_origin(tid, source, rollout)
+        if origin:
+            entry['session_origin'] = origin
         if include_cwd:
             entry['cwd'] = cwd
         by_id[project['id']]['threads'].append(entry)

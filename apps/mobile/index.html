@@ -288,6 +288,9 @@
     .markdown ul,.markdown ol{padding-left:1.5em;margin:.5em 0 .8em}
     .markdown li+li{margin-top:.25em}
     .markdown li>p{margin-bottom:.3em}
+    .message-body.markdown .wa-file-download{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;gap:4px;width:auto;min-height:32px;margin:2px 0 2px 8px;padding:4px 10px;color:var(--accent);border:1px solid currentColor;border-radius:9px;background:transparent;font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+    .message-body.markdown .wa-file-download:before{content:"↓";font-size:16px}
+    .message-body.markdown .wa-file-download:disabled{opacity:.65}
     .markdown a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
     .markdown blockquote{margin:.8em 0;padding:8px 16px;border-left:3px solid var(--quote-line);border-radius:0 12px 12px 0;background:var(--quote-bg);color:var(--ink-2)}
     .markdown blockquote>:last-child{margin-bottom:0}
@@ -342,9 +345,9 @@
     .provider-switch.machine-switch{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;border-radius:999px}
     .provider-switch.machine-switch::-webkit-scrollbar{display:none}
     .provider-switch.machine-switch[data-banner="1"]{border-radius:16px;padding:3px 4px;justify-content:flex-start}
-    .provider-switch.machine-switch[data-overflow="right"]{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 22px),transparent 100%)}
-    .provider-switch.machine-switch[data-overflow="left"]{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 100%);mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 100%)}
-    .provider-switch.machine-switch[data-overflow="both"]{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 22px,#000 calc(100% - 22px),transparent 100%)}
+    .provider-switch.machine-switch[data-overflow="right"]{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 8px),transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 8px),transparent 100%)}
+    .provider-switch.machine-switch[data-overflow="left"]{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 100%);mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 100%)}
+    .provider-switch.machine-switch[data-overflow="both"]{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 calc(100% - 8px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 calc(100% - 8px),transparent 100%)}
     .machine-share-btn{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;min-height:42px;padding:0;border:0;border-radius:999px;background:var(--seg-track);color:var(--ink-2);transition:background .15s,color .15s}
     .machine-share-btn svg{width:17px;height:17px}
     .machine-share-btn.is-sharing{background:var(--accent-soft);color:var(--on-accent-soft)}
@@ -603,9 +606,72 @@ html[data-theme="classic"] #completedTasks .activity-heading,html[data-theme="cl
 html[data-theme="classic"] .project .thread.active,html[data-theme="classic"] #completedTasks .thread.active,html[data-theme="classic"] #recentTasks .thread.active{background:linear-gradient(90deg,rgba(214,236,220,.82),rgba(248,233,212,.72));color:#2a452f;box-shadow:inset 0 0 0 1px rgba(154,106,60,.18)}
 html[data-theme="classic"] .bubble.user{background:linear-gradient(135deg,rgba(218,238,222,.92),rgba(246,236,219,.88));color:#2c2b21;border:1px solid rgba(146,104,64,.22);box-shadow:0 3px 12px rgba(84,58,34,.08),inset 0 1px 0 rgba(255,255,255,.82)}
 html[data-theme="classic"] .composer{position:relative;background:rgba(255,253,248,.82);-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);border:1px solid rgba(148,108,68,.24);box-shadow:0 8px 26px rgba(86,60,34,.08),inset 0 1px 0 rgba(255,255,255,.9)}
-html[data-theme="classic"] .composer::before{content:"";position:absolute;left:18px;bottom:calc(100% - 4px);width:84px;height:56px;background:url('/assets/capybara-lie.png') center bottom/contain no-repeat;pointer-events:none;z-index:2;filter:drop-shadow(0 3px 6px rgba(45,96,68,.12))}
-html[data-theme="classic"] #queuedInstructions:not(.hidden)+.composer::before{display:none}
-@media(max-width:700px){html[data-theme="classic"] .capy-corner{opacity:.38;width:96px;right:10px;bottom:calc(104px + env(safe-area-inset-bottom))}html[data-theme="classic"] .composer::before{left:14px;width:72px;height:48px;bottom:calc(100% - 4px)}}
+/* Keep the paws anchored. Only the part above the forehead rocks with the orange. */
+.capy-pet{display:none;pointer-events:none;user-select:none}
+html[data-theme="classic"]:not(.business-mode) .capy-pet{display:block;transform-origin:50% 100%}
+.capy-corner{aspect-ratio:360/522;--pet:url('/assets/capybara-corner.png');--left:35%;--right:65%;--cut:16%;--pivot:50% 19%}
+.capy-track{--size:84px;--margin:18px;position:absolute;left:var(--margin);right:calc(var(--margin) + var(--size));bottom:calc(100% - 4px);height:0;z-index:2;pointer-events:none}
+.capy-nap{position:absolute;left:0;bottom:0;width:var(--size);aspect-ratio:3/2;filter:drop-shadow(0 3px 6px rgba(45,96,68,.12));--pet:url('/assets/capybara-lie.png');--left:21%;--right:40%;--cut:22%;--pivot:30% 25%}
+.capy-pet::before,.capy-pet::after{content:"";position:absolute;inset:0;background:var(--pet) center bottom/contain no-repeat}
+.capy-pet::before{clip-path:polygon(0 0,var(--left) 0,var(--left) var(--cut),var(--right) var(--cut),var(--right) 0,100% 0,100% 100%,0 100%)}
+.capy-pet::after{clip-path:polygon(var(--left) 0,var(--right) 0,var(--right) calc(var(--cut) + 2px),var(--left) calc(var(--cut) + 2px));transform-origin:var(--pivot)}
+html[data-theme="classic"] .composer-wrap:has(:is(#modelStatus,#composeError,#queuedInstructions,#handoffNote,#goalCard,#imageAttachments,#attachedMentions,#terminalNote,#localNote,#slashMenu):not(.hidden)) .capy-track{display:none!important}
+@media(max-width:700px){
+  html[data-theme="classic"] .capy-corner{opacity:.38;width:96px;right:10px;bottom:calc(104px + env(safe-area-inset-bottom))}
+  .capy-track{--margin:14px;--size:72px}
+}
+@media(prefers-reduced-motion:no-preference){
+  html[data-theme="classic"] .capy-corner{animation:capyDoze 6.6s ease-in-out infinite}
+  html[data-theme="classic"] .capy-pet::after{animation:capyOrange 6.6s ease-in-out infinite}
+  html[data-theme="classic"] .capy-nap::after{animation-delay:-2.4s}
+  .capy-track.ready .capy-nap::before,.capy-track.ready .capy-nap::after{display:none}
+  .capy-track.ready svg{display:block;width:100%;overflow:visible}
+  .capy-track.ready{animation:capyWalk var(--trip) linear infinite alternate}
+  .capy-track.ready .capy-nap{animation:capyTurn calc(2 * var(--trip)) steps(1,end) infinite}
+  .composer:focus-within .capy-track.ready .capy-nap{animation:capyTurn calc(2 * var(--trip)) steps(1,end) infinite,capyPerk .68s ease-out}
+  .capy-limb{animation:capyStride var(--cycle) linear infinite;transform-box:fill-box;transform-origin:50% 85%}
+  .capy-diagonal{animation-delay:calc(-.5 * var(--cycle))}
+  .capy-back{animation:capyGather calc(.5 * var(--cycle)) ease-in-out infinite;transform-origin:90px 99px}
+  .capy-face{animation:capyNod calc(.5 * var(--cycle)) ease-in-out infinite;transform-origin:68px 84px}
+  .capy-fruit{animation:capyOrange calc(2 * var(--cycle)) ease-in-out infinite;transform-origin:54px 32px}
+  html[data-theme="classic"] .capy-backdrop.catching .capy-corner{animation:capyCatch 1.95s ease-in-out}
+  .capy-backdrop.catching::after{content:"";position:absolute;width:32px;height:30px;left:calc(var(--x) - 16px);top:calc(var(--y) - 15px);clip-path:polygon(0 0,100% 0,100% 76%,72% 100%,28% 100%,0 76%);background:url('/assets/capybara-corner.png') center top/104px auto no-repeat;animation:capyDrop 1.95s linear both}
+  .capy-backdrop.catching::before{content:"✦";position:absolute;left:var(--x);top:var(--y);color:#ffad19;font-size:18px;text-shadow:-31px 8px #ffbd4a,25px 15px #ff9850;animation:capySpark 1.95s ease-out both}
+}
+/* In the ground phase the paw moves exactly opposite the body's advance.
+   During recovery the wrist curls up and reaches forward for the next push. */
+@keyframes capyStride{
+  0%,100%{transform:translateX(calc(-1 * var(--reach)))}
+  50%{transform:translateX(var(--reach))}
+  61%{transform:translate(var(--reach),-5px) rotate(-16deg)}
+  76%{transform:translate(0,-11px) rotate(-9deg)}
+  91%{transform:translate(calc(-1 * var(--reach)),-5px) rotate(10deg)}
+}
+@keyframes capyGather{50%{transform:scale(.94,1.09) translateY(-1px)}}
+@keyframes capyNod{50%{transform:translate(-4px,3px) rotate(-3deg)}}
+@keyframes capyWalk{from{translate:0}to{translate:100%}}
+@keyframes capyTurn{0%,100%{scale:-1 1}50%{scale:1 1}}
+@keyframes capyCatch{
+  0%,100%{transform:none}
+  25%{transform:translate(calc(var(--run)*.8),-6px) rotate(-6deg);opacity:.86}
+  34%{transform:translateX(var(--run)) scaleY(.95)}
+  46%{transform:translate(var(--run),-44px) scaleY(1.03);opacity:1}
+  58%{transform:translateX(var(--run)) scaleY(.93)}
+  67%{transform:translateX(var(--run));opacity:.86}
+  84%{transform:translate(calc(var(--run)*.48),-8px) rotate(5deg)}
+}
+@keyframes capyDrop{
+  0%{transform:translate(var(--drift),var(--fall)) rotate(-90deg) scale(.55);animation-timing-function:cubic-bezier(.45,0,.8,.55)}
+  46%{transform:none;opacity:1}
+  54%{transform:translateY(-12px) rotate(15deg) scale(.65);opacity:1}
+  60%,100%{transform:translateY(12px) scale(.1);opacity:0}
+}
+@keyframes capySpark{0%,45%{opacity:0;transform:translate(-50%,0) scale(.2)}52%{opacity:1}70%,100%{opacity:0;transform:translate(-50%,-54px) scale(1.35)}}
+html:not([data-theme="classic"]) .capy-track,html.business-mode .capy-track{display:none}
+.capy-nap svg{display:none}
+@keyframes capyDoze{0%,100%{transform:none}30%{transform:rotate(-1.5deg) scaleY(1.018)}56%{transform:rotate(.7deg) scaleY(.98)}78%{transform:rotate(.45deg) scaleY(1.012)}}
+@keyframes capyOrange{0%,22%,70%,100%{transform:none}37%{transform:rotate(8deg)}48%{transform:rotate(-5deg)}58%{transform:rotate(2deg)}}
+@keyframes capyPerk{0%,100%{transform:none}23%{transform:translateY(-5px) rotate(-2deg)}49%{transform:scaleY(.96)}73%{transform:scaleY(1.02)}}
 html[data-theme="classic"] .composer:focus-within{border-color:rgba(214,126,44,.52);box-shadow:0 10px 30px rgba(132,84,42,.12),0 0 0 3px rgba(230,136,44,.14),inset 0 1px 0 rgba(255,255,255,.95)}
 html[data-theme="classic"] .compose-actions #send,html[data-theme="classic"] .quick-compose-actions #quickSend{background:linear-gradient(135deg,#2d7053,#3d8a68);color:#f7fbf8;border:0;box-shadow:0 4px 12px rgba(45,112,83,.22),inset 0 1px 0 rgba(255,255,255,.26)}
 html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .compose-actions #send:hover,html[data-theme="classic"] :where(body.can-hover) .compose-actions #send:hover,html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .quick-compose-actions #quickSend:hover,html[data-theme="classic"] :where(body.can-hover) .quick-compose-actions #quickSend:hover{background:linear-gradient(135deg,#256147,#347a5b)}
@@ -899,6 +965,7 @@ html[data-theme="orange"]{--user-bubble:#433832;--on-user-bubble:#fff5e8;--user-
 .chat-title-line{gap:10px}
 .chat-title-line .fork-thread{width:18px;padding-left:0;padding-right:0;margin-left:0;margin-right:0}
 #renameThread+#forkThread{margin-left:0}
+#modelMenu.local-codex > :not(#usageDetail):not(#modelMenuTitle){display:none!important}
 
 .chat-title-line .fork-thread,.chat-title-line .fork-thread:hover,.chat-title-line .fork-thread:active{appearance:none;-webkit-appearance:none;background:transparent;border:0;box-shadow:none;transform:none;-webkit-tap-highlight-color:transparent}
 .chat-title-line .fork-thread:focus:not(:focus-visible){outline:none}
@@ -956,6 +1023,11 @@ html[data-theme="orange"] .quick-compose-actions #quickSend:active{background:#3
 @media(max-width:700px){.quick-chat-wrap{padding:4px 12px 0}.quick-compose-actions #quickModelButton{max-width:160px}}
 /* Homepage recent sessions section (#recentTasks), matching #completedTasks. */
 #recentTasks{margin:0 4px var(--section-gap);padding:7px 6px 5px;border:0;border-radius:14px;box-shadow:none;background:color-mix(in srgb,var(--ink) 5%,var(--sidebar-bg))}
+.session-list-header{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+#runningTasks .session-list-header .activity-heading,#allSessions .activity-heading{padding:0 6px;line-height:20px}
+.session-list-toggle{background:transparent;padding:4px 7px;border:0;border-radius:8px;min-height:32px;font-size:12px;font-weight:600;color:var(--accent);white-space:nowrap}
+.session-list-toggle:hover{background:var(--surface-hover)}
+#allSessions .session-list-header{position:sticky;top:0;z-index:1;background:var(--sidebar-bg);padding:4px 2px}
 #recentTasks .activity-heading{display:flex;align-items:center;gap:7px;padding:0 6px 4px;margin:0;font-size:12px;font-weight:600;color:var(--ink-2);line-height:18px}
 #recentTasks .activity-heading:before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:var(--muted)}
 #recentTasks .thread{margin:0;padding:5px 8px;min-height:44px;border-radius:11px;line-height:1.3;background:transparent;border-color:transparent;box-shadow:none}
@@ -1264,7 +1336,7 @@ html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .forward-messag
 /* Feishu CLI extension & compact Google-style sidebar header */
 .side-top{padding:16px 14px 10px}
 .sidebar>.side-top{padding-bottom:10px}
-.brand-row{flex-wrap:nowrap;gap:4px}
+.brand-row{container-type:inline-size;flex-wrap:nowrap;gap:4px}
 .brand-row .brand{font-size:16px;padding-left:0;letter-spacing:-.35px}
 .brand-row .brand:before{width:30px;height:30px;margin-right:7px}
 .brand-actions{gap:0}
@@ -1277,11 +1349,20 @@ html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .forward-messag
   .brand-actions .feishu-button,.brand-actions .plan-button,.brand-actions .inbox-button,.brand-row .brand-actions .settings-button{flex:0 0 34px;width:34px;height:34px;min-height:34px;padding:6px}
   .brand-actions .feishu-button svg,.brand-actions .plan-button svg,.brand-actions .inbox-button svg,.brand-row .brand-actions .settings-button svg{width:19px;height:19px}
 }
-/* Fixed-width compact device pills: always fits 4 per row, scrollable beyond 4 */
+@container (max-width:320px){
+  .brand-row .brand{font-size:min(5cqi,16px)}
+  .brand-row .brand:before{width:24px;height:24px;margin-right:5px}
+}
+/* Share the available width, then scroll instead of squeezing device numbers and badges. */
 .machine-row{display:flex;align-items:center;gap:6px;margin:0 14px 8px;min-width:0}
-.machine-row .machine-switch{flex:1 1 auto;min-width:0;background:var(--seg-track);padding:3px;gap:4px;border-radius:999px;align-items:center;height:36px}
+.machine-row .machine-switch{container-type:inline-size;scroll-padding-inline:3px;flex:1 1 auto;min-width:0;background:var(--seg-track);padding:3px;gap:4px;border-radius:999px;align-items:center;height:36px}
 .provider-switch.machine-switch[data-banner="1"]{border-radius:999px;padding:3px;justify-content:flex-start}
-.provider-switch.machine-switch button.machine-pill{position:relative;flex:0 0 calc((100% - 12px) / 4);width:calc((100% - 12px) / 4);min-width:0;max-width:calc((100% - 12px) / 4);height:30px;min-height:30px;padding:0 6px;gap:4px;border-radius:999px;font-size:11.5px;font-weight:500;justify-content:center;align-items:center;overflow:hidden}
+.provider-switch.machine-switch button.machine-pill{position:relative;flex:1 0 calc((100% - 12px) / 4);width:auto;min-width:0;height:30px;min-height:30px;padding:0 4px;gap:3px;border-radius:999px;font-size:11.5px;font-weight:500;justify-content:center;align-items:center;overflow:hidden}
+.provider-switch.machine-switch button.machine-pill:not(:only-child){min-width:max-content}
+.provider-switch.machine-switch button.machine-pill:not(:only-child) .machine-text{max-width:16ch}
+@container (max-width:275px){
+  .provider-switch.machine-switch button.machine-pill{flex-basis:calc((100% - 8px) / 3)}
+}
 .provider-switch.machine-switch button.machine-pill[aria-pressed="true"]{background:var(--seg-on);color:var(--ink);font-weight:600;box-shadow:var(--shadow-sm),inset 0 0 0 1px var(--line)}
 .provider-switch.machine-switch button.machine-pill[data-origin="shared"]{color:#c5221f}
 .provider-switch.machine-switch button.machine-pill[data-origin="shared"][aria-pressed="true"]{color:#c5221f;box-shadow:var(--shadow-sm),inset 0 0 0 1px rgba(217,48,37,.35)}
@@ -1302,11 +1383,16 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 .machine-row-tools .machine-share-btn svg,.machine-row-tools #refresh svg{width:16px;height:16px}
 :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .machine-row-tools #refresh:hover{background:var(--surface-hover);color:var(--ink)}
 .search-action-row.compact-tool-row{display:flex;align-items:center;gap:6px;margin:0 14px 8px;min-width:0}
-.search-action-row.compact-tool-row #providerSwitch{flex:1 1 auto;min-width:0;margin:0;padding:3px;gap:3px;height:36px;align-items:center}
-.search-action-row.compact-tool-row #providerSwitch button{flex:1 1 0;min-width:0;height:30px;min-height:30px;padding:0 6px;gap:4px;font-size:12px}
+.search-action-row.compact-tool-row #providerSwitch{container-type:inline-size;flex:1 1 auto;min-width:0;margin:0;padding:3px;gap:3px;height:36px;align-items:center}
+.search-action-row.compact-tool-row #providerSwitch button{flex:1 1 auto;min-width:0;height:30px;min-height:30px;padding:4px 3px 0;gap:3px;font-size:12px}
 .search-action-row.compact-tool-row #providerSwitch button svg{width:14px;height:14px;flex:none}
 .search-action-row.compact-tool-row #providerSwitch button>span:not(.tool-flags){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.search-action-row.compact-tool-row #providerSwitch button .tool-flags{top:2px;right:3px}
+/* Place counts in the gap above the labels, including when the running dot is present. */
+.search-action-row.compact-tool-row #providerSwitch button .tool-flags{top:-8px;right:0}
+.search-action-row.compact-tool-row #providerSwitch button .tool-unread{box-sizing:border-box;min-width:16px;height:16px;line-height:14px;padding:0 4px;border-width:1px}
+@container (max-width:248px){
+  .search-action-row.compact-tool-row #providerSwitch:has(>button:nth-child(3)) button svg{display:none}
+}
 .search-action-row.compact-tool-row.is-searching #providerSwitch{display:none}
 .search-action-row.compact-tool-row .compact-search{flex:0 0 32px;width:32px;margin:0;display:flex;align-items:center;min-width:0}
 .search-action-row.compact-tool-row:not(.is-searching) .compact-search{margin-right:-2px}
@@ -1437,6 +1523,43 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   </svg>
   <img class="rp-corner" src="/assets/redpanda.png?v=2" alt="" loading="lazy" decoding="async">
 </div>
+<template id="capyCrawler">
+  <svg viewBox="0 0 180 120" fill="#d69054" stroke="#562719" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+    <g fill="#a85c32">
+      <path class="capy-limb capy-diagonal" d="M37 85Q25 90 17 103Q10 115 27 115Q50 116 53 95Z"/>
+      <path class="capy-limb" d="M139 86Q134 100 131 106Q127 116 143 115Q161 115 161 104L156 92Z"/>
+    </g>
+    <g class="capy-back">
+      <path d="M60 66Q92 50 123 53Q159 56 159 90Q159 108 137 108Q92 113 54 106Z"/>
+      <path d="M76 99Q104 106 134 97L134 107Q104 111 76 107Z" fill="#fff2d7" stroke="none"/>
+    </g>
+    <g class="capy-face">
+      <path d="M18 49C3 30 22 15 34 36M78 35C91 15 110 30 94 50" fill="#af6336"/>
+      <path d="M18 42Q12 26 27 37M84 37Q101 26 94 43" fill="#ffc88f" stroke="none"/>
+      <path d="M98 84Q101 100 74 104Q22 111 10 92Q-1 80 11 62Q17 28 54 28Q92 28 99 67" />
+      <ellipse cx="54" cy="33" rx="16" ry="4" fill="#b36435" stroke="none"/>
+      <g class="capy-fruit">
+        <ellipse cx="54" cy="20" rx="15" ry="12" fill="#ff992c"/>
+        <path d="M54 12Q53 5 49 4M54 10Q57 0 69 2Q66 10 54 10" fill="#95b44c"/>
+        <path d="M44 18L46 16" stroke="#ffda8e" stroke-width="3"/>
+      </g>
+      <path d="M29 81Q30 58 48 58Q67 60 69 84Q70 102 50 102Q27 102 29 81" fill="#fff5e1" stroke="none"/>
+      <path d="M21 65Q26 60 31 66M69 66Q75 60 81 64" stroke-width="4" fill="none"/>
+      <path d="M37 72C39 65 58 65 59 72Q48 88 37 72" stroke="none" fill="#a3572e"/>
+      <path d="M41 72l2 1M54 73l2 -1M48 78L49 89Q44 95 39 90M49 89Q55 95 60 89" fill="none" stroke-width="1.9"/>
+      <path d="M14 75h6M76 75h6" stroke="#f6a27f" stroke-width="8"/>
+    </g>
+    <g class="capy-limb">
+      <path d="M87 88Q63 91 53 106Q45 118 64 118Q91 119 99 100" />
+      <path d="M53 107Q61 96 70 106Q77 112 74 117Q44 121 53 107" fill="#b96a39" stroke="none"/>
+      <path d="M59 117q0 -4 3 -6M65 117q0 -4 3 -5"/>
+    </g>
+    <g class="capy-limb capy-diagonal">
+      <path d="M144 79Q123 80 122 101Q106 111 117 116Q128 121 147 113Q166 105 154 87" />
+      <path d="M118 117q-1 -4 3 -6M125 117q0 -4 3 -5"/>
+    </g>
+  </svg>
+</template>
 <div class="capy-backdrop" aria-hidden="true">
   <svg class="capy-leaves" viewBox="0 0 240 200" fill="none">
     <path d="M234 -6C198 34 166 72 122 118" stroke="#7d5434" stroke-width="4" stroke-linecap="round"/>
@@ -1450,7 +1573,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     <circle cx="136" cy="108" r="11.5" fill="#ea8a28" stroke="#7d4a22" stroke-width="2.4"/>
     <circle cx="132" cy="104" r="2.6" fill="#ffd28a"/>
   </svg>
-  <img class="capy-corner" src="/assets/capybara-corner.png" alt="" loading="lazy" decoding="async">
+  <span class="capy-pet capy-corner"></span>
 </div>
 <div class="owl-backdrop" aria-hidden="true">
   <svg class="owl-sky" viewBox="0 0 1200 500" preserveAspectRatio="xMaxYMin slice" fill="none">
@@ -1518,7 +1641,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     <div id="quickChatWrap" class="quick-chat-wrap">
       <button id="quickChatToggle" class="quick-chat-bar" type="button" aria-expanded="false" aria-controls="quickReply"><span>常规对话</span><span class="quick-chat-bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></span></button>
       <div id="quickChatError" class="compose-error hidden" role="alert"></div>
-      <div class="composer quick-composer">
+      <div class="composer quick-composer"><span class="capy-track" aria-hidden="true"><span class="capy-pet capy-nap" aria-hidden="true"></span></span>
         <textarea id="quickReply" rows="1" aria-label="普通会话" placeholder="普通会话"></textarea>
         <div class="compose-actions quick-compose-actions">
           <div class="model-picker">
@@ -1562,7 +1685,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         <div class="goal-card-top"><span id="goalStatusPill" class="goal-pill" role="status"></span><button id="goalObjectiveText" class="goal-objective" type="button" aria-label="查看目标详情" aria-expanded="false" aria-controls="goalDetails"><span id="goalSummaryText"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="goal-actions"><button id="goalEditBtn" class="secondary " type="button" aria-label="修改目标" title="修改目标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button><button id="goalToggleBtn" class="secondary " type="button" aria-label="暂停目标" title="暂停目标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6v12M16 6v12"/></svg></button><button id="goalContinueBtn" class="secondary hidden" type="button" aria-label="继续推进目标" title="继续推进目标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7Z"/></svg></button><button id="goalClearBtn" class="secondary goal-clear" type="button" aria-label="清除目标" title="清除目标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg></button></div></div>
         <div id="goalDetails" class="goal-details" role="region" aria-label="目标详情" hidden><div id="goalStats" class="goal-stats"></div><div id="goalFullObjective"></div><div id="goalRuntimeText" class="goal-stats" role="status"></div><button id="goalRefreshBtn" class="secondary " type="button" aria-label="刷新目标状态" title="刷新目标状态"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12"/></svg></button></div>
       </section>
-      <div class="composer"><textarea id="reply" rows="1" aria-label="发送给当前 Codex 会话" placeholder="输入下一步…"></textarea><div class="compose-actions"><div class="attachment-picker"><button id="attachmentAdd" type="button" aria-label="添加附件" title="添加附件" aria-haspopup="menu" aria-expanded="false" aria-controls="attachmentMenu">＋</button><div id="attachmentMenu" class="attachment-menu hidden" role="menu" aria-label="添加附件"><button id="attachmentScreenshot" type="button" role="menuitem" disabled>截图</button><small id="attachmentScreenshotHint"></small><button id="attachmentPhoto" type="button" role="menuitem">上传照片</button><button id="attachmentFile" type="button" role="menuitem">上传文件</button><small>任意类型文件；合计 20 MiB</small><div id="attachmentCodexModes"><hr><button id="attachmentGoal" type="button" role="menuitem">◎ Goal · 目标模式</button><button id="attachmentPlan" type="button" role="menuitem" disabled aria-describedby="attachmentPlanHint">☷ Plan mode · 计划模式</button><small id="attachmentPlanHint">当前桥接尚未接入原生计划模式切换</small></div><hr><button id="attachmentPlugins" type="button" role="menuitem">⊞ Add plugins</button></div><input id="attachmentPhotoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><input id="attachmentFileInput" type="file" multiple hidden></div><div class="model-picker"><button id="modelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelOptions" title="切换模型"><span id="modelButtonIcon" class="model-button-icon" aria-hidden="true"></span><span id="modelButtonLabel" class="model-button-label">读取模型…</span><svg id="permissionIcon" class="permission-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="权限"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/></svg><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button id="threadSpeedButton" class="codex-speed-button hidden" type="button" aria-label="Codex 速度，跟随 Codex" title="选择 Codex 速度" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg><span>跟随</span></button><div id="modelBackdrop" class="model-backdrop hidden"></div><div id="modelMenu" class="model-menu hidden"><div id="usageDetail" class="usage-box" role="status"></div><div class="model-menu-title" id="modelMenuTitle">模型</div><label class="codex-speed hidden"><span>Codex 速度</span><select id="threadSpeed"></select><small class="speed-hint">Fast 加快输出，会增加额度消耗；从下一条消息生效。</small></label><div id="effortControls" hidden><div class="effort-heading">推理强度</div><div id="effortButtons" role="group" aria-label="推理强度"></div><select id="effortSelect" hidden aria-label="推理强度"></select></div><div id="modelOptions" class="model-options" role="menu" aria-labelledby="modelMenuTitle"></div><div id="permissionMenu" class="permission-menu"></div></div></div><div id="usage" class="usage-inline" role="status" aria-label="本周剩余额度"></div><button id="quota" class="quota-inline" type="button" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"></button><span id="composeSpacer" class="compose-spacer"></span><button id="rewriteDraft" class="secondary draft-tool hidden" type="button" data-state="idle" aria-label="整理表达" title="整理表达：整理输入框里的文字，保留原意，不会发送"><svg class="draft-icon draft-icon-rewrite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9a1.5 1.5 0 0 0 1 1l5.6 2-5.6 2a1.5 1.5 0 0 0-1 1L12 20.5 10.1 15a1.5 1.5 0 0 0-1-1L3.5 12l5.6-2a1.5 1.5 0 0 0 1-1z"/><path d="M19 2.5v4M17 4.5h4"/></svg><svg class="draft-icon draft-icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span id="rewriteDraftLabel">整理</span></button><button id="clear" class="secondary" type="button">清空</button><button id="draftActionsButton" class="draft-actions-button" type="button" aria-label="输入框操作" title="输入框操作" aria-haspopup="dialog" aria-controls="draftActionsDialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button><button id="stop" class="icon stop-button hidden" type="button" aria-label="停止" title="停止"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button><button id="send" class="primary" type="button">发送</button></div></div><span id="draftStatus" class="visually-hidden" role="status"></span>
+      <div class="composer"><span class="capy-track" aria-hidden="true"><span class="capy-pet capy-nap" aria-hidden="true"></span></span>
+        <textarea id="reply" rows="1" aria-label="发送给当前 Codex 会话" placeholder="输入下一步…"></textarea><div class="compose-actions"><div class="attachment-picker"><button id="attachmentAdd" type="button" aria-label="添加附件" title="添加附件" aria-haspopup="menu" aria-expanded="false" aria-controls="attachmentMenu">＋</button><div id="attachmentMenu" class="attachment-menu hidden" role="menu" aria-label="添加附件"><button id="attachmentScreenshot" type="button" role="menuitem" disabled>截图</button><small id="attachmentScreenshotHint"></small><button id="attachmentPhoto" type="button" role="menuitem">上传照片</button><button id="attachmentFile" type="button" role="menuitem">上传文件</button><small>任意类型文件；合计 20 MiB</small><div id="attachmentCodexModes"><hr><button id="attachmentGoal" type="button" role="menuitem">◎ Goal · 目标模式</button><button id="attachmentPlan" type="button" role="menuitem" disabled aria-describedby="attachmentPlanHint">☷ Plan mode · 计划模式</button><small id="attachmentPlanHint">当前桥接尚未接入原生计划模式切换</small></div><hr><button id="attachmentPlugins" type="button" role="menuitem">⊞ Add plugins</button></div><input id="attachmentPhotoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><input id="attachmentFileInput" type="file" multiple hidden></div><div class="model-picker"><button id="modelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelOptions" title="切换模型"><span id="modelButtonIcon" class="model-button-icon" aria-hidden="true"></span><span id="modelButtonLabel" class="model-button-label">读取模型…</span><svg id="permissionIcon" class="permission-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="权限"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/></svg><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button id="threadSpeedButton" class="codex-speed-button hidden" type="button" aria-label="Codex 速度，跟随 Codex" title="选择 Codex 速度" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg><span>跟随</span></button><div id="modelBackdrop" class="model-backdrop hidden"></div><div id="modelMenu" class="model-menu hidden"><div id="usageDetail" class="usage-box" role="status"></div><div class="model-menu-title" id="modelMenuTitle">模型</div><label class="codex-speed hidden"><span>Codex 速度</span><select id="threadSpeed"></select><small class="speed-hint">Fast 加快输出，会增加额度消耗；从下一条消息生效。</small></label><div id="effortControls" hidden><div class="effort-heading">推理强度</div><div id="effortButtons" role="group" aria-label="推理强度"></div><select id="effortSelect" hidden aria-label="推理强度"></select></div><div id="modelOptions" class="model-options" role="menu" aria-labelledby="modelMenuTitle"></div><div id="permissionMenu" class="permission-menu"></div></div></div><div id="usage" class="usage-inline" role="status" aria-label="本周剩余额度"></div><button id="quota" class="quota-inline" type="button" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"></button><span id="composeSpacer" class="compose-spacer"></span><button id="rewriteDraft" class="secondary draft-tool hidden" type="button" data-state="idle" aria-label="整理表达" title="整理表达：整理输入框里的文字，保留原意，不会发送"><svg class="draft-icon draft-icon-rewrite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9a1.5 1.5 0 0 0 1 1l5.6 2-5.6 2a1.5 1.5 0 0 0-1 1L12 20.5 10.1 15a1.5 1.5 0 0 0-1-1L3.5 12l5.6-2a1.5 1.5 0 0 0 1-1z"/><path d="M19 2.5v4M17 4.5h4"/></svg><svg class="draft-icon draft-icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span id="rewriteDraftLabel">整理</span></button><button id="clear" class="secondary" type="button">清空</button><button id="draftActionsButton" class="draft-actions-button" type="button" aria-label="输入框操作" title="输入框操作" aria-haspopup="dialog" aria-controls="draftActionsDialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button><button id="stop" class="icon stop-button hidden" type="button" aria-label="停止" title="停止"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button><button id="send" class="primary" type="button">发送</button></div></div><span id="draftStatus" class="visually-hidden" role="status"></span>
       <select id="modelSelect" class="visually-hidden" tabindex="-1" aria-hidden="true"><option value="" disabled>读取模型…</option></select>
       <div class="hint" id="jobStatus">可以用手机输入法的语音输入；发送前会显示确认。</div>
     </div>
@@ -2494,12 +2618,49 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }
     return [text.slice(0,splitAt),text.slice(splitAt)];
   }
+  function addFileDownloads(body){
+    for(const link of body.querySelectorAll('a[data-preview-path]')){
+      if(link.nextElementSibling?.classList.contains('wa-file-download'))continue;
+      const path=link.dataset.previewPath.replace(/:\d+(?::\d+)?$/,'');
+      if(!/\.(docx|xlsx|pptx|pdf|png|jpe?g|gif|webp|csv|tsv|md|txt|zip|odt|ods|odp|rtf)$/i.test(path))continue;
+      const name=path.split(/[\\/]/).pop();
+      const button=document.createElement('button');
+      button.type='button';button.className='wa-file-download';button.textContent='下载';
+      button.setAttribute('aria-label','下载 '+name);
+      link.after(button);
+      if(/\.(docx|xlsx|pptx|zip|odt|ods|odp|rtf|tsv)$/i.test(path)){
+        link.setAttribute('href','#download');
+        link.onclick=e=>{e.preventDefault();e.stopPropagation();button.click()};
+      }
+      button.onclick=async e=>{
+        e.preventDefault();e.stopPropagation();
+        const node=link.closest('.bubble'),thread=node?._assetThread||selectedThread?.id;
+        if(!thread||thread!==selectedThread?.id){composeError('请先打开文件所在会话');return}
+        const machine=node?._assetMachine||threadMachineOf(thread)||currentMachine;
+        const endpoint=/\.pdf$/i.test(path)?'pdf':'download';
+        const url=machineUrl('/api/codex/threads/'+encodeURIComponent(thread)+'/'+endpoint+'?download=1&path='+encodeURIComponent(path),machine);
+        button.disabled=true;button.textContent='下载中…';
+        try{
+          const res=await fetch(url,{cache:'no-store',redirect:'error'});
+          if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error==='Not found'?'该设备的桥接需要更新':err.error||'文件下载失败')}
+          if(!/^attachment\b/i.test(res.headers.get('Content-Disposition')||''))throw Error('未收到文件，请重新登录后重试');
+          const blob=await res.blob(),a=document.createElement('a');
+          a.href=URL.createObjectURL(blob);a.download=name;
+          document.body.append(a);a.click();a.remove();
+          setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+          button.textContent='已请求下载';
+        }catch(err){button.textContent='重试';composeError(err.message||'下载失败，请检查设备连接')}
+        finally{button.disabled=false;setTimeout(()=>{if(!button.disabled)button.textContent='下载'},2200)}
+      };
+    }
+  }
   function renderMarkdownBody(body,text,streaming){
     if(!markdown){body.textContent=text;return}
     body.classList.add('markdown');
     if(!streaming){
       body._stableText=null;body._tailText=null;
       body.innerHTML=markdown.render(text||'');
+      addFileDownloads(body);
       return;
     }
     let stableBox=body.querySelector(':scope > .md-stable'),tailBox=body.querySelector(':scope > .md-tail');
@@ -2525,6 +2686,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       tailBox.innerHTML=tail?markdown.render(tail):'';
       body._tailText=tail;
     }
+    addFileDownloads(body);
   }
   const forwardIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>';
   function bindMessageAction(button,action){
@@ -2929,6 +3091,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }
     if(data.op==='done'||data.op==='message'){
       const targetId=data.final_id||data.id;
+      // A separate task_complete event can repeat an answer sent in an earlier batch.
+      // The native history knows whether this fallback is the only copy of the reply.
+      if(selectedThread?.provider==='codex'&&data.op==='done'&&/:line:\d+:final$/.test(targetId)){
+        queueSync({history:true});return;
+      }
       if(data.role==='user'&&(data.text||data.attachments?.length))reconcilePending(activeThreadId,[{id:targetId,role:'user',text:data.text||'',phase:data.phase,attachments:data.attachments}]);
       let node=[...box.children].find(child=>child.dataset.messageId===data.id||child.dataset.messageId===targetId);
       const role=bubbleRole(data.role||node?.dataset.role||'assistant');
@@ -3047,7 +3214,9 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     return s.length>10?s.slice(0,9)+'…':s;
   }
   function threadSubtitle(project,thread,suffix=''){
-    const parts=[project?.name||agentName,shortThreadDevice(threadMachineLabel(project,thread))];
+    // Keep the device visible when a long project name runs past the end of the header.
+    const parts=[shortThreadDevice(threadMachineLabel(project,thread)),project?.name||agentName];
+    if(thread?.codex_name_pending)parts.unshift('名称待同步');
     if(suffix&&suffix!=='自动同步中')parts.push(suffix);
     return parts.join(' · ');
   }
@@ -3164,12 +3333,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 
   function refreshModelPicker(){fillModels($('modelSelect'),modelPreference(selectedThread?.id)||selectedThread?.model||'');syncModelButton();renderPermission();syncQuickModelUI()}
   function modelStatus(text){$('modelStatus').textContent=text;$('modelStatus').classList.toggle('hidden',!text)}
+  const machineModelsReadAt=new Map();
   function ensureModelsForMachine(mId){
-    if(machineModels.has(mId))return Promise.resolve(machineModels.get(mId));
+    if(machineModels.has(mId)&&Date.now()-(machineModelsReadAt.get(mId)||0)<30000)return Promise.resolve(machineModels.get(mId));
     if(machineModelReqs.has(mId))return machineModelReqs.get(mId);
     const req=api('/api/codex/models',{machine:mId}).then(data=>{
       if(Array.isArray(data.models)&&data.models.length){
-        machineModels.set(mId,data.models);
+        machineModels.set(mId,data.models);machineModelsReadAt.set(mId,Date.now());
         if(mId===currentMachine){modelList=data.models;modelStatus('')}
         refreshModelPicker();
         return data.models;
@@ -3190,7 +3360,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       return modelRequest;
     }
     const ids=activeMachineIds();
-    const missing=ids.filter(id=>!machineModels.has(id));
+    const missing=ids.filter(id=>!machineModels.has(id)||Date.now()-(machineModelsReadAt.get(id)||0)>=30000);
     if(modelList&&!missing.length)return Promise.resolve();
     if(modelRequest)return modelRequest;
     modelRequest=Promise.allSettled(ids.map(id=>ensureModelsForMachine(id))).then(()=>{
@@ -3205,8 +3375,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function syncModelButton(){
     const select=$('modelSelect'),value=select.value,name=value?(select.selectedOptions[0]?.textContent||value):(modelList?'默认模型':'读取模型…');
     const provider=selectedThread?selectedThread.provider:(workspaceProvider==='multi'?activeProvider:workspaceProvider),icon=$('modelButtonIcon');
-    syncSpeed($('threadSpeed'),provider,value);const label=selectedThread&&!Object.hasOwn(providerNames,provider)?'后端身份待确认':name;
-    $('modelButtonLabel').textContent=label;$('modelButton').setAttribute('aria-label','当前模型 '+label+'，点击切换');
+    const local=localCodex();
+    syncSpeed($('threadSpeed'),local?null:provider,value);
+    $('modelMenu').classList.toggle('local-codex',local);
+    $('modelMenuTitle').textContent=local?'模型和权限由本地 Codex 控制':'模型';
+    const label=local?'跟随本地':selectedThread&&!Object.hasOwn(providerNames,provider)?'后端身份待确认':name;
+    $('modelButtonLabel').textContent=label;$('modelButton').setAttribute('aria-label',local?'模型跟随本地 Codex，查看额度':'当前模型 '+label+'，点击切换');
     if(icon.dataset.icon!==provider){icon.dataset.icon=provider;icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(providerIcons[provider]||'')+'</svg>'}
     if(modelMenuOpen())renderModelOptions();
   }
@@ -3288,7 +3462,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   function renderPermission(){
     const gemini=permissionTool()==='gemini',mode=currentPermission(),name=permissionModes.find(([id])=>id===mode)[1];
-    $('permissionIcon').classList.toggle('hidden',!cliBridge()||mode==='full');$('permissionIcon').setAttribute('aria-label','权限：'+name);
+    $('permissionIcon').classList.toggle('hidden',!cliBridge()||localCodex()||mode==='full');$('permissionIcon').setAttribute('aria-label','权限：'+name);
     if(!cliBridge()){$('permissionMenu').replaceChildren();return}
     const title=document.createElement('div'),options=document.createElement('div');
     title.className='model-menu-title';title.id='permissionMenuTitle';title.textContent='权限';
@@ -3349,22 +3523,22 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function renderActivity(){
     if(selectedThread)for(const label of document.querySelectorAll('#messages .bubble.assistant > .role,#live .bubble.assistant > .role'))label.textContent=providerNames[selectedThread.provider]||'后端身份待确认';
     // Renaming follows the bridge's capability; older desktop bridges retain their existing controls.
-    $('forkThread').hidden=cliBridge()||!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
+    $('forkThread').hidden=cliBridge()?!(localCodex()&&canContinueCodex()):!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
     $('deleteThread').hidden=cliBridge()||!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
-    $('cliResumeButton').hidden=!cliBridge()||!selectedThread?.cli_resume?.command;
+    $('cliResumeButton').hidden=!(cliBridge()||selectedThread?.gemini_original)||!selectedThread?.cli_resume?.command;
     $('renameThread').hidden=!selectedThread||!(selectedThread.can_rename??(!cliBridge()&&['codex','gemini',undefined,null].includes(selectedThread.provider)));
     renderQueuedInstructions();
     const running=selectedThread&&isRunning(selectedThread),queued=selectedThread?.queued_count||0;
     const awaiting=Boolean(selectedThread&&formNotices[machineKey('form:'+selectedThread.id)]),approval=selectedThread?.approvals_pending>0;
     const gStat=isCodexThread(selectedThread)?selectedThread.goal?.status:null;const gText=gStat==='active'?'目标推进中':gStat==='paused'?'目标已暂停':gStat==='blocked'?'目标阻塞':'';
-    $('threadActivity').textContent=approval?'等你批准':awaiting?'待回答':(selectedThread?.runtime_phase==='waiting'?'等待执行':(running?'运行中':gText)+(queued?((running||gText)?' · ':'')+'排队 '+queued:''));
+    const localStatus={queued:'等待本地处理',checking:'确认送达中',sending:'发送到本地'}[selectedThread?.codex_local_state];
+    $('threadActivity').textContent=localStatus?localStatus:approval?'等你批准':awaiting?'待回答':(selectedThread?.runtime_phase==='waiting'?'等待执行':(running?'运行中':gText)+(queued?((running||gText)?' · ':'')+'排队 '+queued:''));
     $('threadActivity').classList.toggle('hidden',!approval&&!awaiting&&!running&&!queued&&!gText);
     refreshComposerMode();scheduleFoldCommands();
   }
   // agy cannot resume a conversation saved by the Antigravity desktop app, so the composer
   // starts a new web session that carries it on instead of replying in place.
-  // A session running in a terminal or editor on the computer takes nothing from the web, not even a queued reply.
-  const desktopBusyReason='桌面端正在运行，等它结束后再在网页继续';
+  const desktopBusyReason='编辑器正在运行，等它结束后再在网页继续';
   // 运行中发送 (Settings, CLI workspaces): 排队 (the default) keeps a message sent while a turn runs until the turn ends;
   // 直接插入 puts it into that turn, as the official CLIs do. agy runs every message as a turn of its own, so Gemini always queues.
   const runningSendKey='workanywhere-running-send',sendModeKey='workanywhere-send-mode',fastDeliveryKey='workanywhere-fast-delivery';
@@ -3385,31 +3559,43 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const thread=selectedThread;
     return Boolean(thread&&cliMode()&&!thread.desktop_only&&!thread.external_active&&(isRunning(thread)||thread.queued_count));
   }
+  function localCodex(thread=selectedThread){
+    // A native bridge can serve either layout. Only the owner gets this capability.
+    return cliMode()&&thread?.provider==='codex'&&thread.can_queue_codex===true;
+  }
   function canContinueCodex(){
     return cliBridge()&&selectedThread?.provider==='codex'&&selectedThread.can_fork_codex===true&&
       selectedThread.local_open&&!selectedThread.external_active&&!isRunning(selectedThread)&&!selectedThread.queued_count;
   }
   function refreshComposerMode(){
-    const codexHandoff=canContinueCodex();
-    const handoff=Boolean(selectedThread?.desktop_only),terminal=!handoff&&cliMode()&&Boolean(selectedThread?.external_active);
+    const local=localCodex(),localState=selectedThread?.codex_local_state;
+    const codexHandoff=!local&&canContinueCodex();
+    const original=selectedThread?.gemini_original===true;
+    const handoff=Boolean(selectedThread?.desktop_only)&&!original,terminal=!handoff&&!local&&(original||cliMode())&&Boolean(selectedThread?.external_active);
     // While the desktop app works on it, a web session would be a second agent in the same folder.
-    const desktopBusy=handoff&&cliBridge()&&Boolean(selectedThread.external_active),continuation=(handoff||codexHandoff)&&cliBridge()?latestContinuation(selectedThread.id):null;
-    $('handoffNote').classList.toggle('hidden',!handoff&&!codexHandoff);
+    const desktopBusy=handoff&&cliBridge()&&Boolean(selectedThread.external_active),continuation=(handoff||codexHandoff||local)&&cliBridge()?latestContinuation(selectedThread.id):null;
     const nativeImport=handoff&&cliBridge()&&selectedThread.native_import_available;
     const legacyImport=nativeImport&&continuation&&!continuation.thread.native_import;
-    const origin=nativeImport?'这条会话来自 Antigravity 桌面版。':'这条会话在 Antigravity（VS Code）中创建，网页不能直接续接。';
+    const app=selectedThread?.gemini_origin==='plugin'?'VS Code 插件':selectedThread?.gemini_origin==='desktop'?'桌面版':'编辑器';
+    const origin='这条会话来自 '+app+'。'+(nativeImport?'':'网页不能直接续接。');
     $('handoffText').textContent=desktopBusy?desktopBusyReason+'。'+origin+'输入框里的内容会保留。':origin+(continuation?'它已有可在网页和 CLI 继续的会话，直接发送会接着已有会话；也可以先打开查看。':'写下要接着做的事，点「在网页继续」会在同一项目新开一个网页会话，并让 Gemini 先读这段对话的记录。');
     if(nativeImport&&!desktopBusy)$('handoffText').textContent=continuation
       ?(legacyImport?'直接发送会继续已有接续。若要从桌面原始完整历史重新开始，请输入下一步，再点「完整导入原会话并发送」；已有接续会保留。':'完整历史已导入，直接发送会继续已有网页 / CLI 会话。')
-      :'输入下一步，点「在网页继续」会完整导入原来的历史和工具记录，再继续执行。原桌面记录会保留。';
+      :'输入下一步，点「在网页继续」会完整导入原来的历史和工具记录，再继续执行。原记录会保留。';
     if(codexHandoff)$('handoffText').textContent='原窗口仍开着。可以带着历史在新分支继续，后续消息各自独立。关闭原窗口后也能在原会话继续。';
+    if(local||localState){
+      const status={sending:'正在发送到本地',checking:'正在确认送达，请勿重复发送',queued:'已排队，等待本地处理',inProgress:'本地正在执行'};
+      $('handoffText').textContent=!local?'请在电脑上重新打开原会话，确认消息状态。':
+        status[localState]||(selectedThread.external_active?'本地正在执行，新消息将排队':'');
+    }
+    if(original&&!terminal)$('handoffText').textContent='直接续写编辑器原会话。请等本轮结束后，再在 VS Code 或桌面应用中重新打开。';
+    const showHandoff=(original&&!terminal)||handoff||codexHandoff||continuation||((local||localState)&&$('handoffText').textContent);
+    $('handoffNote').classList.toggle('hidden',!showHandoff);
     $('importFullContinuation').classList.toggle('hidden',!legacyImport||desktopBusy);
     $('importFullContinuation').disabled=directBusy;
     $('openContinuation').classList.toggle('hidden',!continuation);
     $('terminalNote').classList.toggle('hidden',!terminal);
-    // An idle window on the computer keeps the conversation as it last saw it, so it needs reopening to see the web's turns.
-    $('localNote').classList.toggle('hidden',codexHandoff||handoff||terminal||!cliMode()||!selectedThread?.local_open);
-    // Codex will not open a thread another window holds, so the web cannot carry on until it is closed there.
+    $('localNote').classList.toggle('hidden',local||localState||codexHandoff||handoff||terminal||!cliMode()||!selectedThread?.local_open);
     $('localNote').textContent=selectedThread?.provider==='codex'?'这条 Codex 会话在电脑上的 VS Code 里开着，Codex 不允许两边同时打开同一个会话。请先在电脑上关掉它，再从网页继续。':'这条会话在电脑上的终端或 VS Code 里也开着。在网页上继续聊没问题；回到电脑后请重新打开它，才能看到网页上的对话。';
     // Like the official apps: while a web task runs, an empty box's button stops it; with text it sends into the turn (or
     // queues, see runningSend), and a small stop button stays beside it.
@@ -3417,12 +3603,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     // 停止.
     const desktopUi=document.documentElement.classList.contains('desktop-multi');
     const busy=composerBusy(),running=Boolean(selectedThread&&isRunning(selectedThread)&&selectedThread.runtime_phase!=='waiting'),canStop=running&&selectedThread?.can_stop_current===true&&Boolean(selectedThread.interrupt_control),stop=canStop&&!$('reply').value.trim()&&!composerAttachments().length;
-    $('send').disabled=terminal||desktopBusy||directBusy||(codexHandoff&&forkBusy)||(!stop&&draftDiskLoads.get(imageDraftKey())==='loading')||composerAttachments().some(image=>!image.data)||(stop&&stopBusy);$('send').dataset.mode=stop?'stop':'';
+    $('send').disabled=terminal||desktopBusy||directBusy||(!local&&Boolean(localState))||((codexHandoff||local)&&forkBusy)||(!stop&&draftDiskLoads.get(imageDraftKey())==='loading')||composerAttachments().some(image=>!image.data)||(stop&&stopBusy);$('send').dataset.mode=stop?'stop':'';
     $('send').title=desktopBusy?desktopBusyReason:'';
-    $('stop').classList.toggle('hidden',!running||stop);$('stop').disabled=stopBusy;
+    $('stop').classList.toggle('hidden',local||localState||!running||stop);$('stop').disabled=stopBusy;
     $('stop').title=canStop?'只停止当前轮次，保留排队消息和草稿':selectedThread?.stop_reason||'当前桥接无法确认中断目标，请同步状态或在原窗口停止';
     $('stop').setAttribute('aria-label',canStop?'停止当前轮次':$('stop').title);
-    $('send').textContent=codexHandoff?(forkBusy?'接续中…':'在网页接续'):handoff?(continuation?'继续会话':'在网页继续'):terminal?'终端运行中':stop?'■ 停止':busy&&!desktopUi&&!steersInto(selectedThread)?'排队发送':'发送';
+    $('send').textContent=local?(isRunning(selectedThread)?'排队发送':'发送'):codexHandoff?(forkBusy?'接续中…':'在网页接续'):handoff?(continuation?'继续会话':'在网页继续'):terminal?'终端运行中':stop?'■ 停止':busy&&!desktopUi&&!steersInto(selectedThread)?'排队发送':'发送';
     $('reply').placeholder=handoff?'输入要接着做的事…':'输入下一步…';
   }
   // In the CLI workspace, short of room in the composer's row, things give way in turn until the model name is whole: text first (the rings'
@@ -3472,14 +3658,20 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const meta=document.createElement('span');meta.className='thread-meta';let state='';
     if(time){const stamp=document.createElement('span');stamp.className='thread-time';stamp.dataset.time=String(time);stamp.textContent=relativeTime(time);meta.append(stamp)}
     if(archived){const tag=document.createElement('span');tag.className='thread-archived';tag.textContent='已归档';meta.append(tag)}
-    // Made in the Antigravity desktop app: opening it offers a web continuation rather than a reply.
+    const sourceLabel=({cli:'CLI',plugin:'插件',desktop:'桌面版',web:'CLI',editor:'编辑器'})[thread.session_origin||thread.gemini_origin]||
+      (thread.desktop_only?'编辑器':'');
     // A row that names its project has room on that line, which leaves the title its width.
-    if(thread.desktop_only){const tag=document.createElement('span');tag.className='thread-desktop';tag.textContent='桌面版';tag.title='在 Antigravity 桌面版中创建';(withContext?name.firstChild:meta).append(tag)}
+    if(sourceLabel){
+      const tag=document.createElement('span');
+      tag.className='thread-desktop';tag.textContent=sourceLabel;
+      tag.title=sourceLabel==='编辑器'?'无法区分插件和桌面版':'会话类型为 '+sourceLabel;
+      (withContext?name.firstChild:meta).append(tag);
+    }
     const mId=thread._machine??project?._machine??currentMachine,awaitingReply=awaitsAnswer(thread.id,mId),formNews=hasPendingForm(thread.id,mId),approval=thread.approvals_pending>0;
     if(approval||awaitingReply||isRunning(thread)){const label=document.createElement('span');label.className='task-label';label.textContent=approval?'等你批准':awaitingReply?'待回答':thread.runtime_phase==='waiting'?'等待执行':'运行中'+(thread.queued_count?' · '+thread.queued_count+' 待执行':'');meta.append(label);state='，'+label.textContent}
     if(meta.childNodes.length)name.append(meta);button.append(name);button.title=thread.title;
     if(formNews||(!isRunning(thread)&&isThreadUnread(thread.id,mId))){const dot=document.createElement('span');dot.className='done-dot';dot.textContent='1';dot.title=formNews?'有新消息':'任务已结束，尚未查看';button.append(dot);state='，'+dot.title}
-    button.setAttribute('aria-label',thread.title+(thread.desktop_only?'，桌面版':'')+state);
+    button.setAttribute('aria-label',thread.title+(sourceLabel?'，'+sourceLabel:'')+state);
     let hoverTimer=null;
     button.addEventListener('pointerenter',()=>{if(!threadCache.has(thread.id))hoverTimer=setTimeout(()=>prefetchThread(thread.id),70)});
     button.addEventListener('pointerleave',()=>{if(hoverTimer){clearTimeout(hoverTimer);hoverTimer=null}});
@@ -3491,7 +3683,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const n=Number(value);
     return Number.isFinite(n)?(n<=0?0:n<1e12?n*1000:n):(Date.parse(value)||0);
   }
-  function activityTime(thread){return Math.max(timeMillis(thread.updated_at),timeMillis(thread.last_message_at),timeMillis(thread.created_at))}
+  function activityTime(thread){return timeMillis(thread.last_message_at)||Math.max(timeMillis(thread.updated_at),timeMillis(thread.created_at))}
   function lastMessageTime(thread){return activityTime(thread)}
   function relativeTime(time){
     if(!time)return '';const now=Date.now(),seconds=Math.max(0,now-time)/1000,today=new Date(now);today.setHours(0,0,0,0);const start=today.getTime(),dayMs=864e5;
@@ -3503,8 +3695,29 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   setInterval(()=>{for(const node of document.querySelectorAll('[data-time]'))node.textContent=relativeTime(Number(node.dataset.time))},60000);
   function byRecent(a,b){return activityTime(b)-activityTime(a)}
   function latestActivity(project){return project.threads.reduce((latest,thread)=>Math.max(latest,activityTime(thread)),0)}
-  // Running sessions and sessions with news share one section above the projects; list each only there.
-  function listedAbove(thread){return isRunning(thread)||hasThreadNotice(thread.id,thread._machine)}
+  // Codex projects remain complete when a session moves into the running/unread section.
+  function listedAbove(thread){return thread.provider!=='codex'&&(isRunning(thread)||hasThreadNotice(thread.id,thread._machine))}
+  let allSessionsOpen=false;
+  function sessionListHeader(head,count){
+    const header=document.createElement('div'),toggle=document.createElement('button');
+    header.className='session-list-header';toggle.type='button';toggle.className='session-list-toggle';
+    toggle.textContent=allSessionsOpen?'返回分组':'全部会话 · '+count;
+    toggle.onclick=()=>{
+      allSessionsOpen=!allSessionsOpen;renderSidebar();$('projects').scrollTop=0;
+      $('projects').querySelector('.session-list-toggle')?.focus({preventScroll:true});
+    };
+    header.append(head,toggle);
+    return header;
+  }
+  function sessionKey({project,thread}){
+    return JSON.stringify([thread._machine??project._machine??currentMachine,thread.provider||project.provider,thread.id]);
+  }
+  function uniqueSessions(entries){
+    return [...new Map(entries.map(entry=>[sessionKey(entry),entry])).values()];
+  }
+  function sessionSearchKey(text){
+    return (text||'').normalize('NFKC').toLowerCase().replace(/[\s_‐‑‒–—―−-]+/g,'');
+  }
   // Open and fully listed project groups survive redraws and searches. Only the user's own click opens or
   // closes a group: opening a session, a task finishing or a list refresh never expands its project.
   const openProjects=new Set(),expandedProjects=new Set(),groupPreview=8;
@@ -3541,10 +3754,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     group.append(frag);
   }
   function renderSearchResults(fragment,query){
-    const matches=visibleProjects().flatMap(project=>project.threads.filter(thread=>(thread.title||'').toLowerCase().includes(query)||project.name.toLowerCase().includes(query)||!cliBridge()&&threadMachineLabel(project,thread).toLowerCase().includes(query)).map(thread=>({project,thread}))).sort((a,b)=>byRecent(a.thread,b.thread));
-    const emptyFolders=$('manageProjects').classList.contains('hidden')?[]:folderProjects(visibleProjects()).filter(p=>!p.threads.length&&p.name.toLowerCase().includes(query));
+    const key=sessionSearchKey(query);
+    const matchesText=text=>(text||'').toLowerCase().includes(query)||Boolean(key&&sessionSearchKey(text).includes(key));
+    const matches=visibleThreadEntries().filter(({project,thread})=>matchesText(thread.title)||matchesText(project.name)||
+      (!cliBridge()&&matchesText(threadMachineLabel(project,thread)))).sort((a,b)=>byRecent(a.thread,b.thread));
+    const emptyFolders=$('manageProjects').classList.contains('hidden')?[]:folderProjects(visibleProjects()).filter(p=>!p.threads.length&&matchesText(p.name));
     const section=document.createElement('section'),head=document.createElement('div');section.className='activity-section';section.id='searchResults';head.className='activity-heading';head.textContent='搜索结果 · '+(matches.length+emptyFolders.length);section.append(head);
-    for(const {project,thread} of matches.slice(0,80))section.append(threadButton(project,thread,true));
+    for(const {project,thread} of matches)section.append(threadButton(project,thread,true));
     for(const project of emptyFolders)section.append(projectGroup(project));
     if(!matches.length&&!emptyFolders.length){const empty=document.createElement('div');empty.className='search-empty';empty.textContent='没有找到匹配的会话';section.append(empty)}
     fragment.append(section);
@@ -3625,16 +3841,22 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     $('notificationCount').textContent=notices.length>99?'99+':String(notices.length);$('notificationCount').classList.toggle('hidden',!notices.length);$('runningSummary').classList.toggle('has-unread',notices.length>0);
     if(query)renderSearchResults(fragment,query);
     else{
-      // Running first, then unread results; a session with both states still occupies one row.
-      const attention=[...new Map([...running,...done].map(entry=>[entry.thread.id,entry])).values()];
-      const listedIds=new Set(attention.map(({thread})=>thread.id));
-      const recent=[...new Map(entries.filter(({thread})=>!listedIds.has(thread.id)).map(e=>[e.thread.id,e])).values()].sort((a,b)=>lastMessageTime(b.thread)-lastMessageTime(a.thread)).slice(0,5);
-      for(const [title,items,id] of [['运行与未读',attention,'runningTasks'],['近期会话',recent,'recentTasks']]){
-        if(!items.length&&id!=='runningTasks')continue;const section=document.createElement('section'),head=document.createElement('div');section.className='activity-section';section.id=id;head.className='activity-heading';head.textContent=title+' · '+items.length;section.append(head);
-        for(const {project,thread} of items)section.append(threadButton(project,thread,true,false,id==='recentTasks'?lastMessageTime(thread):activityTime(thread)));fragment.append(section);
+      // The full view uses the same machine and tool filters, without the five-row preview limit.
+      const all=uniqueSessions(entries).sort((a,b)=>byRecent(a.thread,b.thread));
+      const attention=uniqueSessions([...running,...done]),listedIds=new Set(attention.map(sessionKey));
+      const recent=all.filter(entry=>!listedIds.has(sessionKey(entry))).slice(0,5);
+      const sections=allSessionsOpen?[['全部会话',all,'allSessions']]:
+        [['运行与未读',attention,'runningTasks'],['近期会话',recent,'recentTasks']];
+      for(const [title,items,id] of sections){
+        if(!items.length&&id==='recentTasks')continue;
+        const section=document.createElement('section'),head=document.createElement('div');
+        section.className='activity-section';section.id=id;head.className='activity-heading';head.textContent=title+' · '+items.length;
+        section.append(id!=='recentTasks'&&(all.length||allSessionsOpen)?sessionListHeader(head,all.length):head);
+        for(const {project,thread} of items)section.append(threadButton(project,thread,true));
+        fragment.append(section);
       }
     }
-    const {listed,archived}=query?{listed:[],archived:[]}:splitProjects(cliMode()?folderProjects(visibleProjects()):visibleProjects());
+    const {listed,archived}=query||allSessionsOpen?{listed:[],archived:[]}:splitProjects(cliMode()?folderProjects(visibleProjects()):visibleProjects());
     fragment.append(...listed.map(projectGroup));
     if(archived.length)fragment.append(archivedProjectsGroup(archived.map(projectGroup)));
     if(visibleProjects().length||fragment.childNodes.length)nav.replaceChildren(fragment);
@@ -4174,7 +4396,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         // The set of archived groups is part of the fingerprint: another device can archive a group, and a task can empty one.
         // The CLI workspace lists the picked tool's folders, so the fingerprint splits the same groups the sidebar shows.
         const scopedNext=cliMode()?next.filter(p=>p.provider===activeProvider):next;
-        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length]);
+        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.session_origin,t.gemini_origin,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length]);
         changed=fingerprint!==projectFingerprint;projects=next;projectFingerprint=fingerprint;const machineName=connectionLabel(data.device);setConnection(machineName?machineName+' 已连接':'电脑已连接','online');
       }else{
         let anyOk=false,primaryData=null,lastErr=null;
@@ -4235,7 +4457,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         const fingerprint=JSON.stringify([
           activeMachineIds(),
           [...selectedProviders].sort(),
-          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
+          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.session_origin,t.gemini_origin,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
           splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>projectArchiveKey(p)).sort(),
           projects.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0)
         ]);
@@ -4361,6 +4583,16 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         }
       }
       const unconfirmed=new Set(data.unconfirmed_end_ids||[]);
+      // Clean up cached fallback replies from older clients. A real fallback immediately
+      // precedes its matching end record. The first row can straddle a page boundary.
+      if(selectedThread?.provider==='codex'){
+        for(let i=1;i<data.messages.length;i++){
+          const end=data.messages[i].id;
+          if(!/:line:\d+:end$/.test(end))continue;
+          const fallback=end.slice(0,-3)+'final';
+          if(data.messages[i-1].id!==fallback)unconfirmed.add(fallback);
+        }
+      }
       if(unconfirmed.size){
         for(const node of [...$('messages').children])if(unconfirmed.has(node.dataset.messageId))node.remove();
         const cached=cachedThreadEntry(id);if(cached)cached.messages=cached.messages.filter(item=>!unconfirmed.has(item.id));
@@ -4513,7 +4745,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }catch{}
   }
   let renameSource=null,renameBusy=false;
-  $('renameThread').onclick=()=>{if(!selectedThread||renameBusy)return;renameSource={id:selectedThread.id,machine:currentMachine};$('renameInput').value=selectedThread.title||'';$('renameError').textContent='';$('renameDialog').showModal();$('renameDialog').focus({preventScroll:true})};
+  $('renameThread').onclick=()=>{
+    if(!selectedThread||renameBusy)return;
+    renameSource={id:selectedThread.id,machine:currentMachine};
+    const title=selectedThread.title||'';
+    $('renameInput').value=selectedThread.archived&&title.endsWith(archivedSuffix)?title.slice(0,-archivedSuffix.length):title;
+    $('renameError').textContent='';$('renameDialog').showModal();$('renameDialog').focus({preventScroll:true});
+  };
   $('renameCancel').onclick=()=>{$('renameDialog').close();renameSource=null};
   $('renameSave').onclick=async()=>{
     const source=renameSource,title=$('renameInput').value.trim();if(renameBusy||!source)return;if(!title){$('renameInput').reportValidity();return}
@@ -4532,11 +4770,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     finally{renameBusy=false;$('renameSave').disabled=false;$('renameCancel').disabled=false}
   };
   let forkBusy=false,forkSource=null;
-  $('forkThread').onclick=()=>openForkDialog(false);
+  $('forkThread').onclick=()=>openForkDialog(localCodex());
   function openForkDialog(continuing){
     if(forkBusy||!selectedThread)return;
     forkSource={id:selectedThread.id,machine:currentMachine,continuing};
-    $('forkConfirmTitle').textContent=continuing?'在网页接续 Codex？':'分叉会话？';
+    $('forkConfirmTitle').textContent=continuing&&!localCodex()?'在网页接续 Codex？':'分叉会话？';
     $('forkConfirm').textContent=continuing?'创建并打开':'确认分叉';
     $('forkConfirmDescription').textContent='保留「'+(selectedThread.title||'当前会话')+'」的历史，创建一条独立的新会话。原会话会保留，不会自动发送指令。';
     if(continuing)$('forkConfirmDescription').textContent='新分支会保留已完成的对话历史。之后的消息不会写回原窗口。文字草稿会复制过来，不会自动发送，附件留在原会话。';
@@ -4620,6 +4858,54 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   };
   $('activityClose').onclick=()=>$('activityDialog').close();
   const themeSettings=['gemini-light','gemini-dark','classic','orange'],themeColors={'gemini-light':'#eaf1fb','gemini-dark':'#0b0d14',classic:'#eaece3',orange:'#eeeae3'};
+  // Fit whole gait cycles to each crossing. Half a cycle is spent on the ground,
+  // so each paw travels a quarter stride to either side of its neutral position.
+  if(window.ResizeObserver){
+    const fitGait=new ResizeObserver(entries=>{
+      for(const {target:track,contentRect:{width}} of entries){
+        const size=track.firstElementChild.offsetWidth;
+        if(!width||!size){track.classList.remove('ready');continue}
+        const cycles=Math.max(1,Math.round(width/(size*.30)));
+        track.style.setProperty('--reach',width*180/(size*cycles*4)+'px');
+        track.style.setProperty('--trip','calc('+cycles+' * var(--cycle))');
+        track.classList.add('ready');
+      }
+    });
+    for(const track of document.querySelectorAll('.capy-track')){
+      track.style.setProperty('--cycle','1s');
+      track.firstElementChild.append($('capyCrawler').content.cloneNode(true));
+      fitGait.observe(track);
+    }
+  }
+
+  // Only empty surfaces feed the pet. Never intercept chat controls or text selection.
+  {
+    const scene=document.querySelector('.capy-backdrop'),pet=scene.querySelector('.capy-corner');
+    const motion=matchMedia('(prefers-reduced-motion: no-preference)');
+    const reset=()=>scene.classList.remove('catching');
+    const finish=e=>{if(e.animationName==='capyCatch')reset()};
+    pet.addEventListener('animationend',finish);
+    pet.addEventListener('animationcancel',finish);
+    window.addEventListener('resize',reset);
+    document.addEventListener('click',e=>{
+      if(!e.detail||e.defaultPrevented||!e.target.matches('body,.shell,.chat,.history,#messages,#live,.empty,.composer-wrap')||
+         !motion.matches||scene.classList.contains('catching')||!pet.offsetWidth||!window.getSelection()?.isCollapsed)return;
+      const area=document.querySelector('.chat').getBoundingClientRect();
+      const half=pet.offsetWidth/2,home=pet.offsetLeft+half;
+      if(area.width<2*half)return;
+      const x=Math.max(area.left+half,Math.min(e.clientX,area.right-half));
+      // At the jump apex the orange balances just above the existing one.
+      const y=pet.offsetTop-44-pet.offsetHeight*.03-12;
+      if(y<64)return;
+      scene.style.setProperty('--x',x+'px');
+      scene.style.setProperty('--y',y+'px');
+      scene.style.setProperty('--run',(x-home)+'px');
+      scene.style.setProperty('--drift',(e.clientX-x)+'px');
+      scene.style.setProperty('--fall',(Math.max(16,Math.min(e.clientY,y-120))-y)+'px');
+      scene.classList.add('catching');
+    });
+  }
+
   function applyTheme(setting,save=true){
     if(!themeSettings.includes(setting))setting='gemini-light';
     const theme=setting,root=document.documentElement;
@@ -5578,7 +5864,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   $('stop').onclick=()=>void stopTask();
   $('cliResumeButton').onclick=()=>{
-    const info=selectedThread?.cli_resume;if(!cliBridge()||!info?.command)return;
+    const info=selectedThread?.cli_resume;if(!info?.command||(!cliBridge()&&!selectedThread?.gemini_original))return;
     const machine=multiMachine()?machineLabel():connectionState==='online'?$('connection').textContent.replace(/ 已连接$/, ''):'当前电脑';
     $('cliResumeMachine').textContent='在 '+machine+' 的终端执行，继续「'+selectedThread.title+'」。';
     $('cliResumeCommand').value=info.command;$('cliResumeStatus').textContent='';
@@ -5590,20 +5876,20 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     catch{$('cliResumeStatus').textContent='复制失败，请选中上面的命令手动复制。'}
   };
   $('importFullContinuation').onclick=()=>{
-    if(!cliBridge()||!selectedThread?.native_import_available||selectedThread.external_active)return;
+    if(!cliBridge()||!selectedThread?.native_import_available||selectedThread.gemini_original||selectedThread.external_active)return;
     if(!$('reply').value.trim()&&!composerAttachments().length){composeError('请先在输入框写下要继续做的事。');$('reply').focus();return}
     cancelRewrite();pending={kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,
       continueFrom:selectedThread.id,nativeImport:true,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value};
     void submitDirect($('importFullContinuation'),composeError,'immediate');
   };
   $('openContinuation').onclick=()=>{const found=selectedThread&&latestContinuation(selectedThread.id);if(found)void openThread(found.project,found.thread)};
-  $('send').onclick=()=>{cancelRewrite();if(canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
+  $('send').onclick=()=>{cancelRewrite();if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only&&!selectedThread.gemini_original?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',geminiOriginal:selectedThread.gemini_original===true,localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};if(fastMode()){const mode=cliBridge()?(pending.kind==='new'?'immediate':cliReplyMode()):(pending.kind==='new'?'immediate':!composerBusy()?'immediate':(fastDelivery()==='immediate'&&selectedThread.provider!=='gemini')?'immediate':'queue');void submitDirect($('send'),composeError,mode)}else showConfirmation()};
   function showConfirmation(){
     cancelRewrite();rewriteError('');
     $('confirmTarget').textContent=pending.kind==='new'?(pending.continueFrom?'新会话 · 接续「'+pending.title+'」':'新会话 · '+pending.projectName):'当前会话 · '+pending.title;
     $('confirmText').value=pending.text;$('confirmText').setCustomValidity('');
     const reply=pending.kind==='reply',claude=reply&&claudeCliReply(),direct=$('confirmDirectDelivery');
-    $('deliveryModes').classList.toggle('hidden',!reply);
+    $('deliveryModes').classList.toggle('hidden',!reply||pending.localCodex);
     direct.value=claude?'insert':'immediate';direct.nextElementSibling.textContent=claude?'直接插入':'立即执行';
     if(reply&&workspaceProvider==='multi'){
       const mode=claude?cliReplyMode():(isRunning(selectedThread)?'queue':'immediate');
@@ -5625,15 +5911,17 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(request.files?.some(file=>!file.data))throw new Error('文件仍在读取，请稍候再发送');if(request.files?.length&&!fileAttachmentsSupported)throw new Error('当前电脑的桥接尚不支持文件附件，请先更新桥接后重试');if(request.images?.some(image=>!image.data))throw new Error('图片仍在读取，请稍候再发送');if(request.images?.length&&!imagePasteSupported)throw new Error('当前电脑的桥接尚不支持图片，请先更新桥接后重试');
     const target=request.kind==='new'?{provider:projects.find(p=>p.id===request.projectId)?.provider}:findThread(request.threadId)?.thread||(selectedThread?.id===request.threadId?selectedThread:{id:request.threadId});
     const permission=cliBridge()?currentPermission(target):'full',assumed=target?.permission||'full';
-    return JSON.stringify({text:request.text,confirmed:true,mode,...thinkingPayload(request),
+    const local=request.localCodex===true;
+    if(local&&!localCodex(target))throw new Error('本地会话状态已变化，请刷新后重新发送');
+    return JSON.stringify({text:request.text,confirmed:true,mode,...(local?{codex_local:true}:thinkingPayload(request)),
       ...(request.images?.length?{images:request.images.map(({id,name,type,data})=>({id,name,type,data}))}:{}),
       ...(request.files?.length?{files:request.files.map(({id,name,type,data})=>({id,name,type,data}))}:{}),
-      ...(permission!==assumed?{permission}:{}),
-      ...(request.speedChoice??speedPayload(target?.provider,request.model||target?.model)),
-      ...(request.model?{model:request.model}:{}),
+      ...(!local&&permission!==assumed?{permission}:{}),
+      ...(local?{}:request.speedChoice??speedPayload(target?.provider,request.model||target?.model)),
+      ...(!local&&request.model?{model:request.model}:{}),
       ...(request.mentions?.length?{mentions:request.mentions}:{}),
       ...(request.continueFrom?{continue_from:request.continueFrom}:{}),
-      ...(request.nativeImport?{native_import:true}:{})});
+      ...(request.geminiOriginal?{gemini_original:true}:{}),...(request.nativeImport?{native_import:true}:{})});
   }
   // Shows an accepted submission in the conversation and starts tracking its job.
   // Desktop and Codex keep waiting replies at the composer until dispatch.
@@ -5727,6 +6015,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       request.priorUserIds=(cachedThreadEntry(request.threadId)?.messages||[])
         .filter(item=>item.role==='user'&&!item.pending&&item.text===request.text).map(item=>item.id);
     }
+    if(request.localCodex)mode='queue';
     const path=submitPath(request),body=JSON.parse(submitBody(mode,request));
     const send=nextMode=>api(path,{machine:request.source.machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,mode:nextMode})});
     const submittedEditor=$(request.source.editor);
@@ -5740,6 +6029,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(mode==='insert'){error.message='桥接不支持当前模型或直接插入方式。消息未排队，请检查桥接版本或手动选择排队。';throw error}
       if(mode!=='steer')throw error;
       data=await send('queue');
+    }finally{
+      // The local writer may change before the bridge sees the request.
+      // Restore an unacknowledged draft without replacing new text or changing threads.
+      if(!data&&request._draftClearedOnSubmit&&submissionCurrent(request)&&submittedEditor.value===''){
+        submittedEditor.value=request.source.editorText;resizeReply();refreshComposerMode();
+      }
     }
     recordAcceptedSubmission(data,request);
     // Clearing a successfully submitted editor must not depend on a background
@@ -8009,9 +8304,9 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   let sproutVerificationDraft=null,sproutPending=null,sproutSubmitting=false,sproutLoadVersion=0;
   const sproutRequests=new Map(),sproutTransfers=new Set();
   const sproutDialog=$('sproutVerificationDialog'),sproutFrame=$('sproutVerificationFrame');
-  let sproutOwner=false;
+  let sproutOwner=false,sproutCliOnly=false;
   const sproutIdentityReady=fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json()).then(d=>{
-    sproutOwner=d.username==='lipengwan267';$('sproutButton').hidden=!sproutOwner;if($('feishuButton'))$('feishuButton').hidden=sproutOwner;return sproutOwner;
+    sproutOwner=d.username==='lipengwan267';$('sproutButton').hidden=!sproutOwner;if($('feishuButton'))$('feishuButton').hidden=sproutOwner;sproutCliOnly=d.username==='yuhao';return sproutOwner||sproutCliOnly;
   }).catch(()=>false);
   window.addEventListener('message',async event=>{
     if(event.origin!=='https://research.oridock.com'||event.source!==sproutFrame.contentWindow||event.data?.type!=='sprout-viewer-ready'||!await sproutIdentityReady)return;
@@ -8036,9 +8331,9 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       }if(!data.tasks?.length)sproutTasks.textContent='选择方案，确认设备、CLI、模型后，由小助理在 sprout 项目新建验证会话。';
     }catch(e){sproutTasks.textContent='监控状态读取失败：'+e.message}
   }
-  async function openSproutPanel(){if(!await sproutIdentityReady)return;if(!sproutFrame.getAttribute('src'))sproutFrame.src='https://research.oridock.com/workanywhere-verify';else sproutFrame.contentWindow.postMessage({type:'sprout-refresh'},'https://research.oridock.com');if(!sproutDialog.open)sproutDialog.showModal();void refreshSproutTasks()}
+  async function openSproutPanel(){if(!await sproutIdentityReady)return;if(sproutCliOnly){sproutFrame.hidden=true;sproutTasks.style.maxHeight='70vh'}else if(!sproutFrame.getAttribute('src'))sproutFrame.src='https://research.oridock.com/workanywhere-verify';else sproutFrame.contentWindow.postMessage({type:'sprout-refresh'},'https://research.oridock.com');if(!sproutDialog.open)sproutDialog.showModal();void refreshSproutTasks()}
   $('sproutButton').onclick=openSproutPanel;$('sproutClose').onclick=()=>sproutDialog.close();
-  setInterval(()=>{if(sproutOwner&&!document.hidden)void refreshSproutTasks()},15000);
+  setInterval(()=>{if((sproutOwner||sproutCliOnly)&&!document.hidden)void refreshSproutTasks()},15000);
   function renderSproutConfiguration(){
     const provider=$('sproutCli').value;
     $('sproutProject').replaceChildren();
@@ -8050,7 +8345,21 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     $('sproutModelNote').textContent=available.length?'模型列表来自所选设备；此处的选择用于新建会话和后续验证轮次。':'设备未返回可选模型列表，将使用该 CLI 的默认模型。';
     $('sproutLaunchSubmit').disabled=!$('sproutProject').value||sproutSubmitting;
   }
+  const makeLab=document.createElement('button');
+  makeLab.type='button';makeLab.hidden=true;makeLab.textContent='在所选设备创建 sprout 实验项目';
+  $('sproutLaunchError').after(makeLab);
+  makeLab.onclick=async()=>{
+    const machine=$('sproutDevice').value;
+    if(!sproutCliOnly||!machine||makeLab.disabled)return;
+    makeLab.disabled=true;$('sproutDevice').disabled=true;
+    try{
+      await api('/api/codex/projects',{machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create',name:'sprout'})});
+      await loadSproutDevice();
+    }catch(e){$('sproutLaunchError').textContent=e.message}
+    finally{makeLab.disabled=false;$('sproutDevice').disabled=false}
+  };
   async function loadSproutDevice(){
+    makeLab.hidden=true;
     const version=++sproutLoadVersion,machine=$('sproutDevice').value;
     $('sproutLaunchSubmit').disabled=true;$('sproutLaunchError').textContent='读取设备项目与模型…';
     sproutTargetProjects=[];sproutTargetModels=[];$('sproutCli').replaceChildren();$('sproutProject').replaceChildren();$('sproutModel').replaceChildren();
@@ -8059,6 +8368,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(version!==sproutLoadVersion)return;
       if(results[0].status==='rejected')throw results[0].reason;
       const d=results[0].value;sproutTargetProjects=(d.projects||[]).filter(p=>String(p.name).toLowerCase()==='sprout');
+      makeLab.hidden=!(sproutCliOnly&&!sproutTargetProjects.length&&d.can_manage_projects===true);
       sproutTargetModels=results[1].status==='fulfilled'?(results[1].value.models||[]):[];
       const providers=[...new Set(sproutTargetProjects.map(p=>p.provider||'codex'))];
       for(const provider of providers)$('sproutCli').add(new Option(providerNames[provider]||provider,provider));

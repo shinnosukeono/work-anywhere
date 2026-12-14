@@ -1,6 +1,7 @@
 """Private mobile workbench API. Nginx authenticates protected routes; API is loopback-only."""
 
 import gzip
+import hashlib
 import json
 import html
 import os
@@ -442,7 +443,9 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             if p_prov not in allowed_provs:
                 continue
             raw_threads = proj.get("threads") if isinstance(proj.get("threads"), list) else []
-            my_threads = [t for t in raw_threads if isinstance(t, dict) and t.get("id") in owned]
+            # Only the owner can resume in a terminal or submit under local Codex settings.
+            my_threads = [{k: v for k, v in t.items() if k not in ("cli_resume", "can_queue_codex", "codex_local_state")}
+                          for t in raw_threads if isinstance(t, dict) and t.get("id") in owned]
             if is_guest_sandbox_project(proj.get("name", ""), sandbox):
                 entry = {
                     **proj,
@@ -591,9 +594,27 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             status, body, resource = bridge_attachment(
                 path,
                 base=machine['base'], token_file=machine['token_file'], spool=True)
+            # A pre-upgrade bridge returns 404 for /download. Only explicitly
+            # staged, short-lived files bound to this exact request qualify.
+            if resource is None and status == 404 and download and not pdf_only:
+                from urllib.parse import quote
+                key = json.dumps([self.workspace()[0], machine['id'], machine['base'], path])
+                staged = Path('/run/voiceide-downloads') / hashlib.sha256(key.encode()).hexdigest()
+                try:
+                    info = staged.stat()
+                    if info.st_size <= 20*1024*1024 and 0 <= time.time()-info.st_mtime < 86400:
+                        name = Path(parse_qs(urlsplit(path).query)['path'][0]).name
+                        resource = ('application/octet-stream', "attachment; filename*=UTF-8''"+quote(name, safe=''))
+                        body, status = staged.open('rb'), 200
+                except OSError:
+                    resource = None
             if resource is None:
                 return self.send_json(status, body)
             mime, disposition = resource
+            if download and not pdf_only:
+                mime = 'application/octet-stream'
+                if not disposition or not disposition.startswith("attachment; filename*=UTF-8''"):
+                    disposition = 'attachment'
             if raster_only and mime not in {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}:
                 body.close()
                 return self.send_json(502, {'error': '图片服务未返回可显示的栅格图片'})
@@ -677,6 +698,21 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                   cache_control: str = "no-store") -> None:
         body = path.read_bytes()
         headers = [("X-Content-Type-Options", "nosniff")]
+        if path == ROOT / "apps" / "mobile" / "index.html" and not download_name:
+            # Private browser cache; every reuse still passes Nginx authentication
+            # and checks the current file version. API/login data stays no-store.
+            cache_control = "private, no-cache"
+            etag = 'W/"' + hashlib.sha256(body).hexdigest() + '"'
+            headers.extend([("ETag", etag), ("Vary", "Cookie, Accept-Encoding")])
+            supplied = self.headers.get("If-None-Match", "")
+            validators = [value.strip().removeprefix("W/") for value in supplied.split(",")]
+            if "*" in validators or etag.removeprefix("W/") in validators:
+                self.send_response(304)
+                self.send_header("Cache-Control", cache_control)
+                for key, value in headers:
+                    self.send_header(key, value)
+                self.end_headers()
+                return
         if download_name:
             headers.append(("Content-Disposition", f'attachment; filename="{download_name}"'))
         self._write_body(200, content_type, body, cache_control, headers)
@@ -945,6 +981,18 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             if not target or len(target) > 4096: return self.send_json(400, {'error': '无效图片路径'})
             return self._serve_bridge_attachment(machine,
                 '/threads/' + image_match[1] + '/image?' + urlencode({'path': target}), raster_only=True)
+        download_match = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/download", path)
+        if download_match:
+            machine, _, error = self.machine_target()
+            if error:
+                return self.send_json(*error)
+            if machine.get('shared_share'):
+                return self.send_json(403, {'error': '团队共享设备不支持直接下载宿主机文件'})
+            target = parse_qs(url.query).get('path', [''])[0]
+            if not target or len(target)>4096:
+                return self.send_json(400, {'error': '无效文件路径'})
+            route = '/threads/' + download_match[1] + '/download?' + urlencode({'path': target})
+            return self._serve_bridge_attachment(machine, route, download=True)
         pdf_match = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/pdf", path)
         if pdf_match:
             m_chk, _, m_err = self.machine_target()
@@ -1469,6 +1517,8 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                                "/threads/" + match.group(1) + "/turns" if match else
                                "/projects/" + new_match.group(1) + "/threads")
                 if share:
+                    if payload.get("codex_local") is True:
+                        return self.send_json(403, {"error": "只有设备所有者可以从网页向本地 Codex 窗口发送消息"})
                     if match:
                         denied = self._check_shared_thread(m_chk, match.group(1))
                         if denied:

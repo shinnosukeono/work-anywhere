@@ -4,6 +4,7 @@ import json
 import copy
 import forward_delivery
 import forward_export
+import gemini_links
 import queue_edit
 import current_turn
 import os
@@ -278,6 +279,7 @@ class GeminiProvider:
                         item = {
                             "id": cid,
                             "native_id": cid,
+                            "gemini_origin": gemini_links.origin(native, row["source"] if "source" in row.keys() else ""),
                             "provider": "gemini",
                             "cwd": cwd,
                             "title": (row["title"] or "Gemini 会话").strip()[:140],
@@ -320,6 +322,8 @@ class GeminiProvider:
                         for j in self.state["jobs"].values()
                     )
                     fields = ["native_path", "cwd", "archived", "external_active"]
+                    if src.get("gemini_origin"):
+                        fields.append("gemini_origin")
                     if item.get("imported") and not active and not item.get("custom_title"):
                         fields.extend(["updated_at", "title"])
                     stale_ext = (time.time() - src["updated_at"]) > 180
@@ -410,6 +414,7 @@ class GeminiProvider:
                 waiting = any(j.get("status") == "waiting" for j in jobs)
                 active = running or waiting
                 roots[pid]["threads"].append({
+                    "session_origin": item.get("gemini_origin") if item.get("imported") else "cli",
                     "id": item["id"],
                     "title": item.get("title") or "Gemini 会话",
                     "updated_at": item.get("updated_at") or 0,

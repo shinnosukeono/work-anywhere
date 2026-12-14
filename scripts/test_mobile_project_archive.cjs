@@ -105,7 +105,7 @@ async function sidebar(browser,kind){
  assert.deepEqual(await page.locator('#runningTasks .thread-title').allTextContents(),['Task 7'],label+'a running task of an archived project shows under 正在运行');
  assert.equal(await foldLabel(),'已归档 · 1','P7 has no task left to list, so its group drops out of the count');
 
- await page.fill('#sessionSearch','Task 3');
+ await page.click('#sessionSearchToggle');await page.fill('#sessionSearch','Task 3');
  assert.deepEqual(await page.locator('#searchResults .thread-title').allTextContents(),['Task 3'],label+'search reaches archived projects');
  assert.equal(await fold().count(),0,label+'search results replace the groups');
  await page.fill('#sessionSearch','');
@@ -313,10 +313,10 @@ async function actions(browser,kind){
  }
 
  // Search results and session cards have no archive menu.
- await page.fill('#sessionSearch','Task');
+ await page.click('#sessionSearchToggle');await page.fill('#sessionSearch','Task');
  await rightClick(page.locator('#searchResults .thread').first());
  assert.equal(await menu.isVisible(),false,label+'no menu on search results');
- await page.keyboard.press('Escape');await page.fill('#sessionSearch','');
+ await page.locator('#sessionSearch').press('Escape');
  await page.close();
 
  // Phones: slide a row left to uncover its button.
@@ -365,7 +365,7 @@ async function actions(browser,kind){
  assert.equal(await group('P5').evaluate(e=>e.open),false,label+'without opening the project');
  assert.equal(await page.locator('.project-archive').evaluateAll(list=>list.filter(e=>e.getBoundingClientRect().width>2).length),0,label+'a tapped row shows no hover 归档 button: phones slide');
  await drag('P5',-120);
- await tap(page.locator('#sessionSearch'));
+ await tap(page.locator('#sessionSearchToggle'));
  assert.equal(await shift('P5'),0,label+'tapping elsewhere closes the open row');
  await drag('P5',-120);
  await page.evaluate(()=>$('projects').dispatchEvent(new Event('scroll')));await page.waitForTimeout(260);

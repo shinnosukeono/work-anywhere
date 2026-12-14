@@ -314,6 +314,119 @@ for line in sys.stdin:
                 self.assertEqual(path.read_text(), 'native history stays intact')
                 self.assertEqual(next(t for p in b.snapshot()['projects'] for t in p['threads'] if t['id'] == tid)['title'], expected)
 
+    def test_codex_name_uses_native_id_retries_after_restart_and_follows_local_rename(self):
+        b = self.bridge
+        native_id = '01020304-1234-7000-8888-000000000001'
+        path = b.ROOT / 'rollout.jsonl'
+        path.write_text('history')
+        new = self._codex_thread(native_id=native_id, native_path=str(path), resumable=True, local_open=True)
+        tid = new['thread_id']
+        b.STATE['jobs'][new['job_id']]['status'] = 'completed'
+        request = self._bridge_server()
+        def listing():
+            return next(t for p in b.snapshot()['projects'] for t in p['threads'] if t['id'] == tid)
+        with patch.object(b.native_sessions, 'codex_binary', return_value='codex'), \
+                patch.object(b.codex_native, 'rpc_call') as rpc:
+            request('/threads/' + tid + '/rename', {'title': '  Mataria A1  '})
+            self.assertTrue(listing()['codex_name_pending'])
+            rpc.side_effect = b.codex_native.CodexRpcError('offline')
+            self.assertTrue(b.sync_codex_names())
+            rpc.assert_called_once_with('codex', 'thread/name/set',
+                                        {'threadId':native_id, 'name':'Mataria A1'}, timeout=6)
+            b.STATE = json.loads(b.STATE_FILE.read_text())
+            self.assertTrue(listing()['codex_name_pending'])
+            source = self._native_source('codex', native_id, path)
+            rpc.side_effect = None
+            def stale_scan():
+                self.assertFalse(b.sync_codex_names())
+                return [{**source, 'codex_named': True, 'title': 'stale'}]
+            with patch.object(b.native_sessions, 'discover', side_effect=stale_scan):
+                b.refresh_native()
+            self.assertNotIn('codex_name_pending', listing())
+            self.assertEqual(listing()['title'], 'Mataria A1')
+            # A terminal rename may happen before the next four-second scan.
+            self._discover({**source, 'codex_named': True, 'title': '终端改名'})
+            self.assertEqual(listing()['title'], '终端改名')
+            self._discover(source)
+            self.assertEqual(listing()['title'], '终端改名', 'a fallback prompt is not a rename')
+            self.assertEqual(set(b.STATE['threads']), {tid})
+            b.sync_codex_names()
+            self.assertEqual(rpc.call_count, 2)
+            self.assertEqual(path.read_text(), 'history')
+
+    def test_codex_name_concurrent_edit_preserves_latest_target_without_blocking_bridge(self):
+        b = self.bridge
+        native_id = '01020304-1234-7000-8888-000000000002'
+        tid = self._codex_thread(native_id=native_id, resumable=True)['thread_id']
+        b.rename_thread(tid, 'first')
+        def during_rpc(*args, **kwargs):
+            update = threading.Thread(target=b.rename_thread, args=(tid, 'second'), daemon=True)
+            update.start()
+            update.join(timeout=2)
+            self.assertFalse(update.is_alive(), 'RPC must not block a simultaneous rename')
+        with patch.object(b.native_sessions, 'codex_binary', return_value='codex'), \
+                patch.object(b.codex_native, 'rpc_call', side_effect=during_rpc) as rpc:
+            b.sync_codex_names()
+            self.assertTrue(b.STATE['threads'][tid]['codex_name_pending'])
+            rpc.side_effect = None
+            b.sync_codex_names()
+            self.assertEqual([c.args[2]['name'] for c in rpc.call_args_list], ['first', 'second'])
+            self.assertNotIn('codex_name_pending', b.STATE['threads'][tid])
+
+    def test_codex_empty_session_and_non_codex_names_do_not_write_native_records(self):
+        b = self.bridge
+        b.MULTI = True
+        with b.LOCK:
+            empty = b.create_thread({'title':'Name'}, {'provider':'codex','root':str(b.ROOT)})
+        b.rename_thread(empty['thread_id'], 'Name 2')
+        b.rename_thread(self.submit()['thread_id'], 'Claude name')
+        self._codex_thread(native_id='01020304-1234-7000-8888-000000000003', resumable=True)
+        with patch.object(b.codex_native, 'rpc_call') as rpc:
+            b.sync_codex_names()
+            rpc.assert_not_called()
+        self.assertFalse(any(t.get('cli_resume') for p in b.snapshot()['projects'] for t in p['threads']))
+
+    def test_codex_existing_web_alias_needs_explicit_save_to_replace_a_different_cli_name(self):
+        b = self.bridge
+        native_id = '01020304-1234-7000-8888-000000000006'
+        path = b.ROOT / 'rollout.jsonl'
+        path.touch()
+        new = self._codex_thread(native_id=native_id, resumable=True, title='Web name', title_override='Web name')
+        tid = new['thread_id']
+        source = self._native_source('codex', native_id, path)
+        self._discover({**source, 'codex_named':True, 'title':'CLI name'})
+        with patch.object(b.native_sessions, 'codex_binary', return_value='codex'), \
+                patch.object(b.codex_native, 'rpc_call') as rpc:
+            b.sync_codex_names()
+            rpc.assert_not_called()
+            self.assertEqual(b.STATE['threads'][tid]['title'], 'Web name')
+            b.rename_thread(tid, 'Web name')
+            b.sync_codex_names()
+            rpc.assert_called_once_with('codex', 'thread/name/set',
+                                        {'threadId':native_id, 'name':'Web name'}, timeout=6)
+
+    def test_codex_resume_command_uses_real_id_and_only_available_records(self):
+        import shlex
+        b = self.bridge
+        cwd = b.ROOT / "space ' and $(foo)"
+        cwd.mkdir()
+        path = cwd / 'record.jsonl'
+        path.touch()
+        native_id = '01020304-1234-7000-8888-000000000004'
+        new = self._codex_thread(native_id=native_id, native_path=str(path), resumable=True, cwd=str(cwd))
+        item = b.STATE['threads'][new['thread_id']]
+        def listing():
+            return next(t for p in b.snapshot()['projects'] for t in p['threads'] if t['id'] == item['id'])
+        self.assertNotIn('cli_resume', listing(), 'do not race queued turns')
+        b.STATE['jobs'][new['job_id']]['status'] = 'completed'
+        info = listing()['cli_resume']
+        self.assertEqual(info['session_id'], native_id)
+        self.assertEqual(shlex.split(info['command']), ['cd', '--', str(cwd), '&&', 'codex', 'resume', native_id])
+        for changes in ({'archived':True}, {'resumable':False}, {'native_id':None}, {'native_id':'other; echo test'}):
+            self.assertIsNone(b.codex_cli_resume({**item, **changes}))
+        path.unlink()
+        self.assertNotIn('cli_resume', listing())
+
     def test_rename_rejects_invalid_titles_and_unknown_threads(self):
         b = self.bridge
         tid = self.submit()['thread_id']
@@ -740,6 +853,69 @@ for line in sys.stdin:
                                         'resumable': True, 'imported': True, 'desktop_only': True, 'messages': [],
                                         'native_path': str(native_path), 'archived': False, 'external_active': False}
         return log_dir / 'transcript.jsonl'
+
+    def test_new_web_threads_use_cli_for_all_providers_including_legacy_records(self):
+        b = self.bridge
+        b.MULTI = b.GEMINI = True
+        models = [{'provider': provider, 'id': 'default'} for provider in ('claude','codex','gemini')]
+        with patch.object(b, 'model_catalog', return_value=models):
+            for model in models:
+                project = {'provider': model['provider'], 'root': str(b.ROOT)}
+                with b.LOCK:
+                    named = b.create_thread({'title': 'Example'}, project)
+                    sent = b.submit(None, {'text': 'First', 'confirmed': True}, project)
+                for result in (sent, named):
+                    item = b.STATE['threads'][result['thread_id']]
+                    self.assertEqual(item['session_origin'], 'cli')
+                b.STATE['threads'][named['thread_id']]['session_origin'] = 'web'
+        rows = [t for p in b.snapshot()['projects'] for t in p['threads']]
+        self.assertEqual(len(rows), 6)
+        self.assertEqual({row['session_origin'] for row in rows}, {'cli'})
+
+    def test_origin_survives_native_refresh_for_imported_and_web_threads(self):
+        b = self.bridge
+        tid = self.submit()['thread_id']
+        b.MULTI = True
+        def origins():
+            return {t['id']:t.get('session_origin') for p in b.snapshot()['projects'] for t in p['threads']}
+        self.assertEqual(origins()[tid], 'cli')
+        rows = []
+        for ident, origin in [(tid, 'cli'), ('other', 'plugin')]:
+            rows.append(dict(id=ident, native_id=ident, cwd=str(b.ROOT), provider='claude', session_origin=origin,
+                             title='Example', updated_at=10, model='default', resumable=True, archived=False,
+                             native_path=str(b.ROOT/'config.json'), external_active=False))
+        with patch.object(b.native_sessions, 'discover', return_value=rows):
+            b.refresh_native()
+            b.refresh_native()
+        self.assertEqual(origins()[tid], 'cli')
+        self.assertEqual(origins()['other'], 'plugin')
+
+    def test_editor_resume_keeps_native_identity_and_refuses_stale_jobs(self):
+        b = self.bridge
+        b.GEMINI = True
+        b.CONFIG['gemini'] = 'agy'
+        self._desktop_gemini_thread()
+        item = b.STATE['threads']['desk-1']
+        payload = {'text': 'hello', 'confirmed': True, 'gemini_original': True}
+        with patch.object(b.gemini_shared, 'supported', return_value=True):
+            listed = next(t for p in b.snapshot()['projects'] for t in p['threads'] if t['id'] == 'desk-1')
+            self.assertTrue(listed['gemini_original'])
+            self.assertIn('gemini_shared.py', listed['cli_resume']['command'])
+            item['external_active'] = True
+            with self.assertRaisesRegex(RuntimeError, '运行'):
+                b.post_turn('desk-1', payload)
+            item['external_active'] = False
+            accepted = b.post_turn('desk-1', payload)
+            job = b.STATE['jobs'][accepted['job_id']]
+            self.assertEqual(job['gemini_original_id'], 'desk-1')
+            self.assertEqual(set(b.STATE['threads']), {'desk-1'})
+            item['native_id'] = 'changed'
+            with patch.object(b.subprocess, 'Popen') as launch:
+                b.execute(job)
+                launch.assert_not_called()
+            self.assertEqual(job['status'], 'failed')
+            self.assertIn('原会话', job['error'])
+            self.assertTrue(item['resumable'])
 
     def test_gemini_threads_carry_the_history_format(self):
         # The page replaces its saved copy of a session when the bridge reads that history differently.
@@ -2379,6 +2555,159 @@ for line in sys.stdin:
             self.submit(new['thread_id'], mode='queue')
         self.assertEqual(b.codex_error('thread codex-busy already has an active writer'), b.CODEX_OPEN_ELSEWHERE)
 
+    def _local_codex(self, **changes):
+        b = self.bridge
+        path = b.ROOT / 'original.jsonl'
+        path.write_text('')
+        row = dict(native_id='01a255f2-1111-7111-8111-111111111111', native_path=str(path), resumable=True,
+                   local_open=True, permission='ask', model='local-model', codex_queue_available=True)
+        new = self._codex_thread(**{**row, **changes})
+        b.STATE['jobs'][new['job_id']]['status'] = 'completed'
+        for name, value in [('codex_binary', 'synthetic-codex'), ('codex_queue_available', True), ('codex_thread_open', True)]:
+            mock = patch.object(b.native_sessions, name, return_value=value)
+            mock.start()
+            self.addCleanup(mock.stop)
+        return new['thread_id']
+
+    def test_codex_local_handoff_preserves_owner_and_recovers_without_replaying(self):
+        b = self.bridge
+        tid = self._local_codex(external_active=True)
+        item = b.STATE['threads'][tid]
+
+        def listed():
+            return next(t for p in b.snapshot()['projects'] for t in p['threads'] if t['id'] == tid)
+
+        self.assertTrue(listed()['can_queue_codex'])
+        self.assertNotIn('can_fork_codex', listed())
+        first = self.submit(tid, mode='queue', codex_local=True)
+        second = self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        self.assertEqual(job['id'], first['job_id'])
+        self.assertEqual(first['thread_id'], tid)
+        receipt = b.attachment_client_id(job['id'])
+        with patch.object(b.codex_native, 'rpc_call', return_value={
+                'queuedSubmission': {'id': 'submission', 'clientUserMessageId': receipt}}) as rpc:
+            b.execute(job)
+            rpc.assert_called_once_with('synthetic-codex', 'thread/queue/add', {
+                'threadId': item['native_id'], 'clientUserMessageId': receipt,
+                'input': [{'type': 'text', 'text': 'hello'}]})
+            self.assertEqual(listed()['codex_local_state'], 'queued')
+            self.assertFalse(listed()['can_stop_current'])
+            self.assertIsNone(b.claim_job())
+            self.assertEqual(item['permission'], 'ask')
+            self.assertEqual(item['model'], 'local-model')
+            self.assertFalse(item['messages'])
+            b.fail_interrupted_jobs()
+            self.assertEqual(job['status'], 'running')
+            with patch.object(b.native_sessions, 'codex_queue_status',
+                              side_effect=[('inProgress', 'turn'), ('completed', 'turn')]) as status:
+                b.poll_codex_local_jobs()
+                status.assert_called_once_with(item['native_id'], receipt, None, item['native_path'])
+                self.assertEqual(listed()['codex_local_state'], 'inProgress')
+                b.poll_codex_local_jobs()
+                status.assert_called_with(item['native_id'], receipt, 'turn', item['native_path'])
+            self.assertEqual(job['status'], 'completed')
+            self.assertEqual(rpc.call_count, 1)
+            with b.LOCK:
+                self.assertEqual(b.claim_job()['id'], second['job_id'])
+            self.assertEqual(list(b.STATE['threads']), [tid])
+
+    def test_codex_local_handoff_requires_opt_in_and_current_owner(self):
+        b = self.bridge
+        tid = self._local_codex()
+        for options in ({}, {'codex_local': True, 'permission': 'ask'}, {'codex_local': True, 'mode': 'steer'}):
+            with self.assertRaises((RuntimeError, ValueError)):
+                self.submit(tid, **{'mode': 'queue', **options})
+        with patch.object(b.native_sessions, 'codex_thread_open', return_value=False), self.assertRaises(RuntimeError):
+            self.submit(tid, mode='queue', codex_local=True)
+        self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        with patch.object(b.native_sessions, 'codex_thread_open', return_value=False), patch.object(b.codex_native, 'rpc_call') as rpc:
+            b.execute(job)
+            self.assertEqual(job['status'], 'failed')
+            rpc.assert_not_called()
+            self.assertNotIn('codex_local', b.STATE['jobs'][self.submit(tid)['job_id']])
+
+    def test_codex_local_rollout_only_owner_and_recovery_do_not_resend(self):
+        b = self.bridge
+        tid = self._local_codex()
+        item = b.STATE['threads'][tid]
+        path = Path(item['native_path'])
+        self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        client = b.attachment_client_id(job['id'])
+        job.update(codex_local_state='queued', receipt_missing_since=time.time() - 600)
+
+        def event(**payload):
+            with path.open('a') as f:
+                f.write(json.dumps({'type': 'event_msg', 'payload': payload}) + '\n')
+
+        with patch.object(b.codex_native, 'rpc_call') as rpc, \
+                patch.object(b.native_sessions, '_codex_sqlite_status', return_value=('missing', None)):
+            event(type='task_started', turn_id='local')
+            event(type='user_message', client_id=client)
+            b.poll_codex_local_jobs()
+            self.assertEqual((job['status'], job['codex_local_state']), ('running', 'inProgress'))
+            self.assertNotIn('receipt_missing_since', job)
+            self.assertEqual(job['codex_local_turn'], 'local')
+            # An old bridge timed out while this same submission was still executing.
+            job.update(status='failed', error=b.CODEX_RECEIPT_UNKNOWN, codex_local_state='queued',
+                       receipt_missing_since=time.time() - 600)
+            job.pop('codex_local_turn')
+            b.fail_interrupted_jobs()
+            b.poll_codex_local_jobs(recheck_uncertain=True)
+            self.assertEqual(job['status'], 'failed')
+            event(type='task_complete', turn_id='local')
+            b.poll_codex_local_jobs(recheck_uncertain=True)
+            self.assertEqual((job['status'], job['codex_local_turn']), ('completed', 'local'))
+            self.assertNotIn('error', job)
+            self.assertNotIn('receipt_missing_since', job)
+            saved = json.loads((b.ROOT / 'state.json').read_text())['jobs'][job['id']]
+            self.assertEqual(saved['status'], 'completed')
+            job.update(status='failed', error='real failure')
+            b.poll_codex_local_jobs(recheck_uncertain=True)
+            self.assertEqual(job['error'], 'real failure')
+            self.assertIsNone(b.claim_job())
+            rpc.assert_not_called()
+
+    def test_codex_local_stale_turn_does_not_block_the_thread_forever(self):
+        b = self.bridge
+        tid = self._local_codex()
+        self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        job.update(codex_local_state='inProgress', codex_local_turn='lost')
+        with patch.object(b.native_sessions, 'codex_thread_open', return_value=False), \
+                patch.object(b.native_sessions, 'codex_queue_status', return_value=('inProgress', 'lost')):
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['status'], 'running')
+            job['receipt_missing_since'] -= 31
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['status'], 'failed')
+            self.assertIn('未能确认', job['error'])
+
+    def test_codex_local_lost_ack_checks_history_without_resending(self):
+        b = self.bridge
+        tid = self._local_codex()
+        self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        with patch.object(b.codex_native, 'rpc_call', side_effect=RuntimeError('disconnected')) as rpc, \
+                patch.object(b.native_sessions, 'codex_queue_status', side_effect=[
+                    ('missing', None), ('queued', None), ('interrupted', 'turn')]):
+            b.execute(job)
+            self.assertEqual(job['codex_local_state'], 'checking')
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['status'], 'running')
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['codex_local_state'], 'queued')
+            b.poll_codex_local_jobs()
+            self.assertEqual(job['status'], 'cancelled')
+            self.assertEqual(rpc.call_count, 1)
+
     def test_codex_continue_only_forks_idle_native_thread_without_sending(self):
         b = self.bridge
         path = b.ROOT / 'source.jsonl'
@@ -2404,6 +2733,7 @@ for line in sys.stdin:
             self.assertEqual(b.STATE['threads'][branch]['permission'], 'ask')
             self.assertEqual([r['text'] for r in b.native_sessions.history(b.STATE['threads'][branch])], ['before'])
             self.assertEqual(b.STATE['threads'][branch]['continued_from'], tid)
+            self.assertTrue(b.STATE['threads'][branch]['codex_name_pending'])
             self.assertEqual([c.args[1] for c in rpc.call_args_list], ['thread/turns/list', 'thread/fork'])
             self.assertEqual(rpc.call_args.args[2]['lastTurnId'], 'last')
             self.assertTrue(rpc.call_args.args[2]['deferGoalContinuation'])
@@ -3770,8 +4100,9 @@ for line in sys.stdin:
         b.MULTI = True
         request = self._bridge_server()
         tid = self._new_session(request, 'codex', {'title': '交易日志'})[1]['thread_id']
+        native_id = '01020304-1234-7000-8888-000000000005'
         def replies(msg):
-            return {'initialize': [{'id': 1, 'result': {}}], 'thread/start': [{'id': 2, 'result': {'thread': {'id': 'codex-new'}}}],
+            return {'initialize': [{'id': 1, 'result': {}}], 'thread/start': [{'id': 2, 'result': {'thread': {'id': native_id}}}],
                     'turn/start': [{'id': 3, 'result': {'turn': {'id': 't'}}},
                                    {'method': 'turn/completed', 'params': {'turn': {'id': 't', 'status': 'completed'}}}]}.get(msg.get('method'), [])
         Process, written = self._scripted_process(replies)
@@ -3789,8 +4120,13 @@ for line in sys.stdin:
         turn = next(m for m in written if m.get('method') == 'turn/start')['params']
         self.assertEqual(turn['input'], [{'type': 'text', 'text': '整理交易日志\n按日期'}])
         self.assertEqual(b.STATE['jobs'][sent['job_id']]['status'], 'completed')
-        self.assertEqual(b.STATE['threads'][tid]['native_id'], 'codex-new')
-        self._discover(self._native_source('codex', 'codex-new', rollout))
+        self.assertEqual(b.STATE['threads'][tid]['native_id'], native_id)
+        with patch.object(b.native_sessions, 'codex_binary', return_value='codex'), \
+                patch.object(b.codex_native, 'rpc_call') as rpc:
+            b.sync_codex_names()
+            rpc.assert_called_once_with('codex', 'thread/name/set',
+                                        {'threadId':native_id, 'name':'交易日志'}, timeout=6)
+        self._discover(self._native_source('codex', native_id, rollout))
         self.assertEqual(list(b.STATE['threads']), [tid], 'the Codex thread is not listed twice')
         self.assertEqual(b.STATE['threads'][tid]['title'], '交易日志')
         self.assertEqual(b.STATE['threads'][tid]['native_path'], str(rollout))

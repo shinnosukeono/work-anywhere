@@ -1,4 +1,6 @@
 """Read the Linux user's native Claude/Codex sessions without modifying their stores."""
+import codex_native
+import gemini_links
 import question_replies
 import json
 from image_attachments import attachment_message_id
@@ -345,6 +347,150 @@ def codex_command(item):
     return None
 
 
+@lru_cache(maxsize=4)
+def _has_codex_queue(binary, _modified):
+    # This API is experimental. Check the installed binary, not a version threshold.
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([binary, 'app-server', 'generate-json-schema', '--experimental', '--out', folder],
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+            schema = json.loads((Path(folder) / 'v2/ThreadQueueAddParams.json').read_bytes())
+            return {'threadId', 'clientUserMessageId', 'input'} <= schema.get('properties', {}).keys()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def codex_queue_available():
+    home = HOME / '.codex'
+    try:
+        if (Path(os.environ.get('CODEX_HOME') or home).resolve() != home.resolve()
+                or not all((home / db).is_file() for db in ('thread_history_1.sqlite', 'queue_1.sqlite'))):
+            return False
+        binary = codex_binary()
+        return _has_codex_queue(binary, Path(binary).stat().st_mtime_ns)
+    except (OSError, RuntimeError):
+        return False
+
+
+class _CodexReceipts:
+    """Tail a single append-only rollout. Cache IDs and statuses only, never user text."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.reset()
+
+    def reset(self):
+        self.signature = self.current = None
+        self.offset = 0
+        self.clients = {}
+        self.turns = {}
+        self.foreign = False
+
+    def observe(self, row, thread_id):
+        kind, event = row.get('type'), row.get('payload')
+        if not isinstance(event, dict):
+            return
+        if kind == 'session_meta':
+            self.foreign = event.get('id') != thread_id
+            if self.foreign:
+                self.current = None
+            return
+        if self.foreign or kind not in ('turn_context', 'event_msg'):
+            return
+        typ, turn = event.get('type'), event.get('turn_id')
+        if not isinstance(turn, str) or not turn:
+            turn = None
+        if kind == 'turn_context' or typ in ('task_started', 'turn_started'):
+            self.current = turn
+        elif typ in ('user_message', 'item_completed'):
+            item = event if typ == 'user_message' else event.get('item')
+            if not isinstance(item, dict) or item.get('type') not in ('user_message', 'UserMessage'):
+                return
+            client = item.get('client_id')
+            turn = turn or self.current
+            # Duplicate emission of one user item must not move its receipt to a later turn.
+            if turn and attachment_message_id(client) and client not in self.clients:
+                self.clients[client] = turn
+                self.turns.setdefault(turn, 'inProgress')
+        elif typ in ('task_complete', 'turn_aborted', 'turn_failed'):
+            # Only an explicit end of the matching turn can confirm its outcome.
+            if self.turns.get(turn) == 'inProgress':
+                self.turns[turn] = {'task_complete': 'completed', 'turn_aborted': 'interrupted',
+                                    'turn_failed': 'failed'}[typ]
+            if not turn or turn == self.current:
+                self.current = None
+
+    def read(self, path, thread_id, client_id, turn_id):
+        with self.lock, path.open('rb') as f:
+            stat = os.fstat(f.fileno())
+            sig = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            if self.signature != sig:
+                if self.signature and (self.signature[:2] != sig[:2] or stat.st_size <= self.signature[2]):
+                    self.reset()
+                f.seek(self.offset)
+                for line in f:
+                    if not line.endswith(b'\n'):
+                        break  # The writer may still be appending this record.
+                    self.offset += len(line)
+                    if not any(key in line for key in (b'"session_meta"', b'"turn_context"', b'"event_msg"')):
+                        continue
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(row, dict):
+                        self.observe(row, thread_id)
+                self.signature = sig
+            turn = self.clients.get(client_id)
+            if turn and (not turn_id or turn_id == turn):
+                return self.turns[turn], turn
+
+
+@lru_cache(maxsize=32)
+def _codex_receipts(path, thread_id):
+    return _CodexReceipts()
+
+
+def codex_queue_status(thread_id, client_id, turn_id=None, rollout_path=None):
+    """Some Codex owners consume queued messages but record turns only in JSONL."""
+    try:
+        state, turn = _codex_sqlite_status(thread_id, client_id, turn_id)
+    except (OSError, sqlite3.Error):
+        state, turn = 'unavailable', None
+    if rollout_path and state in ('missing', 'unavailable', 'inProgress'):
+        path = Path(rollout_path)
+        try:
+            receipt = _codex_receipts(path, thread_id).read(path, thread_id, client_id, turn or turn_id)
+        except OSError:
+            receipt = None
+        if receipt:
+            return receipt
+    return state, turn
+
+
+def _codex_sqlite_status(thread_id, client_id, turn_id=None):
+    """Read the owner's receipt. The most recent turn could belong to the local user."""
+    home = HOME / '.codex'
+    with closing(sqlite3.connect((home / 'thread_history_1.sqlite').as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
+        if turn_id:
+            row = db.execute('SELECT status,turn_id FROM thread_turns WHERE thread_id=? AND turn_id=?',
+                             (thread_id, turn_id)).fetchone()
+        else:
+            row = db.execute(
+                "SELECT t.status,t.turn_id FROM thread_items i JOIN thread_turns t "
+                "ON t.thread_id=i.thread_id AND t.turn_id=i.turn_id "
+                "WHERE i.thread_id=? AND i.item_type='userMessage' AND json_extract(i.item_json,'$.clientId')=? "
+                "ORDER BY i.rollout_ordinal DESC LIMIT 1", (thread_id, client_id)).fetchone()
+        if row:
+            return row
+    with closing(sqlite3.connect((home / 'queue_1.sqlite').as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
+        queued = db.execute("SELECT 1 FROM queued_items WHERE thread_id=? "
+                            "AND json_extract(payload_json,'$.UserInput.client_id')=? LIMIT 1",
+                            (thread_id, client_id)).fetchone()
+    # Taking an item and persisting its turn are separate commits in different databases.
+    return ('queued' if queued else 'missing'), None
+
+
 def codex_thread_open(thread_id):
     """Probe an existing OS writer lock; the native RPC remains authoritative.
 
@@ -541,6 +687,11 @@ def last_transcript_message(path, provider):
 
 
 PASTED = re.compile(r'</?pasted_content[^>]*>')
+CLAUDE_ORIGINS = {
+    'claude-vscode': 'plugin', 'vscode': 'plugin', 'claude-jetbrains': 'plugin',
+    'cli': 'cli', 'sdk-cli': 'cli',
+    'desktop': 'desktop', 'claude-desktop': 'desktop', 'claude-code-desktop': 'desktop',
+}
 CLAUDE_META = {}  # path -> what has been read of a session file so far, see claude_metadata()
 
 
@@ -577,6 +728,9 @@ def claude_metadata(path):
             state['relocated'] = allowed_root(row.get('relocatedCwd')) or state['relocated']
         if row.get('isSidechain'):
             continue
+        # Freeze the first real turn even when an old log has no origin information.
+        if kind in ('user', 'assistant') and not row.get('isMeta') and 'session_origin' not in state:
+            state['session_origin'] = CLAUDE_ORIGINS.get(str(row.get('entrypoint') or '').lower())
         state['cwd'] = state['cwd'] or allowed_root(row.get('cwd'))
         if kind == 'user' and not row.get('isMeta') and not state['title']:
             text = claude_text(row)
@@ -592,6 +746,8 @@ def claude_metadata(path):
     value = {'id': path.stem, 'native_id': path.stem, 'provider': 'claude', 'cwd': cwd,
              'title': title, 'updated_at': stat.st_mtime, 'model': 'default', 'resumable': True,
              'native_path': str(path), 'archived': False}
+    if state.get('session_origin'):
+        value['session_origin'] = state['session_origin']
     CACHE[str(path)] = (signature, value)
     return dict(value)
 
@@ -615,6 +771,21 @@ def local_claude_sessions():
             continue  # this bridge's own run, or the pid now belongs to another process
         found[session] = found.get(session, False) or entry.get('status') == 'busy'
     return found
+
+
+@lru_cache(maxsize=2)
+def _codex_index_names(path, signature):
+    # Legacy rollouts keep explicit names in this append-only index, not threads.name.
+    names = {}
+    with path.open(encoding='utf-8', errors='replace') as handle:
+        for line in handle:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue  # including a partial last line during a rename
+            if isinstance(entry, dict) and isinstance(entry.get('id'), str) and isinstance(entry.get('thread_name'), str):
+                names[entry['id']] = entry['thread_name'].strip()
+    return names
 
 
 def discover():
@@ -643,6 +814,12 @@ def discover():
             CACHE.pop(stale, None)
     state = HOME / '.codex/state_5.sqlite'
     if state.exists():
+        index = state.with_name('session_index.jsonl')
+        try:
+            stamp = index.stat()
+            indexed_names = _codex_index_names(index, (stamp.st_ino, stamp.st_size, stamp.st_mtime_ns))
+        except OSError:
+            indexed_names = {}
         try:
             with closing(sqlite3.connect(state.as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
                 db.row_factory = sqlite3.Row
@@ -661,9 +838,12 @@ def discover():
                         except OSError:
                             pass
                     # The name the VS Code sidebar shows when there is one, else the first prompt; one line either way.
-                    title = codex_user_text((named and row['name']) or row['title'] or '').strip()
+                    name = ((named and row['name']) or indexed_names.get(row['id']) or '').strip()
+                    title = name or codex_user_text(row['title'] or '').strip()
                     found.append({'id': row['id'], 'native_id': row['id'], 'provider': 'codex', 'cwd': cwd,
-                                  'title': title.splitlines()[0][:100] if title else 'Codex 会话', 'updated_at': updated,
+                                  'title': title.splitlines()[0][:200 if name else 100] if title else 'Codex 会话',
+                                  'session_origin': codex_native.session_origin(row['id'], row['source'], rollout_path),
+                                  'codex_named': bool(name), 'updated_at': updated,
                                   'model': row['model'] or 'default', 'resumable': True, 'archived': bool(row['archived']),
                                   'native_path': rollout_path, 'external_active': False,
                                   'native_last_message_at': last_transcript_message(rollout_path, 'codex'),
@@ -1052,6 +1232,24 @@ def codex_fork_history(source, branch):
     return parents
 
 
+def codex_completed_user(done, messages, questions):
+    # Newer Codex writes the receipt on item_completed after the response_item.
+    # Keep separate submissions with identical text and handle image-only input.
+    if done.get('type') != 'UserMessage':
+        return False
+    receipt = attachment_message_id(done.get('client_id'))
+    if not receipt:
+        return False
+    text = codex_user_text(done.get('content'), questions)[:30000]
+    last = messages[-1] if messages else {}
+    if last.get('id') == receipt:
+        return True
+    if last.get('role') == 'user' and ':line:' in last['id'] and last.get('text') == text:
+        messages.pop()
+    messages.append({'id': receipt, 'role': 'user', 'text': text, 'phase': None})
+    return True
+
+
 def codex_rollout(path, session_id, limit=None):
     records = []
     user_events = False
@@ -1089,6 +1287,8 @@ def codex_rollout(path, session_id, limit=None):
                 records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已中断', 'phase': 'turn_interrupted'})
             elif row.get('type') == 'event_msg' and typ == 'item_completed':
                 done = payload.get('item') or {}
+                if codex_completed_user(done, records, questions):
+                    continue
                 text = codex_command(done)
                 if text and done.get('id'):
                     records.append({'id': 'cmd:' + str(done['id']), 'role': 'command', 'text': text, 'phase': 'command'})
@@ -1285,6 +1485,7 @@ def _gemini_first_prompt(transcript):
 
 def gemini_discover():
     found = {}
+    aliases = {}
     # Desktop and CLI share IDs, but have separate on-disk stores. The agy CLI the bridge
     # runs can only resume its own store's conversations ("trajectory not found" otherwise).
     for directory in ['antigravity', GEMINI_CLI_STORE]:
@@ -1306,6 +1507,11 @@ def gemini_discover():
                     if not cwd:
                         continue
                     updated = timestamp(row['last_modified_time'])
+                    # Ignore the editor's mirrored summary for a shared CLI file, but
+                    # retain its latest activity so the web cannot race an editor turn.
+                    if directory == 'antigravity' and gemini_links.alias_target(native):
+                        aliases[row['conversation_id']] = (updated, row['status'], row['title'])
+                        continue
                     transcript = base / 'brain' / row['conversation_id'] / '.system_generated' / 'logs' / 'transcript.jsonl'
                     try:
                         if transcript.is_file():
@@ -1322,8 +1528,18 @@ def gemini_discover():
                              'model': 'default', 'resumable': True, 'native_path': str(native), 'archived': False,
                              'native_last_message_at': max(last_transcript_message(transcript, 'gemini'),
                                                            timestamp(row['last_user_input_time']) if 'last_user_input_time' in row.keys() else 0),
+                             'gemini_origin': gemini_links.origin(native, row['source'] if 'source' in row.keys() else ''),
+                             'editor_link_ready': row['status'] == 'CASCADE_RUN_STATUS_IDLE' and
+                                                  'not_fully_idle' in row.keys() and row['not_fully_idle'] == 0,
                              'desktop_only': directory != GEMINI_CLI_STORE,
                              'external_active': running}
+                    alias = aliases.get(value['id'])
+                    if alias and alias[0] >= timestamp(row['last_modified_time']):
+                        value['updated_at'] = max(updated, alias[0])
+                        value['title'] = alias[2] or value['title']
+                        value['external_active'] = running or (
+                            alias[1] in ('CASCADE_RUN_STATUS_RUNNING', 'CASCADE_RUN_STATUS_PENDING')
+                            and time.time() - value['updated_at'] < CODEX_TURN_SILENCE_LIMIT)
                     previous = found.get(value['id'])
                     if previous is None or previous['updated_at'] < value['updated_at']:
                         found[value['id']] = value
@@ -1719,6 +1935,8 @@ def _parse_codex_tail_lines(lines, session_id, questions=None):
                                  'phase': payload.get('phase') or 'final_answer'})
         elif rtype == 'event_msg' and typ == 'item_completed':
             done = payload.get('item') or {}
+            if codex_completed_user(done, messages, questions):
+                continue
             text = codex_command(done)
             if text and done.get('id'):
                 messages.append({'id': 'cmd:' + str(done['id']), 'role': 'command', 'text': text, 'phase': 'command'})

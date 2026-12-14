@@ -180,7 +180,9 @@ class TeamShareTests(unittest.TestCase):
                             "root": "C:/Users/yuhao/.workanywhere-chat",
                             "provider": "claude",
                             "plain_chat": True,
-                            "threads": [{"id": guest_tid, "title": "guest cc chat"}],
+                            "threads": [{"id": guest_tid, "title": "guest cc chat",
+                                         "can_queue_codex": True, "codex_local_state": "queued",
+                                         "cli_resume": {"command": "cd /host/private && codex resume local-id"}}],
                         })
                     return self._send(200, {
                         "online": True,
@@ -266,6 +268,13 @@ class TeamShareTests(unittest.TestCase):
                     self.assertEqual(len(g_data2["projects"]), 1)
                     self.assertEqual([t["id"] for t in g_data2["projects"][0]["threads"]], [guest_tid])
                     self.assertNotIn("secret-host-repo", json.dumps(g_data2))
+                    for key in ("cli_resume", "can_queue_codex", "codex_local_state"):
+                        self.assertNotIn(key, g_data2["projects"][0]["threads"][0])
+                    with self.assertRaises(urllib.error.HTTPError) as denied:
+                        req_json("wanli", f"/api/codex/threads/{guest_tid}/turns?machine={share['machine_id']}",
+                                 {"confirmed": True, "text": "local", "mode": "queue", "codex_local": True})
+                    self.assertEqual(denied.exception.code, 403)
+                    denied.exception.close()
 
                     # 4. Host sees ONLY own repo/thread; guest thread AND empty 普通对话 container are completely hidden
                     st4, h_data = req_json("yuhao", "/api/codex/projects?machine=CBCR-C14")
