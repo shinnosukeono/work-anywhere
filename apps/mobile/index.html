@@ -8147,9 +8147,9 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   let sproutVerificationDraft=null,sproutPending=null,sproutSubmitting=false,sproutLoadVersion=0;
   const sproutRequests=new Map(),sproutTransfers=new Set();
   const sproutDialog=$('sproutVerificationDialog'),sproutFrame=$('sproutVerificationFrame');
-  let sproutOwner=false;
+  let sproutOwner=false,sproutCliOnly=false;
   const sproutIdentityReady=fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json()).then(d=>{
-    sproutOwner=d.username==='lipengwan267';$('sproutButton').hidden=!sproutOwner;if($('feishuButton'))$('feishuButton').hidden=sproutOwner;return sproutOwner;
+    sproutOwner=d.username==='lipengwan267';$('sproutButton').hidden=!sproutOwner;if($('feishuButton'))$('feishuButton').hidden=sproutOwner;sproutCliOnly=d.username==='yuhao';return sproutOwner||sproutCliOnly;
   }).catch(()=>false);
   window.addEventListener('message',async event=>{
     if(event.origin!=='https://research.oridock.com'||event.source!==sproutFrame.contentWindow||event.data?.type!=='sprout-viewer-ready'||!await sproutIdentityReady)return;
@@ -8174,9 +8174,9 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       }if(!data.tasks?.length)sproutTasks.textContent='选择方案，确认设备、CLI、模型后，由小助理在 sprout 项目新建验证会话。';
     }catch(e){sproutTasks.textContent='监控状态读取失败：'+e.message}
   }
-  async function openSproutPanel(){if(!await sproutIdentityReady)return;if(!sproutFrame.getAttribute('src'))sproutFrame.src='https://research.oridock.com/workanywhere-verify';else sproutFrame.contentWindow.postMessage({type:'sprout-refresh'},'https://research.oridock.com');if(!sproutDialog.open)sproutDialog.showModal();void refreshSproutTasks()}
+  async function openSproutPanel(){if(!await sproutIdentityReady)return;if(sproutCliOnly){sproutFrame.hidden=true;sproutTasks.style.maxHeight='70vh'}else if(!sproutFrame.getAttribute('src'))sproutFrame.src='https://research.oridock.com/workanywhere-verify';else sproutFrame.contentWindow.postMessage({type:'sprout-refresh'},'https://research.oridock.com');if(!sproutDialog.open)sproutDialog.showModal();void refreshSproutTasks()}
   $('sproutButton').onclick=openSproutPanel;$('sproutClose').onclick=()=>sproutDialog.close();
-  setInterval(()=>{if(sproutOwner&&!document.hidden)void refreshSproutTasks()},15000);
+  setInterval(()=>{if((sproutOwner||sproutCliOnly)&&!document.hidden)void refreshSproutTasks()},15000);
   function renderSproutConfiguration(){
     const provider=$('sproutCli').value;
     $('sproutProject').replaceChildren();
@@ -8188,7 +8188,21 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     $('sproutModelNote').textContent=available.length?'模型列表来自所选设备；此处的选择用于新建会话和后续验证轮次。':'设备未返回可选模型列表，将使用该 CLI 的默认模型。';
     $('sproutLaunchSubmit').disabled=!$('sproutProject').value||sproutSubmitting;
   }
+  const makeLab=document.createElement('button');
+  makeLab.type='button';makeLab.hidden=true;makeLab.textContent='在所选设备创建 sprout 实验项目';
+  $('sproutLaunchError').after(makeLab);
+  makeLab.onclick=async()=>{
+    const machine=$('sproutDevice').value;
+    if(!sproutCliOnly||!machine||makeLab.disabled)return;
+    makeLab.disabled=true;$('sproutDevice').disabled=true;
+    try{
+      await api('/api/codex/projects',{machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create',name:'sprout'})});
+      await loadSproutDevice();
+    }catch(e){$('sproutLaunchError').textContent=e.message}
+    finally{makeLab.disabled=false;$('sproutDevice').disabled=false}
+  };
   async function loadSproutDevice(){
+    makeLab.hidden=true;
     const version=++sproutLoadVersion,machine=$('sproutDevice').value;
     $('sproutLaunchSubmit').disabled=true;$('sproutLaunchError').textContent='读取设备项目与模型…';
     sproutTargetProjects=[];sproutTargetModels=[];$('sproutCli').replaceChildren();$('sproutProject').replaceChildren();$('sproutModel').replaceChildren();
@@ -8197,6 +8211,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(version!==sproutLoadVersion)return;
       if(results[0].status==='rejected')throw results[0].reason;
       const d=results[0].value;sproutTargetProjects=(d.projects||[]).filter(p=>String(p.name).toLowerCase()==='sprout');
+      makeLab.hidden=!(sproutCliOnly&&!sproutTargetProjects.length&&d.can_manage_projects===true);
       sproutTargetModels=results[1].status==='fulfilled'?(results[1].value.models||[]):[];
       const providers=[...new Set(sproutTargetProjects.map(p=>p.provider||'codex'))];
       for(const provider of providers)$('sproutCli').add(new Option(providerNames[provider]||provider,provider));
