@@ -53,6 +53,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const invalid=await phone.context.request.post(base+'/api/preferences',{data:{user:'jontyhuang',settings:{theme:'classic'}}});assert.equal(invalid.status(),400);
   await session(phone.context,'jontyhuang');await phone.page.reload();await saved(phone.page);assert.deepEqual(await values(phone.page),persisted.jontyhuang.settings);
   const anonymous=await browser.newContext();contexts.push(anonymous);assert.equal((await anonymous.request.get(base+'/api/preferences')).status(),401);
+  // The same account syncs the preference without changing the other machine.
+  await phone.page.click('#settingsButton');
+  await phone.page.selectOption('#modelDefaults select[data-tool="claude"]','claude-test');
+  await saved(phone.page);
+  await desktop.page.evaluate(()=>syncAccountPreferences());
+  await sync(desktop.page,{'model:claude:217':'claude-test'});
+  assert.equal(await desktop.page.evaluate(()=>webModel('claude')),'');
+  assert.equal(await phone.page.evaluate(()=>webModel('claude')),'claude-test');
+  assert.equal((await command({op:'reload-store'})).jontyhuang.settings['model:claude:217'],'claude-test');
   fs.mkdirSync('artifacts/preferences-http',{recursive:true});
   for(const [name,d] of [['desktop',desktop],['mobile',phone]]){if(!await d.page.locator('#settingsDialog').evaluate(n=>n.open))await d.page.locator('#settingsButton').click();await d.page.screenshot({path:'artifacts/preferences-http/'+name+'.png'})}
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[],'settings flow sends no model/message/queue requests');

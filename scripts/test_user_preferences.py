@@ -111,7 +111,15 @@ def browser_fixture():
                 original = target.server.RequestHandlerClass
                 class MetadataHandler(original):
                     def do_GET(self, desktop_ui=target.name == '218'):
-                        if self.path == '/projects':
+                        if self.path == '/models':
+                            body = json.dumps({'models': [{'provider': tool, 'id': tool + '-test', 'name': tool + ' test'}
+                                                          for tool in ('codex', 'claude', 'gemini')]}).encode()
+                            self.send_response(200)
+                            self.send_header('Content-Type', 'application/json')
+                            self.send_header('Content-Length', str(len(body)))
+                            self.end_headers()
+                            self.wfile.write(body)
+                        elif self.path == '/projects':
                             body = json.dumps({'provider': 'multi', 'desktop_ui': desktop_ui, 'device': 'Synthetic bridge',
                                 'providers': [{'id': 'claude', 'ready': True}], 'projects': []}).encode()
                             self.send_response(200)
