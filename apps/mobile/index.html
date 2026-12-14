@@ -1607,12 +1607,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         <textarea id="quickReply" rows="1" aria-label="普通会话" placeholder="普通会话"></textarea>
         <div class="compose-actions quick-compose-actions">
           <div class="model-picker">
-            <button id="quickModelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="quickModelOptions" title="切换模型"><span id="quickModelIcon" class="model-button-icon" aria-hidden="true"></span><span id="quickModelLabel" class="model-button-label">读取模型…</span><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button id="quickModelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="quickModelOptions" title="切换模型"><span id="quickModelIcon" class="model-button-icon" aria-hidden="true"></span><span id="quickModelLabel" class="model-button-label">读取模型…</span><svg id="quickPermissionIcon" class="permission-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="权限"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/></svg><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <button id="quickSpeedButton" class="codex-speed-button hidden" type="button" aria-pressed="false" aria-label="Codex Fast 加速未开启，点击开启" title="Codex Fast 加速：未开启"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg></button><div id="quickModelBackdrop" class="model-backdrop hidden"></div>
             <div id="quickModelMenu" class="model-menu hidden">
               <div id="quickUsageDetail" class="usage-box" role="status"></div>
               <div class="model-menu-title" id="quickModelMenuTitle">模型</div>
-              <div id="quickEffortControls" class="gpt-effort-controls" hidden><div class="effort-heading">GPT 推理强度</div><div id="quickEffortButtons" class="gpt-effort-buttons" role="group" aria-label="GPT 推理强度"></div></div><div id="quickModelOptions" class="model-options" role="menu" aria-labelledby="quickModelMenuTitle"></div>
+              <div id="quickEffortControls" class="gpt-effort-controls" hidden><div class="effort-heading">GPT 推理强度</div><div id="quickEffortButtons" class="gpt-effort-buttons" role="group" aria-label="GPT 推理强度"></div></div><div id="quickModelOptions" class="model-options" role="menu" aria-labelledby="quickModelMenuTitle"></div><div id="quickPermissionMenu" class="permission-menu"></div>
             </div>
           </div>
           <div id="quickUsage" class="usage-inline" role="status" aria-label="剩余额度"></div>
@@ -3782,7 +3782,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     $('modelButton').setAttribute('aria-haspopup',dialog?'dialog':'menu');
     $('modelButton').setAttribute('aria-controls',dialog?'codexSettings':'modelOptions');
     if(icon.dataset.icon!==provider){icon.dataset.icon=provider;icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(providerIcons[provider]||'')+'</svg>'}
-    if(modelMenuOpen())renderModelOptions();
+    syncPermissionIcon();
+    if(modelMenuOpen()){renderModelOptions();renderPermission()}
   }
   const effortChoices=readActivity('workanywhere-thinking');
   function effortKey(){return machineKey('thinking:'+selectedThread?.id+':'+$('modelSelect').value)}
@@ -3872,28 +3873,54 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const valid=mode=>permissionModes.some(([id])=>id===mode)?mode:null;
     return (thread?.id?valid(permissionChoices[thread.id])||valid(thread.permission):valid(permissionChoices.default))||'full';
   }
-  function choosePermission(mode){
-    if(selectedThread)permissionChoices[selectedThread.id]=mode;
-    permissionChoices.default=mode;
-    try{localStorage.setItem('workanywhere-permissions',JSON.stringify(permissionChoices))}catch{}
-    renderPermission();
+  function permissionSwitchPending(thread){
+    if(!cliBridge()||!thread||thread.provider==='gemini')return false;
+    return currentPermission(thread)!==(thread.permission||'full');
   }
-  function renderPermission(){
-    const gemini=permissionTool()==='gemini',mode=currentPermission(),name=permissionModes.find(([id])=>id===mode)[1];
-    $('permissionIcon').classList.toggle('hidden',!cliBridge()||localCodex()||mode==='full');$('permissionIcon').setAttribute('aria-label','权限：'+name);
-    if(!cliBridge()){$('permissionMenu').replaceChildren();return}
+  function syncPermissionIcon(){
+    const mode=currentPermission(),name=permissionModes.find(([id])=>id===mode)[1];
+    $('permissionIcon').classList.toggle('hidden',!cliBridge()||localCodex()||mode==='full');
+    $('permissionIcon').setAttribute('aria-label','权限：'+name);
+  }
+  function fillPermissionMenu(container,prefix,gemini,mode){
+    if(!cliBridge()){container.replaceChildren();return}
+    const titleId=prefix?prefix+'PermissionMenuTitle':'permissionMenuTitle';
+    const optionsId=prefix?prefix+'PermissionOptions':'permissionOptions';
+    const noteId=prefix?prefix+'PermissionNote':'permissionNote';
     const title=document.createElement('div'),options=document.createElement('div');
-    title.className='model-menu-title';title.id='permissionMenuTitle';title.textContent='权限';
-    options.id='permissionOptions';options.className='model-options permission-options';options.setAttribute('role','menu');options.setAttribute('aria-labelledby','permissionMenuTitle');
+    title.className='model-menu-title';title.id=titleId;title.textContent='权限';
+    options.id=optionsId;options.className='model-options permission-options';options.setAttribute('role','menu');options.setAttribute('aria-labelledby',titleId);
     options.append(...permissionModes.map(([id,label,hint])=>{
       const item=document.createElement('button');item.type='button';item.tabIndex=-1;item.setAttribute('role','menuitemradio');item.dataset.permission=id;
       item.setAttribute('aria-checked',String(id===mode));item.disabled=gemini&&id!=='full';
       const text=document.createElement('span'),small=document.createElement('small');text.className='permission-name';text.textContent=label;small.textContent=hint;item.append(text,small);return item;
     }));
-    $('permissionMenu').replaceChildren(title,options);
-    if(gemini){const note=document.createElement('div');note.id='permissionNote';note.className='permission-note';note.textContent='Gemini 不支持批准，始终完全放权';$('permissionMenu').append(note)}
+    container.replaceChildren(title,options);
+    if(gemini){const note=document.createElement('div');note.id=noteId;note.className='permission-note';note.textContent='Gemini 不支持批准，始终完全放权';container.append(note)}
+  }
+  function choosePermission(mode){
+    if(selectedThread)permissionChoices[selectedThread.id]=mode;
+    permissionChoices.default=mode;
+    try{localStorage.setItem('workanywhere-permissions',JSON.stringify(permissionChoices))}catch{}
+    renderPermission();renderQuickPermission();
+  }
+  function chooseDefaultPermission(mode){
+    permissionChoices.default=mode;
+    try{localStorage.setItem('workanywhere-permissions',JSON.stringify(permissionChoices))}catch{}
+    renderPermission();renderQuickPermission();
+  }
+  function renderPermission(){
+    syncPermissionIcon();
+    fillPermissionMenu($('permissionMenu'),'',permissionTool()==='gemini',currentPermission());
+  }
+  function renderQuickPermission(){
+    const provider=quickProvider(),gemini=provider==='gemini',mode=currentPermission({provider}),name=permissionModes.find(([id])=>id===mode)[1];
+    const icon=$('quickPermissionIcon');
+    if(icon){icon.classList.toggle('hidden',!cliBridge()||mode==='full');icon.setAttribute('aria-label','权限：'+name)}
+    fillPermissionMenu($('quickPermissionMenu'),'quick',gemini,mode);
   }
   $('permissionMenu').addEventListener('click',event=>{const item=event.target.closest('[data-permission]');if(!item||item.disabled)return;choosePermission(item.dataset.permission);closeModelMenu(true)});
+  $('quickPermissionMenu').addEventListener('click',event=>{const item=event.target.closest('[data-permission]');if(!item||item.disabled)return;chooseDefaultPermission(item.dataset.permission);closeQuickModelMenu(true)});
   $('modelOptions').addEventListener('click',event=>{
     const item=event.target.closest('[role="menuitemradio"]');if(!item||hasSharedSettings())return;
     if(localCodex()&&!item.dataset.value){
@@ -6464,8 +6491,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       request.priorUserIds=(cachedThreadEntry(request.threadId)?.messages||[])
         .filter(item=>item.role==='user'&&!item.pending&&item.text===request.text).map(item=>item.id);
     }
-    // Inserting into a running turn cannot switch its model.
-    if(request.localCodex||(request.kind==='reply'&&modelSwitchPending(target,request.model,request.source.machine)
+    // Inserting into a running turn cannot switch its model or permission mode.
+    if(request.localCodex||(request.kind==='reply'&&(modelSwitchPending(target,request.model,request.source.machine)||permissionSwitchPending(target))
       &&isRunning(target)&&['steer','insert','immediate'].includes(mode)))mode='queue';
     const path=submitPath(request),body=JSON.parse(submitBody(mode,request));
     const send=nextMode=>api(path,{machine:request.source.machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,mode:nextMode})});
@@ -6797,7 +6824,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         if(answers.some(answer=>!answer.answer)){feedback.textContent='请为每个问题选择或填写回答';return}
         const target=selectedThread.id,text='对表单的回答：\n'+answers.map(answer=>answer.question+'\n回答：'+answer.answer).join('\n\n');
         postingForms.add(item.id);for(const input of form.querySelectorAll('input,textarea,button'))input.disabled=true;feedback.textContent='正在提交…';
-        const machine=currentMachine;try{const result=await api('/api/codex/threads/'+target+'/turns',{machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,confirmed:true,mode:'immediate',...(modelPreference(target)?{model:modelPreference(target)}:{})})});trackedJobs[result.job_id]={threadId:target,formId:item.id,machine};saveTrackedJobs();if(machine===currentMachine)rememberSent(target,text,result.job_id);queueSync({jobs:true})}
+        const machine=currentMachine,targetThread=selectedThread,permission=cliBridge()?currentPermission(targetThread):'full',assumed=targetThread?.permission||'full';try{const result=await api('/api/codex/threads/'+target+'/turns',{machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,confirmed:true,mode:'immediate',...(modelPreference(target)?{model:modelPreference(target)}:{}),...(!localCodex(targetThread)&&permission!==assumed?{permission}:{})})});trackedJobs[result.job_id]={threadId:target,formId:item.id,machine};saveTrackedJobs();if(machine===currentMachine)rememberSent(target,text,result.job_id);queueSync({jobs:true})}
         catch(error){postingForms.delete(item.id);for(const input of form.querySelectorAll('input,textarea,button'))input.disabled=false;feedback.textContent='提交失败：'+error.message}
       };
       node.append(form);
@@ -7020,12 +7047,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       icon.dataset.icon=provider;
       icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(providerIcons[provider]||providerIcons.codex)+'</svg>';
     }
+    renderQuickPermission();
     if(quickModelMenuOpen())renderQuickModelOptions();
   }
   let quickMenuReturnFocus='quickModelButton';
   function openQuickModelMenu(trigger='quickModelButton'){
     quickMenuReturnFocus=trigger;
-    renderQuickModelOptions();syncQuickUsageDetail();
+    renderQuickModelOptions();renderQuickPermission();syncQuickUsageDetail();
     $('quickModelMenu').classList.remove('hidden');$('quickModelBackdrop').classList.remove('hidden');
     $('quickModelButton').setAttribute('aria-expanded','true');
     const checked=$('quickModelOptions').querySelector('[aria-checked="true"]')||$('quickModelOptions').firstElementChild;
@@ -7057,7 +7085,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     quickChatError('');quickChatBusy=true;
     $('quickSend').disabled=true;$('quickSend').textContent='发送中…';$('quickClear').disabled=true;$('quickReply').disabled=true;
     try{
-      const body={text,confirmed:true,mode:'immediate',provider,...(model?{model}:{}),...speedPayload(provider,model,request.source.machine),...quickThinking(model)};
+      const permission=cliBridge()?currentPermission({provider}):'full';
+      const body={text,confirmed:true,mode:'immediate',provider,...(model?{model}:{}),...(permission!=='full'?{permission}:{}),...speedPayload(provider,model,request.source.machine),...quickThinking(model)};
       const data=await api('/api/codex/quick-chat',{machine:request.source.machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       recordAcceptedSubmission(data,request);
       if(submissionCurrent(request))resizeQuickReply();
@@ -8398,15 +8427,15 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   $('compactDialog').oncancel=e=>{if($('compactConfirm').disabled)e.preventDefault()};
 
   function codexShortcuts(){
-    const blocked=compactBlocked(),fast=$('threadSpeedButton').dataset.key,fastOn=$('threadSpeedButton').getAttribute('aria-pressed')==='true',local=localCodex();
-    const permissions=local?'权限由原窗口控制':!cliBridge()?'当前设备不支持修改权限':'';
+    const blocked=compactBlocked(),fast=$('threadSpeedButton').dataset.key,fastOn=$('threadSpeedButton').getAttribute('aria-pressed')==='true',local=localCodex(),shared=Boolean(hasSharedSettings());
+    const permissions=shared?'':local?'权限由原窗口控制':!cliBridge()?'当前设备不支持修改权限':'';
     return [
       {cmd:'/compact',title:'压缩上下文',desc:blocked||'用摘要继续对话，保留聊天记录',disabled:!!blocked,run:openCompactDialog},
       {cmd:'/model',title:'切换模型',desc:'选择模型和推理强度',run:()=>$('modelButton').click()},
       {cmd:'/fast',title:'切换 Fast 加速',desc:fast?(fastOn?'当前已开启 Fast，点击切换为标准速度':'当前标准速度，点击开启 Fast（增加额度消耗）'):local?'速度由原窗口控制':'当前模型未提供 Fast',disabled:!fast,run:()=>$('threadSpeedButton').click()},
       {cmd:'/plan',title:'计划模式',desc:'查看或切换当前会话的计划模式',run:()=>{closeAttachmentMenu();$('attachmentAdd').click();$('attachmentPlan').scrollIntoView({block:'nearest'})}},
       {cmd:'/status',title:'查看用量',desc:'查看模型和剩余额度',run:()=>{openModelMenu();$('modelMenu').scrollTop=0}},
-      {cmd:'/permissions',title:'权限设置',desc:permissions||'选择文件修改和命令审批方式',disabled:!!permissions,run:()=>{openModelMenu();$('permissionOptions')?.querySelector('[aria-checked="true"]')?.focus()}},
+      {cmd:'/permissions',title:'权限设置',desc:permissions||(shared?'在共享终端设置中修改执行权限和审批策略':'选择文件修改和命令审批方式'),disabled:!!permissions,run:()=>{if(shared){openShared();return}openModelMenu();$('permissionOptions')?.querySelector('[aria-checked="true"]')?.focus()}},
       {cmd:'/rename',title:'重命名会话',desc:$('renameThread').hidden?'当前设备不支持重命名':'可在指令后输入新名称',disabled:$('renameThread').hidden,run:arg=>{$('renameThread').click();if(arg&&$('renameDialog').open)$('renameInput').value=arg}},
       ...(!$('forkThread').hidden||canContinueCodex()?[{cmd:'/fork',title:'分叉会话',desc:'保留历史，创建独立的会话分支',run:()=>openForkDialog(canContinueCodex())}]:[]),
       {cmd:'/new',title:'新建会话',desc:'在当前项目开始一段新对话',run:()=>$('newButton').click()},

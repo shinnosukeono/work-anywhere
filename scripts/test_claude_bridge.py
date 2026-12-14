@@ -3969,6 +3969,8 @@ for line in sys.stdin:
         b = self.bridge
         b.MULTI = True
         for permission, expected in [('auto', ('on-request', 'workspace-write', {'type': 'workspaceWrite'}, 'auto_review')),
+                                     ('edits', ('on-request', 'workspace-write', {'type': 'workspaceWrite'}, 'user')),
+                                     ('ask', ('untrusted', 'read-only', {'type': 'readOnly'}, 'user')),
                                      ('full', ('never', 'danger-full-access', {'type': 'dangerFullAccess'}, None))]:
             with b.LOCK:
                 new = b.submit(None, {'text': 'x', 'confirmed': True, 'permission': permission}, {'provider': 'codex', 'root': str(b.ROOT)})
@@ -4014,6 +4016,51 @@ for line in sys.stdin:
             b.execute(b.STATE['jobs'][legacy['job_id']])
         for command in commands:
             self.assertEqual(command[command.index('--permission-mode') + 1], 'manual')
+
+    def test_steer_queues_when_permission_changes(self):
+        b = self.bridge
+        tid = self.submit(text='Full job', permission='full')['thread_id']
+        with b.LOCK:
+            job = b.claim_job()
+        process, out = self._live_claude()
+        with patch.object(b.subprocess, 'Popen', return_value=process), patch.object(b.os, 'killpg'), patch.object(b.os, 'kill'):
+            worker = self._run_in_thread(job)
+            self._wait_for(lambda: b.RUNNING.get(job['id'], {}).get('steer'))
+            res = self.submit(tid, text='Need approval now', mode='steer', permission='ask')
+            self.assertEqual(res['status'], 'waiting')
+            self.assertEqual(b.STATE['jobs'][res['job_id']]['permission'], 'ask')
+            self.assertEqual(b.STATE['threads'][tid]['permission'], 'ask')
+            self.assertFalse(job.get('steers'))
+            out.put({'type': 'result', 'is_error': False, 'result': 'done'})
+            out.put(None)
+            worker.join(5)
+
+    def test_codex_server_request_resolved_expires_pending_approval(self):
+        b = self.bridge
+        b.MULTI = True
+        with b.LOCK:
+            new = b.submit(None, {'text': 'x', 'confirmed': True, 'permission': 'ask'}, {'provider': 'codex', 'root': str(b.ROOT)})
+        job = b.STATE['jobs'][new['job_id']]
+        def replies(msg):
+            method = msg.get('method')
+            if method == 'initialize':
+                return [{'id': 1, 'result': {}}]
+            if method == 'thread/start':
+                return [{'id': 2, 'result': {'thread': {'id': 'c'}}}]
+            if method == 'turn/start':
+                return [
+                    {'id': 3, 'result': {'turn': {'id': 't'}}},
+                    {'id': 42, 'method': 'item/commandExecution/requestApproval', 'params': {'command': 'ls', 'cwd': str(b.ROOT)}},
+                    {'method': 'serverRequest/resolved', 'params': {'requestId': 42, 'threadId': 'c'}},
+                    {'method': 'turn/completed', 'params': {'turn': {'id': 't', 'status': 'completed'}}},
+                ]
+            return []
+        Process, _ = self._scripted_process(replies)
+        with patch.object(b.native_sessions, 'codex_binary', return_value='codex'), \
+             patch.object(b.subprocess, 'Popen', side_effect=lambda *a, **kw: Process()):
+            b.execute(job)
+        self.assertEqual(len(job.get('approvals', [])), 1)
+        self.assertEqual(job['approvals'][0]['status'], 'expired')
 
     def test_gemini_always_runs_with_full_access(self):
         b = self.bridge

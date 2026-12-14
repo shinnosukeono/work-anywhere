@@ -92,6 +92,10 @@ async function check(browser,width,desktop){
     await page.evaluate(()=>pollShared());
     await page.waitForFunction(()=>hasSharedSettings()?.revision==='4');
     assert.equal(await page.inputValue('#codexSharedAccess'),'read-only');
+    await page.click('#codexSettingsClose');
+    // /permissions opens shared Codex settings dialog when connected to a shared terminal.
+    await page.fill('#reply','/permissions');await page.press('#reply','Enter');
+    await page.waitForSelector('#codexSettings[open]');
     privateOwner=true;
     await page.evaluate(()=>pollShared());
     await page.waitForSelector('#codexSettingsConnect:visible');

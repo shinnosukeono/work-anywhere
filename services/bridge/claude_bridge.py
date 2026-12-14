@@ -91,8 +91,8 @@ CLAUDE_PERMISSION_MODES = {'auto': 'auto', 'edits': 'acceptEdits', 'ask': 'manua
 CODEX_PERMISSIONS = {
     'full': ('never', 'danger-full-access', {'type': 'dangerFullAccess'}, None),
     'auto': ('on-request', 'workspace-write', {'type': 'workspaceWrite'}, 'auto_review'),
-    'edits': ('on-request', 'workspace-write', {'type': 'workspaceWrite'}, None),
-    'ask': ('untrusted', 'read-only', {'type': 'readOnly'}, None),
+    'edits': ('on-request', 'workspace-write', {'type': 'workspaceWrite'}, 'user'),
+    'ask': ('untrusted', 'read-only', {'type': 'readOnly'}, 'user'),
 }
 CLAUDE_ALWAYS_ALLOWED = {'AskUserQuestion', 'TodoWrite'}  # asking the user and keeping a list change nothing
 APPROVAL_DECISIONS = ('allow', 'allow_session', 'deny')
@@ -959,7 +959,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
             if command:
                 raise RuntimeError('这条指令需要单独执行，请选择排队或等当前轮结束后发送')
             wait_for_claude_input(thread_id)
-        steered = steer_running_job(thread_id, text, model, speed, thinking=thinking, image_paths=image_paths, mentions=mentions, attachments=attachments, draft_text=original_text, insert_only=insert_only)
+        steered = steer_running_job(thread_id, text, model, speed, thinking=thinking, permission=permission, image_paths=image_paths, mentions=mentions, attachments=attachments, draft_text=original_text, insert_only=insert_only)
         if steered:
             return steered
         if insert_only:
@@ -1057,7 +1057,7 @@ def wait_for_claude_input(thread_id):
         raise RuntimeError(INSERT_UNAVAILABLE)
 
 
-def steer_running_job(thread_id, text, model, speed=None, thinking=None, *, insert_only=False, image_paths=None, mentions=None, attachments=None, draft_text=None):
+def steer_running_job(thread_id, text, model, speed=None, thinking=None, permission=None, *, insert_only=False, image_paths=None, mentions=None, attachments=None, draft_text=None):
     """Put a message into the thread's running turn, like typing while the CLI works; None when that turn cannot take it.
     Called under LOCK, and only records the message: `_deliver` writes it to the CLI afterwards, outside LOCK (see
     post_turn). Claude reads it from the stdin it keeps open; Codex gets turn/steer. agy runs every message it reads as
@@ -1070,8 +1070,10 @@ def steer_running_job(thread_id, text, model, speed=None, thinking=None, *, inse
     thread_model = STATE['threads'].get(thread_id, {}).get('model') or 'default'
     model_changed = effective_model != running_model and not (running_model == 'default' and effective_model == thread_model)
     thinking_changed = thinking is not None and running is not None and thinking != running.get('thinking')
-    # A steer cannot change an active turn’s model, reasoning effort, or service tier. Queue any change.
-    if not handle or not handle.get('steer') or speed != running.get('speed') or model_changed or thinking_changed:
+    running_permission = (running.get('permission') or 'full') if running else 'full'
+    permission_changed = permission is not None and running is not None and permission != running_permission
+    # A steer cannot change an active turn’s model, reasoning effort, service tier, or permission mode. Queue any change.
+    if not handle or not handle.get('steer') or speed != running.get('speed') or model_changed or thinking_changed or permission_changed:
         return None
     # Claude records the message under the id it was sent with, so history finds this copy in the session file.
     message_id, steer = str(uuid.uuid4()), handle['steer']
@@ -1081,7 +1083,8 @@ def steer_running_job(thread_id, text, model, speed=None, thinking=None, *, inse
     item['updated_at'] = item['last_message_at'] = time.time()
     running.setdefault('steers', []).append({'id': message_id, 'text': text, 'draft_text': text if draft_text is None else draft_text, 'attachments': attachments or [], 'image_paths': image_paths or [], 'mentions': mentions or [], 'model': model, 'at': time.time(), 'writing': True, **({'insert_only': True} if insert_only else {}),
                                              **({'speed': speed} if speed else {}),
-                                             **({'thinking': thinking} if thinking else {})})
+                                             **({'thinking': thinking} if thinking else {}),
+                                             **({'permission': permission} if permission else {})})
     asset_store().bind(attachments or [], thread_id, message_id, message_id, text=text if draft_text is None else draft_text)
     save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
     return {'job_id': running['id'], 'thread_id': thread_id, 'status': 'steered', 'message_id': message_id, 'attachments': attachments or [], 'attachment_schema': 1,
@@ -1184,7 +1187,7 @@ def requeue_steer(job, message_id):
                                 'model': record.get('model') or job['model'], 'created_at': record['at'],
                                 **({'speed': record['speed']} if record.get('speed') else {}),
                                 **({'thinking': record['thinking']} if record.get('thinking') else {}),
-                                **({'permission': job['permission']} if job.get('permission') else {})}
+                                **({'permission': record.get('permission') or job['permission']} if (record.get('permission') or job.get('permission')) else {})}
     asset_store().bind(record.get('attachments', []), job['thread_id'], queued_id, queued_id + ':user', text=user_text(record))
     if record.get('attachments'):asset_store().bind_message(queued_id, job['thread_id'], str(uuid.UUID(queued_id)))
     record['queued_as'] = queued_id
@@ -1844,6 +1847,18 @@ def execute(job):
                             handle['current_interrupt'] = lambda target=new_turn_id: request_current_interrupt(target)
                             handle['turn_id'] = job['current_turn_id'] = new_turn_id
                             publish_changes({'projects': True}, thread_ids={thread_id})
+                    continue
+                if method == 'serverRequest/resolved':
+                    rid = params.get('requestId')
+                    aid = f"{job['id'][:12]}-{rid}" if rid is not None else None
+                    if aid:
+                        with LOCK:
+                            handle['answers'].pop(aid, None)
+                            expired = [a for a in job.get('approvals', ()) if a['id'] == aid and a['status'] == 'pending']
+                            for approval in expired:
+                                approval['status'] = 'expired'
+                            if expired:
+                                save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
                     continue
                 if method == 'item/started' and (params.get('item') or {}).get('type') == 'fileChange':
                     codex_files[params['item'].get('id') or 'file'] = params['item']  # subagents ask about theirs too
