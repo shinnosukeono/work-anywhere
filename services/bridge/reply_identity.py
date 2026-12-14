@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import sqlite3
+from attachment_store import AttachmentError
 import time
 import uuid
 from pathlib import Path
@@ -106,7 +107,7 @@ class ReplyIdentityStore:
                     result[snapshot['id']] = snapshot
         return result
 
-    def enrich(self, thread_id, messages, assets):
+    def enrich(self, thread_id, messages, assets, *, attachment_error=None):
         rows = [dict(row) for row in messages]; known = {}
         if self.database.is_file():
             candidates = {}
@@ -153,7 +154,18 @@ class ReplyIdentityStore:
                     reply = ({'error': 409} if not isinstance(text, str) else {'error': 413}
                              if len(text) > 32000 or chosen.get('_bridge_reply_oversize') is True else snapshot)
                     db.execute('UPDATE receipts SET reply=? WHERE job_id=?', (json.dumps(reply, ensure_ascii=False), job_id))
-        rows = assets.enrich_delivery(thread_id, rows)
+        try:
+            rows = assets.enrich_delivery(thread_id, rows)
+        except (OSError, sqlite3.Error, AttachmentError):
+            if attachment_error is None:
+                raise
+            attachment_error()
+            # Identity resolution above remains authoritative. Never fake asset bindings.
+            for row in rows:
+                row.pop('attachments', None)
+                row.pop('attachment_schema', None)
+                row.pop('_bridge_delivery', None)
+                row.pop('_bridge_creation', None)
         for row in rows:
             for key in ('_bridge_turn_id', '_bridge_turn_completed', '_bridge_turn_ended', '_bridge_turn_status',
                         '_bridge_reply_text', '_bridge_reply_oversize', '_bridge_question_reply'):

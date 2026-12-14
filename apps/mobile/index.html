@@ -4276,6 +4276,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     finally{projectBusy=false;scheduleSync()}
   }
   async function openThread(project,thread){
+    $('historyAttachmentNotice')?.remove();
     if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);
     clearForwardSelection();closeAttachmentMenu();
     cancelRewrite();hideSlashMenu();
@@ -4333,6 +4334,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       const prefetched=(!older&&!automatic)?prefetchCache.get(id):null;
       const data=(prefetched&&(await prefetched))||await api(historyPath(id,query));
       if(!current())return;
+      $('historyAttachmentNotice')?.remove();
+      if(data.attachment_warning){
+        const warning=document.createElement('div');warning.id='historyAttachmentNotice';
+        warning.className='bubble system';warning.setAttribute('role','status');
+        warning.textContent=data.attachment_warning;$('messages').before(warning);
+      }
       if(!cliBridge()||usesComposerQueue(id)){
         const waitingJobs=new Set();
         if(usesComposerQueue(id)){

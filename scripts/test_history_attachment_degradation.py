@@ -1,0 +1,89 @@
+"""Actual isolated history HTTP failures; no native CLI or production data."""
+import json
+import sqlite3
+import unittest
+from unittest.mock import patch
+import test_desktop_structured_attachments as fixture
+from reply_identity import ReplyIdentityStore
+
+b, THREAD = fixture.bridge, fixture.THREAD
+
+
+class HistoryFailureTests(unittest.TestCase):
+    def setUp(self):
+        self.fx = fixture.DesktopAssetTests()
+        self.fx.setUp()
+        self.addCleanup(self.fx.doCleanups)
+        self.fx.turns = [{'id': 'turn', 'status': 'completed', 'completedAt': 1,
+                         'items': [{'id': 'input', 'type': 'userMessage',
+                                    'content': [{'type': 'text', 'text': 'original input'}]},
+                                   {'id': 'answer', 'type': 'agentMessage', 'text': 'original answer'}]}]
+        item = patch.object(b, 'reply_identity_store', return_value=ReplyIdentityStore(self.fx.root / 'receipts'))
+        item.start()
+        self.addCleanup(item.stop)
+
+    def read(self, token='test-token'):
+        code, body, _ = self.fx.call('/threads/' + THREAD + '?limit=2', token=token)
+        return code, json.loads(body)
+
+    def test_attachment_index_failure_keeps_body_and_recovery_clears_warning(self):
+        store = b.asset_store()
+        with patch.object(store, 'enrich_delivery', side_effect=sqlite3.OperationalError('private DB path')), \
+                patch.object(b, 'asset_store', return_value=store):
+            code, data = self.read()
+        self.assertEqual(code, 200)
+        self.assertEqual([m['text'] for m in data['messages'] if m['role'] != 'system'],
+                         ['original input', 'original answer'])
+        self.assertTrue(data['attachment_warning'])
+        self.assertNotIn('private DB path', json.dumps(data))
+        self.assertFalse(any(k.startswith('_bridge_') for m in data['messages'] for k in m))
+        self.assertNotIn('attachment_warning', self.read()[1])
+
+    def test_legacy_index_failure_does_not_hide_native_body(self):
+        with patch.object(b.legacy_images, 'bind_turn', side_effect=sqlite3.OperationalError('offline')):
+            code, data = self.read()
+        self.assertEqual(code, 200)
+        self.assertTrue(data['attachment_warning'])
+        self.assertIn('original answer', [m['text'] for m in data['messages']])
+
+    def test_attachment_failure_preserves_verified_public_body_not_private_receipt(self):
+        identity = ReplyIdentityStore(self.fx.root / 'receipts')
+        wire = identity.prepare('a' * 32, None, 'public body', 'private model body')
+        identity.confirm('a' * 32, THREAD)
+        self.fx.turns[0]['items'][0]['content'][0]['text'] = wire
+        store = b.asset_store()
+        with patch.object(store, 'enrich_delivery', side_effect=sqlite3.OperationalError('offline')), \
+                patch.object(b, 'asset_store', return_value=store), \
+                patch.object(b, 'reply_identity_store', return_value=identity):
+            code, data = self.read()
+        self.assertEqual(code, 200)
+        self.assertIn('public body', [m['text'] for m in data['messages']])
+        self.assertNotIn('private model body', json.dumps(data))
+        self.assertNotIn('work_anywhere_delivery', json.dumps(data))
+
+    def test_native_failure_is_not_reported_as_attachment_failure(self):
+        with patch.object(b, 'rpc', side_effect=b.codex_native.CodexRpcError('private startup path')):
+            code, data = self.read()
+        self.assertEqual(code, 502)
+        self.assertEqual(data['code'], 'codex_history_unavailable')
+        self.assertNotIn('private startup path', json.dumps(data))
+
+    def test_identity_failure_stays_closed(self):
+        identity = ReplyIdentityStore(self.fx.root / 'receipts')
+        with patch.object(identity, 'enrich', side_effect=sqlite3.OperationalError('private identity path')), \
+                patch.object(b, 'reply_identity_store', return_value=identity):
+            code, data = self.read()
+        self.assertEqual(code, 503)
+        self.assertEqual(data['code'], 'history_identity_unavailable')
+        self.assertNotIn('messages', data)
+        self.assertNotIn('private identity path', json.dumps(data))
+
+    def test_unauthenticated_history_stays_rejected(self):
+        with patch.object(b, 'rpc') as rpc:
+            code, _ = self.read(token='wrong')
+        self.assertEqual(code, 403)
+        rpc.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

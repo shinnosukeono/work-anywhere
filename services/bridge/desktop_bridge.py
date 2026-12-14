@@ -317,51 +317,10 @@ def restore_queue():
 
 
 def rpc(method: str, params: dict) -> dict:
-    process = subprocess.Popen([CODEX, "app-server", "--stdio"],
-                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
-                               errors="replace", bufsize=1, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    output: queue.Queue[dict] = queue.Queue()
-
-    def read() -> None:
-        assert process.stdout is not None
-        for line in process.stdout:
-            try:
-                output.put(json.loads(line))
-            except json.JSONDecodeError:
-                pass
-
-    threading.Thread(target=read, daemon=True).start()
-    assert process.stdin is not None
     try:
-        for message in (
-            {"id": 1, "method": "initialize", "params": {
-                "clientInfo": {"name": "working996", "title": "Working 996", "version": "0.1.0"},
-                "capabilities": {"experimentalApi": True}}},
-            {"method": "initialized"},
-        ):
-            process.stdin.write(json.dumps(message) + "\n")
-            process.stdin.flush()
-        while True:
-            response = output.get(timeout=15)
-            if response.get("id") == 1:
-                if "error" in response:
-                    raise RuntimeError(str(response["error"]))
-                break
-        process.stdin.write(json.dumps({"id": 2, "method": method, "params": params}) + "\n")
-        process.stdin.flush()
-        while True:
-            response = output.get(timeout=20)
-            if response.get("id") == 2:
-                if "error" in response:
-                    raise RuntimeError(str(response["error"]))
-                return response.get("result", {})
-    finally:
-        process.terminate()
-        try:
-            process.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            process.kill()
+        return codex_native.rpc_call(CODEX, method, params, timeout=20.0)
+    except OSError as error:
+        raise codex_native.CodexRpcError("Codex app-server could not start") from error
 
 
 def model_catalog() -> dict:
@@ -730,6 +689,10 @@ def visible_thread(thread_id: str) -> dict | None:
     return None
 
 
+class HistoryIdentityError(RuntimeError):
+    pass
+
+
 def history(thread_id: str, cursor: str | None, limit: int = 20, *, export_text=False) -> dict:
     params = {"threadId": thread_id, "limit": limit, "itemsView": "full"}
     if cursor:
@@ -743,6 +706,7 @@ def history(thread_id: str, cursor: str | None, limit: int = 20, *, export_text=
                 text = '\n'.join(part.get('text', '') for part in item.get('content', []) if part.get('type') == 'text')
                 if question_replies.is_reply(text): reply_texts.append(text)
     questions = question_replies.from_codex(CODEX_HOME, thread_id, reply_texts) if reply_texts else question_replies.QuestionReplies()
+    attachment_failed = False
     unconfirmed_end_ids = []
     for turn in reversed(result.get("data", [])):
         message_start = len(messages)
@@ -775,7 +739,10 @@ def history(thread_id: str, cursor: str | None, limit: int = 20, *, export_text=
                     messages.append({"id": message_id, "role": "assistant", "phase": item.get("phase"),
                                      "text": text if export_text else text[:30000], 'questions': item.get('questions') or [],
                                      **({'_bridge_reply_text': text} if len(text) <= 32000 else {'_bridge_reply_oversize': True})})
-        legacy_images.bind_turn(thread_id, turn, messages[message_start:], asset_store(), HOME)
+        try:
+            legacy_images.bind_turn(thread_id, turn, messages[message_start:], asset_store(), HOME)
+        except (OSError, sqlite3.Error, AttachmentError):
+            attachment_failed = True
         ending = {"completed": "本轮已完成", "failed": "本轮执行失败", "interrupted": "本轮已中断"}.get(turn.get("status"))
         # A read-only app-server can report a live desktop turn as interrupted.
         # Its status alone is not proof of an ending; require a recorded end time.
@@ -789,9 +756,17 @@ def history(thread_id: str, cursor: str | None, limit: int = 20, *, export_text=
             row['_bridge_turn_completed'] = turn.get('status') == 'completed' and turn.get('completedAt') is not None
             row['_bridge_turn_ended'] = turn.get('completedAt') is not None
             row['_bridge_turn_status'] = turn.get('status')
-    messages = question_replies.annotate(reply_identity_store().enrich(thread_id, messages, asset_store()))
+    def attachment_error():
+        nonlocal attachment_failed
+        attachment_failed = True
+    try:
+        messages = question_replies.annotate(reply_identity_store().enrich(
+            thread_id, messages, asset_store(), attachment_error=attachment_error))
+    except (OSError, sqlite3.Error) as error:
+        raise HistoryIdentityError('History identity index unavailable') from error
     return {"messages": messages, "next_cursor": result.get("nextCursor"),
-            "unconfirmed_end_ids": unconfirmed_end_ids}
+            "unconfirmed_end_ids": unconfirmed_end_ids,
+            **({"attachment_warning": "附件索引暂不可用，正文已加载；附件恢复后请刷新重试。"} if attachment_failed else {})}
 
 
 GOAL_RUNNERS: dict[str, dict] = {}
@@ -843,7 +818,7 @@ def start_goal_runner(thread_id: str, cwd: str, prompt_text: str, model: str | N
         proc = None
         try:
             proc = subprocess.Popen(
-                [CODEX, "app-server", "--stdio"],
+                [codex_native.resolve_binary(CODEX), "app-server", "--stdio"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 text=True, encoding="utf-8", errors="replace", bufsize=1,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
@@ -1476,6 +1451,10 @@ class Handler(BaseHTTPRequestHandler):
                 if visible_thread(match.group(1)):
                     try:
                         data = history(match.group(1), cursor, int(requested))
+                    except HistoryIdentityError:
+                        return self.send_json(503, {"error": "消息关联索引暂不可用，请稍后重试", "code": "history_identity_unavailable"})
+                    except codex_native.CodexRpcError:
+                        return self.send_json(502, {"error": "Codex history service unavailable; please retry", "code": "codex_history_unavailable"})
                     except (OSError,sqlite3.Error,AttachmentError):
                         return self.send_json(503,{'error':'附件历史索引暂不可用，请稍后重试'})
                     with JOBS_LOCK:

@@ -53,6 +53,22 @@ class CodexRpcError(RuntimeError):
         self.code = code
 
 
+def resolve_binary(configured: str) -> str:
+    """Follow PATH only for commands or removed Microsoft Store Codex versions."""
+    from shutil import which
+    value = str(configured or 'codex')
+    if Path(value).is_file():
+        return value
+    normalized = value.replace('\\', '/').lower()
+    if '/' not in normalized:
+        return which(value) or value
+    if '/windowsapps/openai.codex_' in normalized and normalized.endswith('/codex.exe'):
+        current = which('codex')
+        if current:
+            return current
+    raise CodexRpcError('Codex executable is unavailable; check the configured installation')
+
+
 def _creationflags() -> int:
     return getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
@@ -128,7 +144,7 @@ def rpc_batch(codex_bin: str, calls: list[tuple[str, dict | Callable[[list], dic
         err = CodexRpcError("未找到本机 Codex 可执行文件")
         return [(None, err) for _ in calls]
     proc = subprocess.Popen(
-        [str(codex_bin), "app-server", "--stdio"],
+        [resolve_binary(codex_bin), "app-server", "--stdio"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
