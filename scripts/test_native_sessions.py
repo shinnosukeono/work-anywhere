@@ -988,7 +988,7 @@ class NativeTests(unittest.TestCase):
     def test_codex_client_metadata_takes_precedence_over_sqlite_source(self):
         with tempfile.TemporaryDirectory() as directory:
             for client, expected in [('codex_vscode','plugin'), ('Codex Desktop','desktop'),
-                                     ('codex_cli_rs','cli'), ('codex_exec','cli'), ('workanywhere','web')]:
+                                     ('codex_cli_rs','cli'), ('codex_exec','cli'), ('workanywhere','cli')]:
                 path = Path(directory) / (client + '.jsonl')
                 path.write_text(json.dumps({'type':'session_meta','payload':{'id':'id','originator':client}}) + '\n')
                 self.assertEqual(native.codex_native.session_origin('id', 'vscode', path), expected)

@@ -49,7 +49,7 @@ function listing(machine){
    assert.equal((await titles('#allSessions')).length,92);
    assert.deepEqual((await titles('#allSessions')).slice(0,2),pair);
    assert.equal(await page.locator('#allSessions .thread.running').count(),1);
-   assert.deepEqual(await page.locator('#allSessions .thread-desktop').allTextContents(),['网页','插件']);
+   assert.deepEqual(await page.locator('#allSessions .thread-desktop').allTextContents(),['CLI','插件']);
    assert(await toggle.evaluate(b=>b.getBoundingClientRect().right<=document.querySelector('.sidebar').getBoundingClientRect().right));
    await page.click('#sessionSearchToggle');
    const search=page.locator('#sessionSearch');
@@ -65,7 +65,7 @@ function listing(machine){
    await page.locator('#providerSwitch [data-provider="claude"]').click();
    await page.waitForFunction(()=>!projectBusy&&activeProvider==='claude');
    const badges=page.locator('#allSessions .thread-desktop');
-   assert.deepEqual(await badges.allTextContents(),['CLI','插件','桌面版','网页']);
+   assert.deepEqual(await badges.allTextContents(),['CLI','插件','桌面版','CLI']);
    assert(await badges.evaluateAll(nodes=>nodes.every(tag=>{
     const rect=tag.getBoundingClientRect(),row=tag.closest('.thread').getBoundingClientRect();
     return rect.width>0&&rect.left>=row.left&&rect.right<=row.right;

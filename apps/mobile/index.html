@@ -3556,13 +3556,13 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const meta=document.createElement('span');meta.className='thread-meta';let state='';
     if(time){const stamp=document.createElement('span');stamp.className='thread-time';stamp.dataset.time=String(time);stamp.textContent=relativeTime(time);meta.append(stamp)}
     if(archived){const tag=document.createElement('span');tag.className='thread-archived';tag.textContent='已归档';meta.append(tag)}
-    const sourceLabel=({cli:'CLI',plugin:'插件',desktop:'桌面版',web:'网页',editor:'编辑器'})[thread.session_origin||thread.gemini_origin]||
+    const sourceLabel=({cli:'CLI',plugin:'插件',desktop:'桌面版',web:'CLI',editor:'编辑器'})[thread.session_origin||thread.gemini_origin]||
       (thread.desktop_only?'编辑器':'');
     // A row that names its project has room on that line, which leaves the title its width.
     if(sourceLabel){
       const tag=document.createElement('span');
       tag.className='thread-desktop';tag.textContent=sourceLabel;
-      tag.title=sourceLabel==='编辑器'?'无法区分插件和桌面版':sourceLabel==='网页'?'由 Work Anywhere 创建':'创建来源为 '+sourceLabel;
+      tag.title=sourceLabel==='编辑器'?'无法区分插件和桌面版':'会话类型为 '+sourceLabel;
       (withContext?name.firstChild:meta).append(tag);
     }
     const mId=thread._machine??project?._machine??currentMachine,awaitingReply=awaitsAnswer(thread.id,mId),formNews=hasPendingForm(thread.id,mId),approval=thread.approvals_pending>0;

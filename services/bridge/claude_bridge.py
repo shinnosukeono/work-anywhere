@@ -501,10 +501,11 @@ def snapshot():
         waiting = any(j['status'] == 'waiting' for j in jobs)
         active = running or waiting
         thread = {k: item[k] for k in ('id', 'title', 'updated_at', 'model')}
-        # Web creation takes precedence over the underlying command-line transport.
-        # Older web threads predate the explicit field but have no native import flag.
-        origin = ('web' if not item.get('imported') or item.get('continued_from') else
-                  item.get('session_origin') or item.get('gemini_origin'))
+        # A new web thread (including an explicit fork) uses the CLI store.
+        # Resuming an imported editor thread must not change its original client.
+        origin = item.get('session_origin') or item.get('gemini_origin')
+        if not item.get('imported') or item.get('continued_from') or origin == 'web':
+            origin = 'cli'
         if origin:
             thread['session_origin'] = origin
         thread.update(can_rename=True, can_cancel_queued=True, can_edit_queued=True)
@@ -937,7 +938,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
         if not Path(cwd).is_dir():
             raise ValueError('项目目录已不存在，只能查看历史')
         thread_id = str(uuid.uuid4())
-        STATE['threads'][thread_id] = {'id': thread_id, 'title': title, 'session_origin': 'web',
+        STATE['threads'][thread_id] = {'id': thread_id, 'title': title, 'session_origin': 'cli',
                                      'updated_at': time.time(), 'model': model, 'resumable': False, 'messages': [], 'provider': provider, 'cwd': cwd,
                                      'permission': permission,
                                      **({'continued_from': source_id, 'native_import_source': source_id} if source_id is not None else {})}
@@ -983,7 +984,7 @@ def create_thread(payload, project):
         raise ValueError('项目目录已不存在，只能查看历史')
     title, thread_id = title.strip(), str(uuid.uuid4())
     # A named Codex session will publish its title once its first turn creates a native record.
-    STATE['threads'][thread_id] = {'id': thread_id, 'session_origin': 'web', 'title': title or '新会话', 'updated_at': time.time(), 'model': model,
+    STATE['threads'][thread_id] = {'id': thread_id, 'session_origin': 'cli', 'title': title or '新会话', 'updated_at': time.time(), 'model': model,
                                    'resumable': False, 'messages': [], 'provider': provider, 'cwd': cwd,
                                    'permission': 'full' if provider == 'gemini' else permission,
                                    **({'title_override': title} if title else {'untitled': True})}
@@ -2461,6 +2462,7 @@ def fork_codex_thread(thread_id, title):
             if item.get('provider') != 'codex' or item.get('native_id') != tid:
                 raise RuntimeError('新会话身份冲突，请刷新会话列表')
             item.update(title=title, title_override=title, continued_from=thread_id, imported=True, codex_parents=parents,
+                        session_origin='cli',
                         cwd=cwd, updated_at=time.time(), model=source.get('model') or result.get('model') or 'default',
                         native_path=branch.get('path') or '', resumable=True, permission=source.get('permission', 'full'))
             queue_codex_name(item)

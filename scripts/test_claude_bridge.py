@@ -854,13 +854,31 @@ for line in sys.stdin:
                                         'native_path': str(native_path), 'archived': False, 'external_active': False}
         return log_dir / 'transcript.jsonl'
 
+    def test_new_web_threads_use_cli_for_all_providers_including_legacy_records(self):
+        b = self.bridge
+        b.MULTI = b.GEMINI = True
+        models = [{'provider': provider, 'id': 'default'} for provider in ('claude','codex','gemini')]
+        with patch.object(b, 'model_catalog', return_value=models):
+            for model in models:
+                project = {'provider': model['provider'], 'root': str(b.ROOT)}
+                with b.LOCK:
+                    named = b.create_thread({'title': 'Example'}, project)
+                    sent = b.submit(None, {'text': 'First', 'confirmed': True}, project)
+                for result in (sent, named):
+                    item = b.STATE['threads'][result['thread_id']]
+                    self.assertEqual(item['session_origin'], 'cli')
+                b.STATE['threads'][named['thread_id']]['session_origin'] = 'web'
+        rows = [t for p in b.snapshot()['projects'] for t in p['threads']]
+        self.assertEqual(len(rows), 6)
+        self.assertEqual({row['session_origin'] for row in rows}, {'cli'})
+
     def test_origin_survives_native_refresh_for_imported_and_web_threads(self):
         b = self.bridge
         tid = self.submit()['thread_id']
         b.MULTI = True
         def origins():
             return {t['id']:t.get('session_origin') for p in b.snapshot()['projects'] for t in p['threads']}
-        self.assertEqual(origins()[tid], 'web')
+        self.assertEqual(origins()[tid], 'cli')
         rows = []
         for ident, origin in [(tid, 'cli'), ('other', 'plugin')]:
             rows.append(dict(id=ident, native_id=ident, cwd=str(b.ROOT), provider='claude', session_origin=origin,
@@ -869,7 +887,7 @@ for line in sys.stdin:
         with patch.object(b.native_sessions, 'discover', return_value=rows):
             b.refresh_native()
             b.refresh_native()
-        self.assertEqual(origins()[tid], 'web')
+        self.assertEqual(origins()[tid], 'cli')
         self.assertEqual(origins()['other'], 'plugin')
 
     def test_editor_resume_keeps_native_identity_and_refuses_stale_jobs(self):

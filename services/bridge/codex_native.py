@@ -40,13 +40,11 @@ def session_origin(thread_id, source, path=None, originator=None):
         except (OSError, ValueError, RecursionError):
             pass
     client = str(originator or '').lower().replace('-', '_').replace(' ', '_')
-    if client in ('workanywhere', 'work_anywhere'):
-        return 'web'
     if client in ('codex_vscode', 'vscode'):
         return 'plugin'
     if client in ('codex_desktop', 'codex_app', 'desktop'):
         return 'desktop'
-    if client in ('codex_cli_rs', 'codex_cli', 'codex_exec'):
+    if client in ('codex_cli_rs', 'codex_cli', 'codex_exec', 'workanywhere', 'work_anywhere'):
         return 'cli'
     return {'cli': 'cli', 'exec': 'cli', 'vscode': 'editor', 'desktop': 'desktop'}.get(str(source))
 
