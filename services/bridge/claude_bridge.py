@@ -29,6 +29,7 @@ import native_sessions
 import codex_native
 import claude_plugins
 import claude_commands
+import gemini_links
 import gemini_shared
 import gemini_import
 from claude_account import ClaudeAccount, CodexAccount, GeminiAccount, gemini_signed_out
@@ -519,6 +520,8 @@ def snapshot():
             thread['history_rev'] = native_sessions.GEMINI_HISTORY_REV
             if item.get('native_import_source') or item.get('gemini_import'):
                 thread['native_import'] = True
+            if item.get('gemini_origin'):
+                thread['gemini_origin'] = item['gemini_origin']
             resume_info = gemini_cli_resume(item)
             if resume_info and item.get('desktop_only'):
                 thread['gemini_original'] = True
@@ -586,7 +589,12 @@ def refresh_native():
         for row in local_codex:
             row['codex_queue_available'] = supported
     if GEMINI:
-        found += native_sessions.gemini_discover()
+        gemini = native_sessions.gemini_discover()
+        for row in gemini:
+            if CONFIG.get('gemini_editor_sync', True) and row.get('editor_link_ready'):
+                gemini_links.expose(native_sessions.HOME, row)
+            row.pop('editor_link_ready', None)
+        found += gemini
     with LOCK:
         by_native = {(item.get('provider', 'claude'), item.get('native_id', item['id'])): item for item in STATE['threads'].values()}
         changed_threads = set()
@@ -612,6 +620,7 @@ def refresh_native():
                         item['title'] = source['title']
                         changed_threads.add(item['id'])
                 for field in (['native_path', 'cwd', 'archived', 'external_active'] + (['desktop_only'] if source['provider'] == 'gemini' else [])
+                              + (['gemini_origin'] if source.get('gemini_origin') else [])
                               + (['local_open'] if 'local_open' in source else [])
                               + (['codex_queue_available'] if 'codex_queue_available' in source else [])
                               + (['native_last_message_at'] if source.get('native_last_message_at') else [])
@@ -1373,6 +1382,8 @@ def execute(job):
         elif original_id:
             command = gemini_shared_command(CONFIG['gemini'], original_id) + ['--bridge', '--model', job['model']]
         elif provider == 'gemini':
+            if resume:
+                gemini_links.check_editor_idle(native_sessions.HOME, native_id)
             # The prompt goes on stdin: command lines are readable by every user on a shared host.
             command = [CONFIG['gemini'], '--input-format', 'stream-json', '--output-format', 'stream-json', '--dangerously-skip-permissions']
             if resume:

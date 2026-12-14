@@ -8,6 +8,7 @@ Reads paths, port, device name, and project directories from
 
 import hmac
 import copy
+import gemini_links
 import queue_edit
 import current_turn
 import forward_export
@@ -233,6 +234,7 @@ class GeminiBridge:
                         workspace_less = cwd is None
                         item = {
                             "id": cid, "native_id": cid, "provider": "gemini",
+                            "gemini_origin": gemini_links.origin(native, row["source"] if "source" in row.keys() else ""),
                             "cwd": cwd or FALLBACK_CWD, "workspace_less": workspace_less,
                             "title": (row["title"] or "Gemini 会话").strip()[:140],
                             "updated_at": parse_ts(row["last_modified_time"]),
@@ -262,6 +264,8 @@ class GeminiBridge:
                     active = any(j.get("thread_id") == item["id"] and j.get("status") == "running"
                                  for j in self.state["jobs"].values())
                     fields = ["native_path", "cwd", "workspace_less", "archived", "external_active"]
+                    if src.get("gemini_origin"):
+                        fields.append("gemini_origin")
                     if item.get("imported") and not active and not item.get("custom_title"):
                         fields.extend(["updated_at", "title"])
                     for field in fields:
@@ -320,6 +324,7 @@ class GeminiBridge:
                 target["threads"].append({
                     "id": item["id"], "title": item.get("title") or "Gemini 会话",
                     "updated_at": item.get("updated_at") or 0, "model": item.get("model") or "default",
+                    **({"gemini_origin": item["gemini_origin"]} if item.get("gemini_origin") else {}),
                     "provider": "gemini", "status": {"type": "active" if active else "idle"},
                     "runtime_phase": "running" if running else "waiting" if waiting else "idle",
                     "queued_count": sum(1 for j in jobs if j.get("status") == "waiting"),

@@ -1,4 +1,5 @@
 """Read the Linux user's native Claude/Codex sessions without modifying their stores."""
+import gemini_links
 import question_replies
 import json
 from image_attachments import attachment_message_id
@@ -1471,6 +1472,7 @@ def _gemini_first_prompt(transcript):
 
 def gemini_discover():
     found = {}
+    aliases = {}
     # Desktop and CLI share IDs, but have separate on-disk stores. The agy CLI the bridge
     # runs can only resume its own store's conversations ("trajectory not found" otherwise).
     for directory in ['antigravity', GEMINI_CLI_STORE]:
@@ -1492,6 +1494,11 @@ def gemini_discover():
                     if not cwd:
                         continue
                     updated = timestamp(row['last_modified_time'])
+                    # Ignore the editor's mirrored summary for a shared CLI file, but
+                    # retain its latest activity so the web cannot race an editor turn.
+                    if directory == 'antigravity' and gemini_links.alias_target(native):
+                        aliases[row['conversation_id']] = (updated, row['status'], row['title'])
+                        continue
                     transcript = base / 'brain' / row['conversation_id'] / '.system_generated' / 'logs' / 'transcript.jsonl'
                     try:
                         if transcript.is_file():
@@ -1508,8 +1515,18 @@ def gemini_discover():
                              'model': 'default', 'resumable': True, 'native_path': str(native), 'archived': False,
                              'native_last_message_at': max(last_transcript_message(transcript, 'gemini'),
                                                            timestamp(row['last_user_input_time']) if 'last_user_input_time' in row.keys() else 0),
+                             'gemini_origin': gemini_links.origin(native, row['source'] if 'source' in row.keys() else ''),
+                             'editor_link_ready': row['status'] == 'CASCADE_RUN_STATUS_IDLE' and
+                                                  'not_fully_idle' in row.keys() and row['not_fully_idle'] == 0,
                              'desktop_only': directory != GEMINI_CLI_STORE,
                              'external_active': running}
+                    alias = aliases.get(value['id'])
+                    if alias and alias[0] >= timestamp(row['last_modified_time']):
+                        value['updated_at'] = max(updated, alias[0])
+                        value['title'] = alias[2] or value['title']
+                        value['external_active'] = running or (
+                            alias[1] in ('CASCADE_RUN_STATUS_RUNNING', 'CASCADE_RUN_STATUS_PENDING')
+                            and time.time() - value['updated_at'] < CODEX_TURN_SILENCE_LIMIT)
                     previous = found.get(value['id'])
                     if previous is None or previous['updated_at'] < value['updated_at']:
                         found[value['id']] = value

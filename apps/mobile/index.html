@@ -3436,7 +3436,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   // agy cannot resume a conversation saved by the Antigravity desktop app, so the composer
   // starts a new web session that carries it on instead of replying in place.
-  const desktopBusyReason='桌面端正在运行，等它结束后再在网页继续';
+  const desktopBusyReason='编辑器正在运行，等它结束后再在网页继续';
   // 运行中发送 (Settings, CLI workspaces): 排队 (the default) keeps a message sent while a turn runs until the turn ends;
   // 直接插入 puts it into that turn, as the official CLIs do. agy runs every message as a turn of its own, so Gemini always queues.
   const runningSendKey='workanywhere-running-send',sendModeKey='workanywhere-send-mode',fastDeliveryKey='workanywhere-fast-delivery';
@@ -3474,11 +3474,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const desktopBusy=handoff&&cliBridge()&&Boolean(selectedThread.external_active),continuation=(handoff||codexHandoff||local)&&cliBridge()?latestContinuation(selectedThread.id):null;
     const nativeImport=handoff&&cliBridge()&&selectedThread.native_import_available;
     const legacyImport=nativeImport&&continuation&&!continuation.thread.native_import;
-    const origin=nativeImport?'这条会话来自 Antigravity 桌面版。':'这条会话在 Antigravity（VS Code）中创建，网页不能直接续接。';
+    const app=selectedThread?.gemini_origin==='plugin'?'VS Code 插件':selectedThread?.gemini_origin==='desktop'?'桌面版':'编辑器';
+    const origin='这条会话来自 '+app+'。'+(nativeImport?'':'网页不能直接续接。');
     $('handoffText').textContent=desktopBusy?desktopBusyReason+'。'+origin+'输入框里的内容会保留。':origin+(continuation?'它已有可在网页和 CLI 继续的会话，直接发送会接着已有会话；也可以先打开查看。':'写下要接着做的事，点「在网页继续」会在同一项目新开一个网页会话，并让 Gemini 先读这段对话的记录。');
     if(nativeImport&&!desktopBusy)$('handoffText').textContent=continuation
       ?(legacyImport?'直接发送会继续已有接续。若要从桌面原始完整历史重新开始，请输入下一步，再点「完整导入原会话并发送」；已有接续会保留。':'完整历史已导入，直接发送会继续已有网页 / CLI 会话。')
-      :'输入下一步，点「在网页继续」会完整导入原来的历史和工具记录，再继续执行。原桌面记录会保留。';
+      :'输入下一步，点「在网页继续」会完整导入原来的历史和工具记录，再继续执行。原记录会保留。';
     if(codexHandoff)$('handoffText').textContent='原窗口仍开着。可以带着历史在新分支继续，后续消息各自独立。关闭原窗口后也能在原会话继续。';
     if(local||localState){
       const status={sending:'正在发送到本地',checking:'正在确认送达，请勿重复发送',queued:'已排队，等待本地处理',inProgress:'本地正在执行'};
@@ -3555,14 +3556,20 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const meta=document.createElement('span');meta.className='thread-meta';let state='';
     if(time){const stamp=document.createElement('span');stamp.className='thread-time';stamp.dataset.time=String(time);stamp.textContent=relativeTime(time);meta.append(stamp)}
     if(archived){const tag=document.createElement('span');tag.className='thread-archived';tag.textContent='已归档';meta.append(tag)}
-    // Editors and the VS Code plugin can share the same Antigravity store.
+    const sourceLabel=({cli:'CLI',plugin:'插件',desktop:'桌面版',editor:'编辑器'})[thread.gemini_origin]||
+      (thread.desktop_only?'编辑器':'');
     // A row that names its project has room on that line, which leaves the title its width.
-    if(thread.desktop_only){const tag=document.createElement('span');tag.className='thread-desktop';tag.textContent=thread.gemini_original?'编辑器':'桌面版';tag.title='来自 Antigravity 编辑器或 VS Code 插件';(withContext?name.firstChild:meta).append(tag)}
+    if(sourceLabel){
+      const tag=document.createElement('span');
+      tag.className='thread-desktop';tag.textContent=sourceLabel;
+      tag.title=sourceLabel==='插件'?'由 VS Code 插件创建':sourceLabel==='编辑器'?'无法区分插件和桌面版':'来源为 '+sourceLabel;
+      (withContext?name.firstChild:meta).append(tag);
+    }
     const mId=thread._machine??project?._machine??currentMachine,awaitingReply=awaitsAnswer(thread.id,mId),formNews=hasPendingForm(thread.id,mId),approval=thread.approvals_pending>0;
     if(approval||awaitingReply||isRunning(thread)){const label=document.createElement('span');label.className='task-label';label.textContent=approval?'等你批准':awaitingReply?'待回答':thread.runtime_phase==='waiting'?'等待执行':'运行中'+(thread.queued_count?' · '+thread.queued_count+' 待执行':'');meta.append(label);state='，'+label.textContent}
     if(meta.childNodes.length)name.append(meta);button.append(name);button.title=thread.title;
     if(formNews||(!isRunning(thread)&&isThreadUnread(thread.id,mId))){const dot=document.createElement('span');dot.className='done-dot';dot.textContent='1';dot.title=formNews?'有新消息':'任务已结束，尚未查看';button.append(dot);state='，'+dot.title}
-    button.setAttribute('aria-label',thread.title+(thread.desktop_only?(thread.gemini_original?'，编辑器':'，桌面版'):'')+state);
+    button.setAttribute('aria-label',thread.title+(sourceLabel?'，'+sourceLabel:'')+state);
     let hoverTimer=null;
     button.addEventListener('pointerenter',()=>{if(!threadCache.has(thread.id))hoverTimer=setTimeout(()=>prefetchThread(thread.id),70)});
     button.addEventListener('pointerleave',()=>{if(hoverTimer){clearTimeout(hoverTimer);hoverTimer=null}});
@@ -4287,7 +4294,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         // The set of archived groups is part of the fingerprint: another device can archive a group, and a task can empty one.
         // The CLI workspace lists the picked tool's folders, so the fingerprint splits the same groups the sidebar shows.
         const scopedNext=cliMode()?next.filter(p=>p.provider===activeProvider):next;
-        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length]);
+        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.gemini_origin,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length]);
         changed=fingerprint!==projectFingerprint;projects=next;projectFingerprint=fingerprint;const machineName=connectionLabel(data.device);setConnection(machineName?machineName+' 已连接':'电脑已连接','online');
       }else{
         let anyOk=false,primaryData=null,lastErr=null;
@@ -4348,7 +4355,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         const fingerprint=JSON.stringify([
           activeMachineIds(),
           [...selectedProviders].sort(),
-          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
+          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.gemini_origin,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
           splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>projectArchiveKey(p)).sort(),
           projects.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0)
         ]);

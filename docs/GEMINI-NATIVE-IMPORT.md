@@ -1,16 +1,25 @@
 # Gemini 编辑器原会话接续
 
-支持原会话接续的设备会在会话旁显示「编辑器」。在 VS Code 插件或 Antigravity 桌面应用结束当前轮次，关闭该会话，随后在网页直接发送。要在终端继续这条编辑器会话，使用网页标题旁的终端按钮复制命令。它通过 `gemini_shared.py` 调用本机 `agy acp`，每次输入一行，输入 `/exit` 退出。切回编辑器时重新打开原记录，避免沿用旧窗口内的缓存。
+会话列表按原生创建来源显示「CLI」「插件」或「桌面版」。旧记录无法区分插件和桌面应用时显示「编辑器」。在 VS Code 插件或 Antigravity 桌面应用结束当前轮次，关闭该会话，随后在网页直接发送。要在终端继续这条编辑器会话，使用网页标题旁的终端按钮复制命令。它通过 `gemini_shared.py` 调用本机 `agy acp`，每次输入一行，输入 `/exit` 退出。切回编辑器时重新打开原记录，避免沿用旧窗口内的缓存。
 
-- 适用于 Linux 上同一用户的 `~/.gemini/antigravity` 原生记录，需要项目路径可用、CLI 已登录、原记录及日志目录完整。普通 `agy --conversation` 仍然只查自己的 CLI 存储。CLI 创建的记录没有自动注册到编辑器。
+- 适用于 Linux 上同一用户的 `~/.gemini/antigravity` 原生记录，需要项目路径可用、CLI 已登录、原记录及日志目录完整。普通 `agy --conversation` 仍然只查自己的 CLI 存储。
 - 网页向原线程的 turns 接口提交 `gemini_original`。执行前再次检查原 ID、项目目录、运行状态、数据库版本。网页和配套终端按 ID 加锁。原生编辑器不参与该锁，请勿同时发送。
 - `session/load` 只回放历史。返回的 ID 一致后才允许 `session/prompt`。加载失败或检测到冲突时结束该次请求，不自动重发或创建分支。需要客户端审批的工具请求会取消，请回到编辑器执行。
 - 每轮在私有临时目录中使用 CLI 登录副本，链接原会话的数据库、日志目录、标注和原生共享索引。正常退出后移除临时目录。每个 ID 在 `~/.local/state/workanywhere/gemini/<id>/before-turn.db` 保留最近一次接管前的 SQLite 备份，不包含共享索引和外部文件。
 - 历史导入创建的分支仍然独立。没有原会话能力的旧 Agent 继续使用下述导入流程。普通 CLI 会话仍用原生终端恢复命令。
 
+## 在插件里找到 CLI 会话
+
+在同一 Linux 账户下先打开一次 Antigravity 插件，等 CLI 的当前轮次结束。Work Anywhere 设备 Agent 周期扫描时，会把有效项目下已空闲的 CLI 主会话关联到编辑器。已有的符合条件的会话也包含在内。切回插件，在同一个项目里重新打开会话列表。两边使用同一个 ID，同一时间只在一端操作。
+
+- Agent 在 `~/.gemini/antigravity` 下为 CLI 数据库、历史目录和已有标注创建指向 `antigravity-cli` 的符号链接。原生编辑器负责发现文件和更新自己的索引。Agent 不写入索引，不创建历史副本，不覆盖已存在的文件。两边修改的是同一份记录，删除或清理前请先备份。
+- 网页合并两个索引的活动信息。编辑器正在执行时，网页暂停发送。原生 CLI 和原生插件不会遵守网页的互斥锁。
+- 在设备配置中将 `gemini_editor_sync` 设为 `false` 后重启 Agent 可停止创建新链接。现有链接仍然保留。要解除关联，先退出两个客户端，仅移除确认指向同一 CLI ID 的符号链接，保留原始文件。
+- 在隔离环境中通过原生 ACP 的 `session/list` 与 `session/load` 验证同 ID 的发现和读写。真实 VS Code 窗口的刷新时机仍需实机验收。
+
 ## 验证
 
-运行 `python scripts/test_gemini_shared.py`，以及 `node scripts/test_mobile_gemini_desktop.cjs`。后者需要 Playwright 和 Chromium。真实客户端验收时，用测试项目在编辑器创建会话，依次从网页、终端、重新打开的编辑器复述前一端的随机口令。核对原生 ID、会话数和每次回复。最后在编辑器执行一轮较长任务，检查网页不能同时发送。
+运行 `python scripts/test_gemini_links.py`、`python scripts/test_gemini_shared.py`，以及 `node scripts/test_mobile_gemini_desktop.cjs`。后者需要 Playwright 和 Chromium。真实客户端验收时，用测试项目在编辑器创建会话，依次从网页、终端、重新打开的编辑器复述前一端的随机口令。核对原生 ID、会话数和每次回复。最后在编辑器执行一轮较长任务，检查网页不能同时发送。
 
 ## 旧版桌面会话完整导入
 
