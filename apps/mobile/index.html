@@ -3219,11 +3219,19 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const match=/^gpt-([0-9.]+)-(sol|astra|terra|luna)$/i.exec(id||'');
     return match?'GPT-'+match[1]+'-'+match[2][0].toUpperCase()+match[2].slice(1).toLowerCase():name;
   }
+  // Collapse a CLI alias only when the actual model is in this provider's catalog.
+  function concreteModels(models){
+    const alias=models.find(m=>m.provider==='codex'&&m.id==='default'&&m.cli_model);
+    const actual=alias&&models.find(m=>m.provider==='codex'&&m.id===alias.cli_model&&m!==alias);
+    return actual?[actual,...models.filter(m=>m!==alias&&m!==actual)]:models;
+  }
   function fillModels(select,value){
     if(selectedThread&&!Object.hasOwn(providerNames,selectedThread.provider)){
       select._pickerFingerprint=null;select.replaceChildren(new Option('后端身份待确认',''));return;
     }
-    const scoped=(modelList||[]).filter(m=>!m.provider||m.provider===(selectedThread?.provider||(workspaceProvider==='multi'?activeProvider:workspaceProvider)));
+    const catalog=(modelList||[]).filter(m=>!m.provider||m.provider===(selectedThread?.provider||(workspaceProvider==='multi'?activeProvider:workspaceProvider)));
+    const scoped=concreteModels(catalog);
+    if(value==='default'&&scoped!==catalog)value=scoped[0].id;
     const extra=value&&!scoped.some(m=>m.id===value)?value:'';
     const fp=JSON.stringify([!value,scoped.map(m=>[m.id,m.name]),extra]);
     if(select._pickerFingerprint!==fp){
@@ -6523,10 +6531,10 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function quickChatError(text){$('quickChatError').textContent=text||'';$('quickChatError').classList.toggle('hidden',!text)}
   function quickScopedModels(){
     const provider=quickProvider(),mId=machineForProvider(provider);
-    if(cliBridge())return (modelList||[]).filter(m=>!m.provider||m.provider===provider);
+    if(cliBridge())return concreteModels((modelList||[]).filter(m=>!m.provider||m.provider===provider));
     const list=machineModels.get(mId)||modelList||[];
     if(!machineModels.has(mId))void ensureModelsForMachine(mId);
-    return list.filter(m=>!m.provider||m.provider===provider);
+    return concreteModels(list.filter(m=>!m.provider||m.provider===provider));
   }
   function quickSelectedModel(){
     const provider=quickProvider(),scoped=quickScopedModels();

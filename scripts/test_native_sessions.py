@@ -303,6 +303,12 @@ class NativeTests(unittest.TestCase):
             live, _ = native.tail_native(item, state)
             self.assertEqual(live, native.history(item)[:1])
             self.assertEqual(live[0]['text'], '已压缩上下文')
+            with closing(sqlite3.connect(path)) as db, db:
+                cmd = {'type': 'commandExecution', 'id': 'run', 'command': 'pwd', 'aggregatedOutput': '/tmp'}
+                db.execute('INSERT INTO thread_items VALUES (?,?,?,2)', ('a', 'turn', json.dumps(cmd)))
+            live, _ = native.tail_native(item, state)
+            self.assertEqual(live, native.history(item)[1:2])
+            self.assertEqual(live[0]['text'], '$ pwd\n/tmp')
 
     def test_codex_context_rows_are_hidden_and_ide_requests_unwrapped(self):
         # Codex and its IDE plugin store their own context as user messages; only what the user typed is shown.
@@ -351,6 +357,39 @@ class NativeTests(unittest.TestCase):
                     ('t2', str(Path(directory) / 'proj'), env, 1, 'gpt', 0, 'vscode', None)])
             titles = {item['id']: item['title'] for item in native.discover() if item['provider'] == 'codex'}
             self.assertEqual(titles, {'t1': '检查网页的 bug', 't2': 'Codex 会话'})
+
+    def test_codex_shell_history_and_split_live_polls(self):
+        def response(typ, call, **fields):
+            return {'type': 'response_item', 'payload': dict(type=typ, call_id=call, **fields)}
+        rows = [
+            response('function_call', 'a', name='exec_command', arguments=json.dumps({'cmd': 'pwd'})),
+            response('function_call_output', 'a', output='/tmp'),
+            response('function_call', 'b', name='shell', arguments=json.dumps({'command': ['ls', '-l']})),
+            {'type': 'event_msg', 'payload': {'type': 'exec_command_end', 'call_id': 'b', 'command': ['ls', '-l'],
+                                             'aggregated_output': 'out', 'exit_code': 1}},
+            response('function_call_output', 'b', output='duplicate'),
+            response('custom_tool_call', 'c', name='exec', input='text(await tools.exec_command({cmd:"pwd"}))'),
+            response('custom_tool_call_output', 'c', output='not raw JS output'),
+            response('custom_tool_call', 'd', name='exec', input='await tools.exec_command({cmd:"ls"})'),
+            {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                'type': 'CommandExecution', 'id': 'nested', 'command': 'ls', 'aggregated_output': 'files'}}},
+            response('custom_tool_call_output', 'd', output='duplicate'),
+            response('function_call', 'e', name='request_user_input', arguments='{}'),
+            response('function_call_output', 'e', output='not a command'),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'rollout.jsonl'
+            item = {'provider': 'codex', 'native_id': 't', 'native_path': str(path)}
+            state, live = {}, []
+            path.write_text(json.dumps(rows[0]) + '\n')
+            native.tail_native(item, state)
+            for row in rows[1:]:
+                with path.open('a') as stream:
+                    stream.write(json.dumps(row) + '\n')
+                live.extend(native.tail_native(item, state)[0])
+            self.assertEqual(live, native.history(item))
+            self.assertEqual([m['id'] for m in live], ['cmd:a', 'cmd:b', 'cmd:c', 'cmd:nested'])
+            self.assertEqual([m['text'] for m in live], ['$ pwd\n/tmp', '$ ls -l\nout\n[exit 1]', '$ pwd', '$ ls\nfiles'])
 
     def test_codex_history_and_tail_show_command_rows_like_the_live_run(self):
         # Commands come from the item_completed records, under the id the live run uses (cmd:<item id>).

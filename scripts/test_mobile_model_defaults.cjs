@@ -5,6 +5,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
  const settings={theme:'classic',sendMode:'fast',runningSend:'queued',fastDelivery:'queue'};
  const tools=['codex','gemini','claude'],errors=[];
  const models=tools.flatMap(provider=>['default',provider+'-a',provider+'-b'].map(id=>({id,name:id,provider})));
+ Object.assign(models.find(m=>m.provider==='codex'&&m.id==='default'),{cli_model:'codex-a',name:'跟随 CLI · codex-a'});
  const id='11111111-1111-1111-1111-111111111111';
  try{
   for(const tool of tools){
@@ -72,6 +73,11 @@ const fs=require('fs'),assert=require('node:assert/strict');
    },tool);
    assert.equal(await page.inputValue('#modelSelect'),tool+'-b');
    if(tool==='codex'){
+    assert.deepEqual(await page.evaluate(()=>quickScopedModels().map(m=>m.id)),['codex-a','codex-b']);
+    assert.deepEqual(await page.evaluate(()=>{
+     const select=document.createElement('select');fillModels(select,'default');
+     return [select.value,...Array.from(select.options,o=>o.value)];
+    }),['codex-a','codex-a','codex-b']);
     const local=await page.evaluate(()=>{
      selectedThread.can_queue_codex=true;refreshModelPicker();
      const body=JSON.parse(submitBody('queue',{kind:'reply',text:'demo',localCodex:true,threadId:selectedThread.id}));
