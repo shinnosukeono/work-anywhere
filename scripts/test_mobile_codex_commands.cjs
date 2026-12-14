@@ -51,7 +51,7 @@ const {chromium, webkit} = require(process.env.PLAYWRIGHT_MODULE || 'playwright'
       await input.press('ArrowDown');await input.press('Enter');
       await page.waitForSelector('#modelMenu:not(.hidden)');await page.keyboard.press('Escape');
       await input.fill('/fast');await page.click('#send');
-      await page.waitForSelector('#threadSpeed');await page.selectOption('#threadSpeed','fast');
+      await page.waitForFunction(()=>document.querySelector('#threadSpeedButton')?.getAttribute('aria-pressed')==='true');
       await input.fill('/permissions');await input.press('Enter');
       await page.waitForSelector('#permissionOptions [aria-checked="true"]');await page.keyboard.press('Escape');
       await input.fill('/status');await page.click('#send');

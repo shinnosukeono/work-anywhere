@@ -1468,7 +1468,34 @@ _MODEL_REFRESH = threading.Lock()
 _MODEL_SNAPSHOT = None
 
 
-def _codex_model_entry(model, speed, configured_effort=None):
+def _codex_local_config():
+    path = HOME / '.codex/config.toml'
+    try:
+        text = path.read_text(encoding='utf-8')
+    except OSError:
+        return {}
+    try:
+        import tomllib
+        data = tomllib.loads(text)
+        return data if isinstance(data, dict) else {}
+    except ImportError:
+        pass
+    except ValueError:
+        return {}
+    result = {}
+    for raw in text.splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith('['):
+            break
+        match = re.fullmatch(r'([A-Za-z0-9_]+)\s*=\s*"([^"]*)"', line)
+        if match:
+            result[match.group(1)] = match.group(2)
+    return result
+
+
+def _codex_model_entry(model, speed, configured_effort=None, configured_fast=False):
     slug = model.get('model') or model.get('slug') or model.get('id')
     if (not isinstance(slug, str) or not slug or slug == 'default'
             or model.get('hidden') or model.get('visibility', 'list') != 'list'):
@@ -1481,6 +1508,7 @@ def _codex_model_entry(model, speed, configured_effort=None):
         fast = 'fast' if 'fast' in (model.get('additionalSpeedTiers') or model.get('additional_speed_tiers') or []) else None
     if fast and speed:
         entry['fast_tier'] = fast
+        entry['default_speed'] = 'fast' if configured_fast else 'standard'
     choices = []
     for option in model.get('supportedReasoningEfforts') or model.get('supported_reasoning_levels') or []:
         if isinstance(option, dict):
@@ -1496,10 +1524,11 @@ def _codex_model_entry(model, speed, configured_effort=None):
 
 def _codex_catalog(rows, config):
     speed = codex_turn_speed_available()
+    configured_fast = config.get('service_tier') in ('fast', 'priority')
     entries = {}
     for row in rows:
         if isinstance(row, dict):
-            entry = _codex_model_entry(row, speed, config.get('model_reasoning_effort'))
+            entry = _codex_model_entry(row, speed, config.get('model_reasoning_effort'), configured_fast)
             if entry:
                 entries[entry['id']] = entry
     default = {'id': 'default', 'name': 'Codex 默认', 'provider': 'codex'}
@@ -1507,6 +1536,9 @@ def _codex_catalog(rows, config):
                                              if isinstance(r, dict) and r.get('isDefault')), None)
     if configured in entries:
         default.update(cli_model=configured)
+    default_entry = entries.get(configured) if configured in entries else None
+    if (default_entry and default_entry.get('fast_tier')) or (default_entry is None and any(e.get('fast_tier') for e in entries.values())):
+        default['default_speed'] = 'fast' if configured_fast else 'standard'
     return [default, *entries.values()]
 
 
@@ -1552,7 +1584,7 @@ def models():
         return snapshot[2]
     try:
         data = json.loads((HOME / '.codex/models_cache.json').read_text())
-        return _codex_catalog(data.get('models') or [], {})
+        return _codex_catalog(data.get('models') or [], _codex_local_config())
     except (OSError, ValueError, TypeError, AttributeError):
         return [{'id': 'default', 'name': 'Codex 默认', 'provider': 'codex'}]
 

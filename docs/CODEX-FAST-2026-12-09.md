@@ -1,13 +1,13 @@
 # Codex Fast 速度选择
 
-在 Codex CLI 工作区，输入框模型名称旁的 ⚡ 按钮打开速度选择：跟随 Codex、标准、Fast。首页普通会话和新建任务也支持。Fast 是原生推理服务的输出速度选项，会增加额度消耗；不改变推理强度设置。
+在 Codex CLI 工作区，输入框模型名称旁的 ⚡ 闪电按钮直接一键切换 Fast 加速（不再放入「模型」弹窗下拉框）。桥接从本机 Codex 配置读取 `service_tier` 作为 `default_speed`：若本机已开启 Fast，网页闪电图标默认处于选中高亮状态；若未开启，默认未选中。点击闪电即可切换开关，首页常规对话也使用同样的一键闪电开关，新建任务弹窗提供「Fast 加速」勾选框。Fast 是原生推理服务的输出速度选项，会增加额度消耗；不改变推理强度设置。
 
-浏览器按服务器和模型保存偏好，刷新后保留。按钮表示下一条消息的选择，不能用来判断已经运行的任务速度。默认跟随 Codex；不会改写机器的全局配置。
+浏览器按服务器和模型保存相对本机默认值的切换覆盖，刷新后保留；若本机全局配置发生变化，未手动覆盖（或旧基线覆盖）会自动同步本机新配置。按钮表示下一条消息的选择，不能用来判断已经运行的任务速度；不会改写机器的全局配置。
 
 ## 参数与兼容性
 
-- 原生模型目录的 `service_tiers` / `additional_speed_tiers` 决定模型是否支持 Fast；本机 app-server 的 JSON schema 必须支持 `serviceTierForTurn`，网页才显示入口。探测按二进制修改时间缓存，升级后重新检测。
-- 每条任务保存发送时的 `speed`。Fast 在 `turn/start` 映射到模型提供的 `priority` 或 `fast`；标准显式发送 `default`，覆盖机器的全局 Fast；跟随 Codex 时不发送此字段。
+- 原生模型目录的 `service_tiers` / `additional_speed_tiers` 决定模型是否支持 Fast；本机 app-server 的 JSON schema 必须支持 `serviceTierForTurn`，网页才显示入口。探测按二进制修改时间缓存，升级后重新检测。桥接同时在 `/models` 中返回 `default_speed`（`fast` / `standard`），优先读取 `config/read` 的 `service_tier`，离线回退时读取 `~/.codex/config.toml`。
+- 每条任务保存发送时的 `speed`。开启 Fast 时在 `turn/start` 映射到模型提供的 `priority` 或 `fast`；当本机默认已开 Fast 且网页显式关闭时发送 `standard`（映射为 `default`）覆盖机器全局 Fast；本机默认标准且网页未开启时不发送此字段。
 - 默认模型在 `thread/start` / `thread/resume` 解析后再次检查，不能开启 Fast 时给出明确错误。
 - 运行中切换速度会排队到下一轮；当前轮无法改服务速度。插入消息因停止而重新排队时保留原速度。
 - 不支持的模型、旧 CLI / 旧桥接、原桌面桥接隐藏入口，不给其他工具发送速度参数。

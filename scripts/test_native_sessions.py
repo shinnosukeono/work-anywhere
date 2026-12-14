@@ -52,12 +52,28 @@ class NativeTests(unittest.TestCase):
             self.assertEqual([m['id'] for m in native.models()], ['default', 'live'])
             default, model = native.models()
             self.assertEqual(default['cli_model'], 'live')
+            self.assertEqual(default['default_speed'], 'standard')
             self.assertEqual(model['default_effort'], 'high')
             self.assertEqual(model['fast_tier'], 'priority')
-            (root / 'config.toml').touch()
+            self.assertEqual(model['default_speed'], 'standard')
+            (root / 'config.toml').write_text('service_tier = "fast"\n', encoding='utf-8')
+            rpc.return_value = [({'data': [
+                {'id': 'visible', 'model': 'live', 'displayName': 'Live',
+                 'serviceTiers': [{'id': 'priority'}]}]}, None),
+                ({'config': {'model': 'live', 'service_tier': 'fast'}}, None)]
+            native.refresh_codex_models()
+            default, model = native.models()
+            self.assertEqual(default['default_speed'], 'fast')
+            self.assertEqual(model['default_speed'], 'fast')
+            (root / 'models_cache.json').write_text(json.dumps({'models': [{'slug': 'cached', 'service_tiers': [{'id': 'priority'}]}]}))
+            stamp = (root / 'config.toml').stat().st_mtime_ns + 1000000000
+            os.utime(root / 'config.toml', ns=(stamp, stamp))
             rpc.side_effect = OSError('offline')
             native.refresh_codex_models()
-            self.assertEqual([m['id'] for m in native.models()], ['default', 'cached'])
+            cached_default, cached_model = native.models()
+            self.assertEqual([cached_default['id'], cached_model['id']], ['default', 'cached'])
+            self.assertEqual(cached_default['default_speed'], 'fast')
+            self.assertEqual(cached_model['default_speed'], 'fast')
 
     def test_speed_capability_requires_schema_and_model_support(self):
         with tempfile.TemporaryDirectory() as directory:

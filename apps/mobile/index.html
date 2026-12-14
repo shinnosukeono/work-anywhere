@@ -483,13 +483,15 @@
     .codex-speed:not(.hidden){display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0;padding:4px 10px;color:var(--ink-2);font-size:13px}
     .codex-speed{flex-wrap:wrap}
     .speed-hint{flex-basis:100%;font-size:12px;font-weight:400;line-height:1.5;color:var(--muted)}
-    .codex-speed-button{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;min-width:44px;min-height:44px;padding:8px;border:0;border-radius:999px;background:transparent;color:var(--ink-2);font-size:12px;white-space:nowrap}
+    .codex-speed-button{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;min-width:44px;min-height:44px;padding:8px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--ink-2);font-size:12px;white-space:nowrap;transition:background-color .15s,color .15s,border-color .15s}
     .codex-speed-button svg{width:18px;height:18px;flex:none}
-    .codex-speed-button[data-speed="fast"]{color:var(--on-accent-soft);background:var(--accent-soft)}
-    .codex-speed-button[data-speed="fast"] svg{fill:currentColor;stroke-width:1}
-    .codex-speed-button:hover,.codex-speed-button[aria-expanded="true"]{background:var(--surface-hover)}
+    :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .codex-speed-button:hover{background:var(--surface-hover);color:var(--ink)}
+    .codex-speed-button[aria-pressed="true"],.codex-speed-button[data-speed="fast"]{color:var(--on-accent-soft);background:var(--accent-soft);border-color:var(--accent)}
+    .codex-speed-button[aria-pressed="true"] svg,.codex-speed-button[data-speed="fast"] svg{fill:currentColor;stroke-width:1.4}
+    :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .codex-speed-button[aria-pressed="true"]:hover{background:var(--accent-soft);color:var(--on-accent-soft)}
+    .codex-speed-button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
     .model-picker:has(.codex-speed-button:not(.hidden)) .model-button{flex:1 1 auto;min-width:0}
-    .codex-speed select{width:auto;max-width:65%;min-height:44px;padding:6px 10px;font:inherit;color:var(--ink);background:var(--field-bg);border:1px solid var(--line);border-radius:10px}
+    .codex-speed input[type="checkbox"]{width:22px;height:22px;accent-color:var(--accent);margin:0 4px;flex:none}
     .model-picker{position:relative;display:flex;flex:0 1 auto;min-width:0}
     .model-button{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:260px;min-height:36px;padding:6px 10px 6px 12px;border:0;border-radius:999px;background:transparent;color:var(--ink-2);font-size:13px;font-weight:500}
     :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .model-button:hover,.model-button[aria-expanded="true"]{background:var(--surface-hover);color:var(--ink)}
@@ -1606,11 +1608,10 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         <div class="compose-actions quick-compose-actions">
           <div class="model-picker">
             <button id="quickModelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="quickModelOptions" title="切换模型"><span id="quickModelIcon" class="model-button-icon" aria-hidden="true"></span><span id="quickModelLabel" class="model-button-label">读取模型…</span><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-            <button id="quickSpeedButton" class="codex-speed-button hidden" type="button" aria-label="Codex 速度，跟随 Codex" title="选择 Codex 速度" aria-haspopup="menu" aria-controls="quickModelMenu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg><span>跟随</span></button><div id="quickModelBackdrop" class="model-backdrop hidden"></div>
+            <button id="quickSpeedButton" class="codex-speed-button hidden" type="button" aria-pressed="false" aria-label="Codex Fast 加速未开启，点击开启" title="Codex Fast 加速：未开启"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg></button><div id="quickModelBackdrop" class="model-backdrop hidden"></div>
             <div id="quickModelMenu" class="model-menu hidden">
               <div id="quickUsageDetail" class="usage-box" role="status"></div>
               <div class="model-menu-title" id="quickModelMenuTitle">模型</div>
-              <label class="codex-speed hidden"><span>Codex 速度</span><select id="quickSpeed"></select><small class="speed-hint">Fast 加快输出，会增加额度消耗；从下一条消息生效。</small></label>
               <div id="quickEffortControls" class="gpt-effort-controls" hidden><div class="effort-heading">GPT 推理强度</div><div id="quickEffortButtons" class="gpt-effort-buttons" role="group" aria-label="GPT 推理强度"></div></div><div id="quickModelOptions" class="model-options" role="menu" aria-labelledby="quickModelMenuTitle"></div>
             </div>
           </div>
@@ -1647,7 +1648,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         <div id="goalDetails" class="goal-details" role="region" aria-label="目标详情" hidden><div id="goalStats" class="goal-stats"></div><div id="goalFullObjective"></div><div id="goalRuntimeText" class="goal-stats" role="status"></div><button id="goalRefreshBtn" class="secondary " type="button" aria-label="刷新目标状态" title="刷新目标状态"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12"/></svg></button></div>
       </section>
       <div class="composer"><span class="capy-pet capy-nap" aria-hidden="true"></span>
-        <textarea id="reply" rows="1" aria-label="发送给当前 Codex 会话" placeholder="输入下一步…"></textarea><div class="compose-actions"><div class="attachment-picker"><button id="attachmentAdd" type="button" aria-label="添加附件" title="添加附件" aria-haspopup="menu" aria-expanded="false" aria-controls="attachmentMenu">＋</button><div id="attachmentMenu" class="attachment-menu hidden" role="menu" aria-label="添加附件"><button id="attachmentScreenshot" type="button" role="menuitem" disabled>截图</button><small id="attachmentScreenshotHint"></small><button id="attachmentPhoto" type="button" role="menuitem">上传照片</button><button id="attachmentFile" type="button" role="menuitem">上传文件</button><small>任意类型文件；合计 20 MiB</small><div id="attachmentCodexModes"><hr><button id="attachmentGoal" type="button" role="menuitem">◎ Goal · 目标模式</button><button id="attachmentPlan" type="button" role="menuitem" disabled aria-describedby="attachmentPlanHint">☷ Plan mode · 计划模式</button><small id="attachmentPlanHint">当前桥接尚未接入原生计划模式切换</small></div><hr><button id="attachmentPlugins" type="button" role="menuitem">⊞ Add plugins</button></div><input id="attachmentPhotoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><input id="attachmentFileInput" type="file" multiple hidden></div><div class="model-picker"><button id="modelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelOptions" title="切换模型"><span id="modelButtonIcon" class="model-button-icon" aria-hidden="true"></span><span id="modelButtonLabel" class="model-button-label">读取模型…</span><svg id="permissionIcon" class="permission-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="权限"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/></svg><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button id="threadSpeedButton" class="codex-speed-button hidden" type="button" aria-label="Codex 速度，跟随 Codex" title="选择 Codex 速度" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg><span>跟随</span></button><div id="modelBackdrop" class="model-backdrop hidden"></div><div id="modelMenu" class="model-menu hidden"><div id="usageDetail" class="usage-box" role="status"></div><div class="model-menu-title" id="modelMenuTitle">模型</div><label class="codex-speed hidden"><span>Codex 速度</span><select id="threadSpeed"></select><small class="speed-hint">Fast 加快输出，会增加额度消耗；从下一条消息生效。</small></label><div id="effortControls" hidden><div class="effort-heading">推理强度</div><div id="effortButtons" role="group" aria-label="推理强度"></div><select id="effortSelect" hidden aria-label="推理强度"></select></div><div id="modelOptions" class="model-options" role="menu" aria-labelledby="modelMenuTitle"></div><div id="permissionMenu" class="permission-menu"></div></div></div><div id="usage" class="usage-inline" role="status" aria-label="本周剩余额度"></div><button id="quota" class="quota-inline" type="button" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"></button><span id="composeSpacer" class="compose-spacer"></span><button id="rewriteDraft" class="secondary draft-tool hidden" type="button" data-state="idle" aria-label="整理表达" title="整理表达：整理输入框里的文字，保留原意，不会发送"><svg class="draft-icon draft-icon-rewrite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9a1.5 1.5 0 0 0 1 1l5.6 2-5.6 2a1.5 1.5 0 0 0-1 1L12 20.5 10.1 15a1.5 1.5 0 0 0-1-1L3.5 12l5.6-2a1.5 1.5 0 0 0 1-1z"/><path d="M19 2.5v4M17 4.5h4"/></svg><svg class="draft-icon draft-icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span id="rewriteDraftLabel">整理</span></button><button id="clear" class="secondary" type="button">清空</button><button id="draftActionsButton" class="draft-actions-button" type="button" aria-label="输入框操作" title="输入框操作" aria-haspopup="dialog" aria-controls="draftActionsDialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button><button id="stop" class="icon stop-button hidden" type="button" aria-label="停止" title="停止"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button><button id="send" class="primary" type="button">发送</button></div></div><span id="draftStatus" class="visually-hidden" role="status"></span>
+        <textarea id="reply" rows="1" aria-label="发送给当前 Codex 会话" placeholder="输入下一步…"></textarea><div class="compose-actions"><div class="attachment-picker"><button id="attachmentAdd" type="button" aria-label="添加附件" title="添加附件" aria-haspopup="menu" aria-expanded="false" aria-controls="attachmentMenu">＋</button><div id="attachmentMenu" class="attachment-menu hidden" role="menu" aria-label="添加附件"><button id="attachmentScreenshot" type="button" role="menuitem" disabled>截图</button><small id="attachmentScreenshotHint"></small><button id="attachmentPhoto" type="button" role="menuitem">上传照片</button><button id="attachmentFile" type="button" role="menuitem">上传文件</button><small>任意类型文件；合计 20 MiB</small><div id="attachmentCodexModes"><hr><button id="attachmentGoal" type="button" role="menuitem">◎ Goal · 目标模式</button><button id="attachmentPlan" type="button" role="menuitem" disabled aria-describedby="attachmentPlanHint">☷ Plan mode · 计划模式</button><small id="attachmentPlanHint">当前桥接尚未接入原生计划模式切换</small></div><hr><button id="attachmentPlugins" type="button" role="menuitem">⊞ Add plugins</button></div><input id="attachmentPhotoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><input id="attachmentFileInput" type="file" multiple hidden></div><div class="model-picker"><button id="modelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelOptions" title="切换模型"><span id="modelButtonIcon" class="model-button-icon" aria-hidden="true"></span><span id="modelButtonLabel" class="model-button-label">读取模型…</span><svg id="permissionIcon" class="permission-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="权限"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/></svg><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button id="threadSpeedButton" class="codex-speed-button hidden" type="button" aria-pressed="false" aria-label="Codex Fast 加速未开启，点击开启" title="Codex Fast 加速：未开启"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg></button><div id="modelBackdrop" class="model-backdrop hidden"></div><div id="modelMenu" class="model-menu hidden"><div id="usageDetail" class="usage-box" role="status"></div><div class="model-menu-title" id="modelMenuTitle">模型</div><div id="effortControls" hidden><div class="effort-heading">推理强度</div><div id="effortButtons" role="group" aria-label="推理强度"></div><select id="effortSelect" hidden aria-label="推理强度"></select></div><div id="modelOptions" class="model-options" role="menu" aria-labelledby="modelMenuTitle"></div><div id="permissionMenu" class="permission-menu"></div></div></div><div id="usage" class="usage-inline" role="status" aria-label="本周剩余额度"></div><button id="quota" class="quota-inline" type="button" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"></button><span id="composeSpacer" class="compose-spacer"></span><button id="rewriteDraft" class="secondary draft-tool hidden" type="button" data-state="idle" aria-label="整理表达" title="整理表达：整理输入框里的文字，保留原意，不会发送"><svg class="draft-icon draft-icon-rewrite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9a1.5 1.5 0 0 0 1 1l5.6 2-5.6 2a1.5 1.5 0 0 0-1 1L12 20.5 10.1 15a1.5 1.5 0 0 0-1-1L3.5 12l5.6-2a1.5 1.5 0 0 0 1-1z"/><path d="M19 2.5v4M17 4.5h4"/></svg><svg class="draft-icon draft-icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span id="rewriteDraftLabel">整理</span></button><button id="clear" class="secondary" type="button">清空</button><button id="draftActionsButton" class="draft-actions-button" type="button" aria-label="输入框操作" title="输入框操作" aria-haspopup="dialog" aria-controls="draftActionsDialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button><button id="stop" class="icon stop-button hidden" type="button" aria-label="停止" title="停止"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button><button id="send" class="primary" type="button">发送</button></div></div><span id="draftStatus" class="visually-hidden" role="status"></span>
       <select id="modelSelect" class="visually-hidden" tabindex="-1" aria-hidden="true"><option value="" disabled>读取模型…</option></select>
       <div class="hint" id="jobStatus">可以用手机输入法的语音输入；发送前会显示确认。</div>
     </div>
@@ -1713,7 +1714,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 <dialog id="cliResumeDialog" aria-labelledby="cliResumeTitle"><div class="settings-head"><h2 id="cliResumeTitle">在终端继续</h2><button id="cliResumeClose" class="secondary" type="button" aria-label="关闭终端续聊">关闭</button></div><p id="cliResumeMachine"></p><textarea id="cliResumeCommand" readonly rows="4" aria-label="继续当前会话的终端命令" spellcheck="false"></textarea><p class="settings-note">等当前这一轮结束后再切换。终端已打开时，先退出当前 CLI，再运行这条命令加载网页上的最新消息。终端的后续回复会同步回网页。</p><p id="cliResumeStatus" class="settings-note" role="status"></p><div class="dialog-actions"><button id="cliResumeShared" class="secondary" type="button" hidden>使用普通终端</button><button id="cliResumeCopy" class="primary" type="button">复制命令</button></div></dialog>
 <dialog id="activityDialog" tabindex="-1" aria-labelledby="activityTitle"><div class="activity-dialog-head"><h2 id="activityTitle"></h2><button id="activityClose" type="button" aria-label="关闭任务列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="activityItems"></div></dialog>
 <dialog id="sproutVerificationDialog" style="width:min(1200px,96vw);max-width:96vw;height:90dvh;max-height:94dvh;padding:0;border:1px solid var(--line,#ccd9cf);border-radius:16px"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px"><strong>Sprout 验证工作台</strong><button id="sproutClose" type="button" aria-label="关闭 Sprout 验证">关闭</button></div><iframe id="sproutVerificationFrame" title="Sprout 方案、验证进展与设备状态" style="display:block;width:100%;height:calc(100% - 58px);border:0"></iframe></dialog>
-<dialog id="newDialog"><h2>新建 Codex 任务</h2><div id="newToolField" class="hidden"><span id="newToolLabel" class="field">工具</span><div id="newTool" class="provider-switch new-tool" role="group" aria-labelledby="newToolLabel"></div></div><div class="project-field-head"><label class="field" for="newProject">项目</label><div id="manageProjects" class="hidden"><button id="createProject" type="button">新建项目</button><button id="addProject" type="button">添加已有项目</button></div></div><select id="newProject"></select><div id="newModelField" class="hidden"><label class="field" for="newModel">模型</label><select id="newModel"></select></div><label class="codex-speed hidden"><span>Codex 速度</span><select id="newSpeed"></select><small class="speed-hint">Fast 加快输出，会增加额度消耗；从下一条消息生效。</small></label><label class="field" for="newTask">任务内容</label><textarea id="newTask" placeholder="描述要 Codex 完成的任务"></textarea><label class="field hidden" for="newTitle">会话名称</label><input id="newTitle" class="hidden" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="可不填，默认用第一条消息"><div id="newError" class="compose-error hidden" role="alert"></div><div class="dialog-actions"><button id="newClear" class="secondary" type="button">清空</button><button id="newCancel" class="secondary" type="button">取消</button><button id="newReview" class="primary" type="button">核对任务</button></div></dialog>
+<dialog id="newDialog"><h2>新建 Codex 任务</h2><div id="newToolField" class="hidden"><span id="newToolLabel" class="field">工具</span><div id="newTool" class="provider-switch new-tool" role="group" aria-labelledby="newToolLabel"></div></div><div class="project-field-head"><label class="field" for="newProject">项目</label><div id="manageProjects" class="hidden"><button id="createProject" type="button">新建项目</button><button id="addProject" type="button">添加已有项目</button></div></div><select id="newProject"></select><div id="newModelField" class="hidden"><label class="field" for="newModel">模型</label><select id="newModel"></select></div><label class="codex-speed hidden"><span>Fast 加速</span><input id="newSpeed" type="checkbox"><small class="speed-hint">加快输出，会增加额度消耗；从第一条消息生效。</small></label><label class="field" for="newTask">任务内容</label><textarea id="newTask" placeholder="描述要 Codex 完成的任务"></textarea><label class="field hidden" for="newTitle">会话名称</label><input id="newTitle" class="hidden" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="可不填，默认用第一条消息"><div id="newError" class="compose-error hidden" role="alert"></div><div class="dialog-actions"><button id="newClear" class="secondary" type="button">清空</button><button id="newCancel" class="secondary" type="button">取消</button><button id="newReview" class="primary" type="button">核对任务</button></div></dialog>
 <dialog id="projectDialog" aria-labelledby="projectTitle">
   <form id="projectForm"><fieldset id="projectFields">
     <h2 id="projectTitle">新建项目</h2>
@@ -2411,7 +2412,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(!configured)select.add(new Option('工具默认',''));
     for(const m of list)if(m.id!=='default')select.add(new Option(modelDisplayName(m.id,m.name),m.id));
     select.value=list.some(m=>m.id===chosen&&chosen!=='default')?chosen:configured;
-    syncSpeed($('newSpeed'),tool,select.value);
+    syncNewSpeed();
   }
   function newError(text){$('newError').textContent=text;$('newError').classList.toggle('hidden',!text)}
   // What the dialog asks for: the CLI workspace names the new session (会话名称), the desktop one takes the task (任务内容).
@@ -3277,60 +3278,116 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }
     if(select.value!==(value||''))select.value=value||'';
   }
-  function speedKey(provider,model){
+  function speedInfo(provider,model,machine=currentMachine){
     if(!cliBridge()||provider!=='codex')return null;
+    const targetMachine=machine??currentMachine;
+    const catalog=modelsForTool('codex',targetMachine);
     const id=model||'default';
-    if(!modelList?.some(m=>m.provider==='codex'&&m.fast_tier&&(id==='default'||m.id===id)))return null;
-    return machineKey('workanywhere-codex-speed:'+id);
+    let entry=null,defaultFast=false;
+    if(id!=='default'){
+      entry=catalog.find(m=>m.id===id&&m.fast_tier);
+      if(!entry)return null;
+      defaultFast=entry.default_speed==='fast';
+    }else{
+      const def=catalog.find(m=>m.id==='default');
+      if(def?.cli_model){
+        entry=catalog.find(m=>m.id===def.cli_model&&m.fast_tier);
+        if(!entry)return null;
+        defaultFast=entry.default_speed==='fast';
+      }else{
+        entry=catalog.find(m=>m.fast_tier);
+        if(!entry)return null;
+        defaultFast=(def?.default_speed||entry.default_speed)==='fast';
+      }
+    }
+    return {key:machineKey('workanywhere-codex-speed:'+id,targetMachine),defaultFast};
   }
   const speedPreferences=new Map();
-  function savedSpeed(key){
-    if(!key)return '';
-    if(speedPreferences.has(key))return speedPreferences.get(key);
-    try{const value=localStorage.getItem(key);return ['standard','fast'].includes(value)?value:''}catch{return ''}
+  function readSpeedOverride(key,defaultFast){
+    if(!key)return null;
+    const base=defaultFast?'fast':'standard';
+    const raw=speedPreferences.has(key)?speedPreferences.get(key):(()=>{try{return localStorage.getItem(key)}catch{return null}})();
+    if(!raw)return null;
+    if(raw==='fast'||raw==='standard')return raw;
+    try{
+      const parsed=JSON.parse(raw);
+      if(parsed&&['fast','standard'].includes(parsed.speed)&&parsed.base===base)return parsed.speed;
+    }catch{}
+    return null;
   }
-  function syncSpeed(select,provider,model){
-    const key=speedKey(provider,model);
-    select.parentElement.classList.toggle('hidden',!key);
-    select.dataset.key=key||'';
-    select.value=savedSpeed(key);
-    const button=$(select.id+'Button');
-    if(button){
-      button.classList.toggle('hidden',!key);button.dataset.speed=select.value;
-      const label=select.value==='fast'?'Fast':select.value==='standard'?'标准':'跟随 Codex';
-      button.querySelector('span').textContent=select.value?label:'跟随';
-      button.title='下一条消息的 Codex 速度：'+label+(select.value==='fast'?'（增加额度消耗）':'');
-      button.setAttribute('aria-label',button.title+'，点击切换');
+  function effectiveSpeed(info){
+    if(!info)return null;
+    return readSpeedOverride(info.key,info.defaultFast)||(info.defaultFast?'fast':'standard');
+  }
+  function setSpeedPreference(info,fast){
+    if(!info)return;
+    const next=fast?'fast':'standard',base=info.defaultFast?'fast':'standard';
+    if(next===base){
+      speedPreferences.set(info.key,null);
+      try{localStorage.removeItem(info.key)}catch{}
+    }else{
+      const raw=JSON.stringify({speed:next,base});
+      speedPreferences.set(info.key,raw);
+      try{localStorage.setItem(info.key,raw)}catch{}
     }
-    return select.value;
+    syncModelButton();syncQuickModelUI();
+    if($('newDialog').open)syncNewSpeed();
   }
-  function speedPayload(provider,model){
-    const speed=savedSpeed(speedKey(provider,model));
-    return speed?{speed}:{};
+  function syncSpeedButton(button,provider,model,machine=currentMachine){
+    const info=speedInfo(provider,model,machine);
+    const speed=effectiveSpeed(info);
+    const fast=speed==='fast';
+    button.classList.toggle('hidden',!info);
+    button.dataset.key=info?.key||'';
+    button.dataset.speed=speed||'';
+    button.setAttribute('aria-pressed',String(fast));
+    button.title=fast?'Codex Fast 加速：已开启（增加额度消耗；点击关闭，从下一条消息生效）':'Codex Fast 加速：未开启（点击开启，加快输出会增加额度消耗；从下一条消息生效）';
+    button.setAttribute('aria-label',fast?'Codex Fast 加速已开启，点击关闭':'Codex Fast 加速未开启，点击开启');
+    return speed||'';
   }
-  for(const id of ['threadSpeed','quickSpeed','newSpeed']){
-    const select=$(id);
-    for(const [value,label] of [['','跟随 Codex'],['standard','标准'],['fast','Fast']])select.add(new Option(label,value));
-    select.onchange=()=>{
-      const key=select.dataset.key;if(!key)return;
-      speedPreferences.set(key,select.value);
-      try{if(select.value)localStorage.setItem(key,select.value);else localStorage.removeItem(key)}catch{}
-      syncModelButton();syncQuickModelUI();
-      if($('newDialog').open)syncSpeed($('newSpeed'),newTool,$('newModel').value);
-      if(id==='quickSpeed')closeQuickModelMenu(true);
-      if(id==='threadSpeed')closeModelMenu(true);
-    };
+  function syncNewSpeed(){
+    const input=$('newSpeed'),tool=cliMode()?newTool:workspaceProvider;
+    const info=speedInfo(tool,$('newModel').value,newTargetMachine());
+    const speed=effectiveSpeed(info);
+    input.parentElement.classList.toggle('hidden',!info);
+    input.dataset.key=info?.key||'';
+    input.checked=speed==='fast';
+    return speed||'';
   }
+  function speedPayload(provider,model,machine=currentMachine){
+    const info=speedInfo(provider,model,machine);
+    if(!info)return {};
+    const speed=effectiveSpeed(info);
+    if(speed==='fast')return {speed:'fast'};
+    if(info.defaultFast)return {speed:'standard'};
+    return {};
+  }
+  $('threadSpeedButton').onclick=()=>{
+    if(modelMenuOpen())closeModelMenu(false);
+    const provider=selectedThread?selectedThread.provider:(workspaceProvider==='multi'?activeProvider:workspaceProvider);
+    const info=speedInfo(localCodex()?null:provider,$('modelSelect').value,currentMachine);
+    if(!info)return;
+    setSpeedPreference(info,effectiveSpeed(info)!=='fast');
+  };
+  $('quickSpeedButton').onclick=()=>{
+    if(quickModelMenuOpen())closeQuickModelMenu(false);
+    const provider=quickProvider(),machine=machineForProvider(provider);
+    const info=speedInfo(provider,quickSelectedModel(),machine);
+    if(!info)return;
+    setSpeedPreference(info,effectiveSpeed(info)!=='fast');
+  };
+  $('newSpeed').onchange=()=>{
+    const tool=cliMode()?newTool:workspaceProvider;
+    const info=speedInfo(tool,$('newModel').value,newTargetMachine());
+    if(!info)return;
+    setSpeedPreference(info,$('newSpeed').checked);
+  };
   $('newModel').addEventListener('change',()=>{
     const tool=cliMode()?newTool:workspaceProvider;
     $('newModel').dataset.manual=modelDefaultKey(tool,newTargetMachine());
-    syncSpeed($('newSpeed'),tool,$('newModel').value);
+    syncNewSpeed();
   });
   $('newProject').addEventListener('change',()=>{syncNewManageProjects();fillNewModels()});
-  for(const [buttonId,selectId,menuId,open] of [['threadSpeedButton','threadSpeed','modelMenu',()=>openModelMenu('threadSpeedButton')],['quickSpeedButton','quickSpeed','quickModelMenu',()=>openQuickModelMenu('quickSpeedButton')]]){
-    $(buttonId).onclick=()=>{open();$(selectId).focus()};
-    new MutationObserver(()=>$(buttonId).setAttribute('aria-expanded',String(!$(menuId).classList.contains('hidden')))).observe($(menuId),{attributes:true,attributeFilter:['class']});
-  }
 
   // With a single device the URL omits its ID. Keep the same key when a second device joins.
   const modelDefaultKey=(tool,machine)=>'model:'+tool+':'+encodeURIComponent(machine||machines[0]?.id||'');
@@ -3707,7 +3764,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const local=localCodex();
     trackShared();
     const shared=hasSharedSettings();
-    syncSpeed($('threadSpeed'),local?null:provider,value);
+    syncSpeedButton($('threadSpeedButton'),local?null:provider,value);
     $('modelMenu').classList.toggle('local-codex',local);
     $('modelOptions').hidden=!!shared;
     // A shared server may coexist with independent CLI and editor windows.
@@ -3848,11 +3905,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   $('modelMenu').addEventListener('keydown',event=>{
     const items=[...modelItems(),...(localCodex()?[]:$('permissionMenu').querySelectorAll('[role="menuitemradio"]:not(:disabled)'))],index=items.indexOf(document.activeElement);
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeModelMenu(true)}
-    else if(event.key==='Tab'){
-      if(!event.shiftKey&&modelItems().includes(event.target)&&$('threadSpeed').dataset.key){event.preventDefault();$('threadSpeed').focus()}
-      else closeModelMenu(false);
-    }
-    else if(event.target===$('threadSpeed'))return;
+    else if(event.key==='Tab')closeModelMenu(false);
     else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)&&items.length){
       event.preventDefault();
       const next=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
@@ -6298,7 +6351,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       ...(request.images?.length?{images:request.images.map(({id,name,type,data})=>({id,name,type,data}))}:{}),
       ...(request.files?.length?{files:request.files.map(({id,name,type,data})=>({id,name,type,data}))}:{}),
       ...(!local&&permission!==assumed?{permission}:{}),
-      ...(local?{}:request.speedChoice??speedPayload(target?.provider,request.model||target?.model)),
+      ...(local?{}:request.speedChoice??speedPayload(target?.provider,request.model||target?.model,request.source?.machine)),
       ...(!local&&request.model?{model:request.model}:{}),
       ...(request.mentions?.length?{mentions:request.mentions}:{}),
       ...(request.continueFrom?{continue_from:request.continueFrom}:{}),
@@ -6406,7 +6459,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(request.threadId&&!request.localCodex){
       request.webKey=nextWebKey(target,request.source.machine);
     }
-    request.speedChoice=speedPayload(target.provider,request.model||target.model);
+    request.speedChoice=speedPayload(target.provider,request.model||target.model,request.source?.machine);
     if(request.kind==='reply'){
       request.priorUserIds=(cachedThreadEntry(request.threadId)?.messages||[])
         .filter(item=>item.role==='user'&&!item.pending&&item.text===request.text).map(item=>item.id);
@@ -6958,7 +7011,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const provider=quickProvider(),scoped=quickScopedModels(),selected=quickSelectedModel();
     const chosen=scoped.find(m=>m.id===selected);
     const name=chosen?modelDisplayName(chosen.id,chosen.name):(modelList?'默认模型':'读取模型…');
-    syncSpeed($('quickSpeed'),provider,selected);const label=name;
+    syncSpeedButton($('quickSpeedButton'),provider,selected,machineForProvider(provider));const label=name;
     $('quickModelLabel').textContent=label;
     $('quickModelButton').setAttribute('aria-label',(providerNames[provider]||'AI')+' 模型 '+label+'，点击切换');
     $('quickModelMenuTitle').textContent=(providerNames[provider]||'AI')+' 模型';
@@ -7004,7 +7057,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     quickChatError('');quickChatBusy=true;
     $('quickSend').disabled=true;$('quickSend').textContent='发送中…';$('quickClear').disabled=true;$('quickReply').disabled=true;
     try{
-      const body={text,confirmed:true,mode:'immediate',provider,...(model?{model}:{}),...speedPayload(provider,model),...quickThinking(model)};
+      const body={text,confirmed:true,mode:'immediate',provider,...(model?{model}:{}),...speedPayload(provider,model,request.source.machine),...quickThinking(model)};
       const data=await api('/api/codex/quick-chat',{machine:request.source.machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       recordAcceptedSubmission(data,request);
       if(submissionCurrent(request))resizeQuickReply();
@@ -8345,12 +8398,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   $('compactDialog').oncancel=e=>{if($('compactConfirm').disabled)e.preventDefault()};
 
   function codexShortcuts(){
-    const blocked=compactBlocked(),fast=$('threadSpeed').dataset.key,local=localCodex();
+    const blocked=compactBlocked(),fast=$('threadSpeedButton').dataset.key,fastOn=$('threadSpeedButton').getAttribute('aria-pressed')==='true',local=localCodex();
     const permissions=local?'权限由原窗口控制':!cliBridge()?'当前设备不支持修改权限':'';
     return [
       {cmd:'/compact',title:'压缩上下文',desc:blocked||'用摘要继续对话，保留聊天记录',disabled:!!blocked,run:openCompactDialog},
       {cmd:'/model',title:'切换模型',desc:'选择模型和推理强度',run:()=>$('modelButton').click()},
-      {cmd:'/fast',title:'调整速度',desc:fast?'选择 Fast、标准或跟随 Codex':local?'速度由原窗口控制':'当前模型未提供 Fast',disabled:!fast,run:()=>$('threadSpeedButton').click()},
+      {cmd:'/fast',title:'切换 Fast 加速',desc:fast?(fastOn?'当前已开启 Fast，点击切换为标准速度':'当前标准速度，点击开启 Fast（增加额度消耗）'):local?'速度由原窗口控制':'当前模型未提供 Fast',disabled:!fast,run:()=>$('threadSpeedButton').click()},
       {cmd:'/plan',title:'计划模式',desc:'查看或切换当前会话的计划模式',run:()=>{closeAttachmentMenu();$('attachmentAdd').click();$('attachmentPlan').scrollIntoView({block:'nearest'})}},
       {cmd:'/status',title:'查看用量',desc:'查看模型和剩余额度',run:()=>{openModelMenu();$('modelMenu').scrollTop=0}},
       {cmd:'/permissions',title:'权限设置',desc:permissions||'选择文件修改和命令审批方式',disabled:!!permissions,run:()=>{openModelMenu();$('permissionOptions')?.querySelector('[aria-checked="true"]')?.focus()}},
