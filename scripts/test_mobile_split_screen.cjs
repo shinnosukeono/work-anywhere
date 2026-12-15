@@ -81,6 +81,12 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       return {ctx, page, errors};
     }
 
+    async function chooseLayout(page,layout){
+      await page.click('#splitToggle');
+      await page.locator('#splitMenu [data-layout="'+layout+'"]').click();
+      assert(!await page.locator('#splitMenu').isVisible());
+    }
+
     // The list toggle stays beside the list or at the left edge, even when the chats swap.
     async function checkList(page, expanded, leftPane=page) {
       const toggle=page.locator('#sidebarToggle'), sidebar=page.locator('.sidebar');
@@ -150,9 +156,22 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.keyboard.press('Control+b');
       assert.equal(await page.locator('.sidebar').isVisible(), true, 'Ctrl+B expands sidebar');
 
-      // Open split screen via #splitToggle, pick Secondary thread from quick picks
-      await page.click('#splitToggle');
-      await page.locator('#splitPane:not(.hidden)').waitFor({state: 'visible'});
+      // The first click is only a choice. Canceling must not create a second pane.
+      const toggle=page.locator('#splitToggle'),menu=page.locator('#splitMenu');
+      await toggle.click();
+      assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+      assert.deepEqual(await menu.locator('button:visible').allTextContents(),['左右分屏','上下分屏']);
+      assert(!await page.locator('#splitPane').isVisible());
+      assert.equal(await page.locator('#splitWindow').count(),0);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-split-open')),null);
+      if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/split-menu.png',animations:'disabled',clip:{x:780,y:0,width:660,height:300}});
+      await page.keyboard.press('Escape');
+      assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+      assert(await toggle.evaluate(el=>el===document.activeElement));
+      await toggle.click();await page.locator('#threadTitle').click();
+      assert(!await menu.isVisible());
+      await chooseLayout(page,'columns');
+      await page.locator('#splitPane:not(.hidden)').waitFor({state:'visible'});
       assert.equal(await page.locator('#splitEmpty').isVisible(), true);
       await page.locator('#splitEmptyPicks .split-pick', {hasText: 'Secondary thread'}).click();
       const right=page.frameLocator('#splitWindow');
@@ -307,7 +326,9 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         return top.height;
       };
       await page.click('#splitToggle');
-      await page.getByRole('button',{name:'切换为上下分屏'}).click();
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.layout),'rows');
+      await page.keyboard.press('Enter');
       const half=await checkRows();
       await page.locator('#splitEmptyPicks .split-pick',{hasText:'Secondary thread'}).click();
       await ready();
@@ -315,6 +336,15 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.fill('#reply','top draft');
       await child.locator('#reply').fill('bottom draft');
       assert.equal(await layout.getAttribute('aria-label'),'切换为左右分屏');
+      await page.click('#splitToggle');
+      assert.equal(await page.locator('#splitMenu [aria-checked="true"]').innerText(),'上下分屏');
+      await page.locator('#splitMenu [data-layout="columns"]').click();
+      assert.equal(await bar.getAttribute('aria-orientation'),'vertical');
+      assert.equal(await page.evaluate(()=>activePane),'split');
+      await chooseLayout(page,'rows');await checkRows();
+      assert(!frame.isDetached());
+      assert.equal(await page.inputValue('#reply'),'top draft');
+      assert.equal(await child.locator('#reply').inputValue(),'bottom draft');
       const rect=await bar.boundingBox();
       await page.mouse.move(rect.x+130,rect.y+3);
       await page.mouse.down();await page.mouse.move(rect.x+130,rect.y+83,{steps:4});await page.mouse.up();
@@ -353,8 +383,12 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       assert(Math.abs(await checkRows()-saved)<2);
       await child.locator('#splitClose').click();
       assert.equal((await main.boundingBox()).height,900);
-      await page.click('#splitToggle');await ready();
+      await chooseLayout(page,'rows');await ready();
       assert(Math.abs(await checkRows()-saved)<2);
+      await page.click('#splitToggle');await page.click('#splitMenuClose');
+      assert(!await page.locator('#splitPane').isVisible());
+      await chooseLayout(page,'columns');await ready();
+      assert.equal(await bar.getAttribute('aria-orientation'),'vertical');
       assert.deepEqual(errors,[]);
       await ctx.close();
     }
@@ -388,7 +422,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await right.locator('#splitPromote').click();
       await page.waitForFunction(()=>!splitOpen);
       assert.equal(await page.inputValue('#reply'),'new B');
-      await page.click('#splitToggle');
+      await chooseLayout(page,'columns');
       await pick(1).click();
       await right.locator('#messages [data-message-id="p2"]').waitFor();
       assert.equal(await right.locator('#reply').inputValue(),'draft A');
@@ -439,7 +473,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
           await right.locator('#confirmSend').click();
         }
         await posted;
-        await page.click('#splitToggle');
+        await page.click('#splitToggle');await page.click('#splitMenuClose');
         assert(!frame.isDetached());
         assert.equal(turnsPosted.length,start+1);
         const sent=turnsPosted.at(-1);
@@ -468,6 +502,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       assert.equal(await page.locator('.sidebar').isVisible(), true, 'mobile sidebar stays visible');
       assert.equal(await page.locator('#sidebarToggle').isVisible(), false, 'sidebarToggle hidden on mobile');
       assert.equal(await page.locator('#splitToggle').isVisible(), false, 'splitToggle hidden on mobile');
+      assert(!await page.locator('#splitMenu').isVisible());
       assert.equal(await page.locator('#splitPane').isVisible(), false, 'splitPane hidden on mobile');
       const group = page.locator('details.project').first();
       await group.locator('> summary').click();
