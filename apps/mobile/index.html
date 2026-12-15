@@ -80,17 +80,12 @@
     .shell.split-open .chat{border-top:2px solid transparent;transition:border-color .15s}
     .shell.split-open[data-active-pane="primary"] #primaryPane,.shell.split-open[data-active-pane="split"] #splitPane{border-top-color:var(--accent)}
     .split-pane{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);position:relative}
-    .split-head{grid-template-columns:minmax(0,1fr) auto!important;padding:8px 16px!important}
-    .split-pane .history{padding:20px max(20px,calc((100% - 760px)/2))}
-    .split-pane .composer-wrap{padding:8px max(16px,calc((100% - 760px)/2)) 14px}
     .split-empty{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:360px}
     .split-empty-picks{display:flex;flex-direction:column;gap:6px;width:100%;margin-top:6px}
     .split-pick{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font-size:13px;text-align:left}
     .split-pick:hover{background:var(--surface-hover);border-color:var(--line-strong)}
     .split-pick-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:500}
     .split-pick-meta{flex:none;font-size:11px;color:var(--muted)}
-    .split-meta-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:var(--surface);color:var(--ink-2);font-size:12px;white-space:nowrap;max-width:55%;overflow:hidden;text-overflow:ellipsis}
-    .split-composer textarea{width:100%;border:0;background:transparent;color:var(--ink);resize:none;outline:none;padding:10px 14px 4px;min-height:44px;max-height:132px;line-height:1.5;font-size:14px}
     @media(max-width:900px){.shell.split-open{grid-template-columns:clamp(220px,var(--sidebar-w,300px),min(360px,40vw)) minmax(0,1fr)}.shell.split-open.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}#splitResizer,#splitPane,#splitToggle{display:none!important}.shell.split-open .chat{border-top-color:transparent!important}}
     .sidebar{position:relative;display:flex;flex-direction:column;min-height:0;background:var(--sidebar-bg);border-right:1px solid var(--sidebar-border)}
     .side-top{padding:20px 16px 14px}
@@ -196,7 +191,7 @@
     .notification-count{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);border:2px solid var(--bg);border-radius:999px;min-width:20px;height:20px;padding:0 4px;font-size:10px;line-height:16px;font-weight:600}
     .notifications.has-unread{color:var(--on-accent-soft);background:var(--accent-soft)}
     .history{overflow:auto;overscroll-behavior:contain;overflow-anchor:auto;-webkit-overflow-scrolling:touch;flex:1;min-height:0;padding:24px max(28px,calc((100% - 760px)/2));display:flex;flex-direction:column;gap:20px;scrollbar-width:thin}
-    #messages,#live,#splitMessages,#splitLive{display:flex;flex-direction:column;gap:20px}
+    #messages,#live{display:flex;flex-direction:column;gap:20px}
     .empty{margin:auto;text-align:center;color:var(--muted);line-height:1.65;font-size:14px}
     .empty strong{display:block;width:fit-content;max-width:100%;margin:0 auto 10px;font-size:32px;font-weight:500;line-height:1.3;letter-spacing:-.6px;background:var(--text-gradient);-webkit-background-clip:text;background-clip:text;color:transparent}
     .empty:before{content:"";display:block;width:52px;height:52px;margin:0 auto 20px;background:var(--text-gradient);-webkit-mask:var(--brand-mark) center/contain no-repeat;mask:var(--brand-mark) center/contain no-repeat}
@@ -734,7 +729,7 @@ html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .copy-message:h
 .cli-mode:not(.desktop-multi) .compose-actions[data-fit~="labels"] .quota-label,.cli-mode:not(.desktop-multi) .compose-actions[data-fit~="values"] .quota-value{display:none}.cli-mode:not(.desktop-multi) .compose-actions[data-fit~="values"] .quota-inline{padding-left:4px;padding-right:4px}.cli-mode:not(.desktop-multi) .compose-actions[data-fit~="quota"] .quota-inline,.cli-mode:not(.desktop-multi) .compose-actions[data-fit~="quota"] .usage-inline{display:none}
 .cli-mode:not(.desktop-multi) .compose-actions[data-fit~="tight"] .quota-reason{display:none}.cli-mode:not(.desktop-multi) .compose-actions[data-fit~="snug"] .quota-inline{gap:2px;padding-left:0;padding-right:0}.cli-mode:not(.desktop-multi) .compose-actions[data-fit~="snug"] .quota-ring{width:14px;height:14px}.cli-mode:not(.desktop-multi) .compose-actions[data-fit~="stack"] .quota-inline{flex-direction:column;justify-content:center;padding-top:0;padding-bottom:0}
 
-.history,#messages,#live,#splitMessages,#splitLive{gap:10px}
+.history,#messages,#live{gap:10px}
 .bubble .role{margin-bottom:3px;line-height:20px}
 .bubble.assistant:has(.copy-message){padding-top:0}
 .bubble.assistant:has(.copy-message) .role{min-height:24px;margin-bottom:2px;padding-right:34px;display:flex;align-items:center}
@@ -1571,35 +1566,50 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     .thread[data-tool="codex"]{--tool-bar:#8993a3}
     .thread[data-tool="claude"]{--tool-bar:#f18332}
     .thread[data-tool]::before{content:"";display:block;flex:0 0 4px;align-self:stretch;min-height:18px;border-radius:4px;background:var(--tool-bar);pointer-events:none}
-:is(#history,#splitHistory)[data-tool="gemini"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202c1.2%206%204%208.8%2010%2010-6%201.2-8.8%204-10%2010-1.2-6-4-8.8-10-10%206-1.2%208.8-4%2010-10Z%22%2F%3E%3C%2Fsvg%3E")}
-:is(#history,#splitHistory)[data-tool="codex"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m8%207-5%205%205%205m8-10%205%205-5%205M14%204l-4%2016%22%2F%3E%3C%2Fsvg%3E")}
-:is(#history,#splitHistory)[data-tool="claude"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202v20M2%2012h20M5%205l14%2014M5%2019%2019%205M8%203l8%2018M3%208l18%208M3%2016l18-8M8%2021%2016%203%22%2F%3E%3C%2Fsvg%3E")}
-:is(#history,#splitHistory)[data-tool]{
+#history[data-tool="gemini"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202c1.2%206%204%208.8%2010%2010-6%201.2-8.8%204-10%2010-1.2-6-4-8.8-10-10%206-1.2%208.8-4%2010-10Z%22%2F%3E%3C%2Fsvg%3E")}
+#history[data-tool="codex"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m8%207-5%205%205%205m8-10%205%205-5%205M14%204l-4%2016%22%2F%3E%3C%2Fsvg%3E")}
+#history[data-tool="claude"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202v20M2%2012h20M5%205l14%2014M5%2019%2019%205M8%203l8%2018M3%208l18%208M3%2016l18-8M8%2021%2016%203%22%2F%3E%3C%2Fsvg%3E")}
+#history[data-tool]{
  background-size:clamp(90px,18%,180px) auto;background-repeat:no-repeat;background-position:right 5% top 10%;
 }
-@media(forced-colors:active){:is(#history,#splitHistory)[data-tool]{background-image:none!important}}
-#splitPick{display:none}
-@media(max-width:900px){
-  #shell.chat-open #splitToggle{display:inline-flex!important}
-  #shell.split-open.chat-open{display:grid!important;grid-template-rows:repeat(2,minmax(0,1fr));height:100dvh}
-  #shell.split-open.chat-open>.sidebar{grid-row:1/3}
-  #shell.split-open.chat-open>.chat{display:flex!important;min-height:0;height:100%;overflow:hidden}
-  #shell.split-open.chat-open #splitPane{grid-row:2}
-  #shell.split-open.chat-open .chat-head{min-height:40px;padding:4px 8px}
-  #shell.split-open.chat-open .composer-wrap{padding:4px 8px}
-  #shell.split-open.chat-open .history{padding:8px}
-  #shell.split-open.chat-open .hint{display:none}
+@media(forced-colors:active){#history[data-tool]{background-image:none!important}}
+#splitWindow{display:none;width:100%;height:100%;border:0;min-height:0;background:var(--bg)}
+#splitPane.connected #splitWindow{display:block}
+#splitPane.connected>.chat-head,#splitPane.connected>#splitEmpty{display:none!important}
+#splitPane:not(.connected)>.chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px}
+#splitEmpty{margin:auto;overflow:auto;padding:16px;max-width:min(410px,100%)}
+#splitEmptyPicks{width:100%}
+.split-pick-title{min-width:0}
+.split-pick-meta{max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shell.resizing #splitWindow{pointer-events:none}
+.shell.split-open.panes-reversed #splitPane{order:1}
+.shell.split-open.panes-reversed #splitResizer{order:2}
+.shell.split-open.panes-reversed #primaryPane{order:3}
+@media(max-width:900px),(not (any-pointer:fine)){
+  #shell #splitPane,#shell #splitToggle,#shell #splitResizer{display:none!important}
 }
-@media(max-width:700px){
-  #shell.split-open.chat-open{grid-template-columns:minmax(0,1fr)!important}
-  #shell.split-open.chat-open #splitPick{display:inline-flex}
-  #shell.split-open.picking>.sidebar{display:flex!important}
-  #shell.split-open.picking>.chat{display:none!important}
-  #shell #splitPane .chat-head{grid-template-columns:auto minmax(0,1fr) auto!important}
-  #shell #splitPane .chat-head-right{display:flex;gap:3px}
+@media(max-width:480px){
   #shell .chat-title-line{gap:2px}
   #shell .chat-title-line .fork-thread{width:26px;min-width:26px;padding:4px}
 }
+html.chat-window #shell{display:flex!important;height:100dvh;min-height:0}
+html.chat-window #shell>.sidebar,html.chat-window #shell #back,html.chat-window #shell #sidebarToggle,
+html.chat-window #shell #splitToggle,html.chat-window #shell #runningSummary,html.chat-window #shell #splitPane{display:none!important}
+html.chat-window #shell #primaryPane{display:flex;flex:1;min-width:0;min-height:0;height:100%}
+html.chat-window #primaryPane .chat-head{display:flex!important;align-items:center;gap:6px;padding:0 12px;min-height:64px}
+html.chat-window #primaryPane .chat-heading{gap:2px}
+html.chat-window #primaryPane .chat-title-line{min-height:28px}
+html.chat-window #primaryPane .chat-meta{min-height:18px}
+@media(min-width:901px){
+  .shell.split-open #primaryPane .chat-head{padding:0 12px;min-height:64px}
+  .shell.split-open #primaryPane .chat-heading{flex:1;min-width:0}
+  .shell.split-open #primaryPane .hint{display:none}
+  .shell.split-open #primaryPane .composer-wrap{padding:8px 12px 10px}
+  .shell.split-open #primaryPane .history{padding-inline:12px}
+}
+html.chat-window #primaryPane .chat-heading{flex:1;min-width:0}
+html.chat-window #splitControls{display:flex;gap:2px;align-items:center}
+html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height:32px}
 </style>
 </head>
 <body>
@@ -1755,34 +1765,18 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   </main>
   <div id="splitResizer" class="pane-resizer split-resizer hidden" role="separator" aria-orientation="vertical" aria-label="调整左右分屏比例" title="拖拽调整分屏比例（双击恢复 50/50）" tabindex="0"></div>
   <section class="chat split-pane hidden" id="splitPane" aria-label="分屏副会话">
-    <header class="chat-head split-head">
-      <button id="splitPick" type="button" class="secondary">会话</button>
-      <div class="chat-heading"><div class="chat-title-line"><div id="splitTitle" class="chat-title">分屏会话</div></div><div class="chat-meta"><div id="splitProject" class="chat-subtitle">从左侧选择或 Alt+点击会话打开</div><span id="splitActivity" class="thread-activity hidden"></span></div></div>
-      <div class="chat-head-right">
+    <header class="chat-head">
+      <strong>第二个会话</strong>
+      <div id="splitControls" class="chat-head-right">
         <button id="splitSwap" class="pane-icon-btn" type="button" hidden title="交换主屏与分屏会话" aria-label="交换主屏与分屏会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7H4m0 0 4-4M4 7l4 4M8 17h12m0 0-4 4m4-4-4-4"/></svg></button>
         <button id="splitPromote" class="pane-icon-btn" type="button" hidden title="在主屏打开并关闭分屏" aria-label="在主屏打开并关闭分屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
         <button id="splitClose" class="pane-icon-btn" type="button" title="关闭分屏" aria-label="关闭分屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
       </div>
     </header>
-    <div id="splitHistory" class="history">
-      <div id="splitEmpty" class="empty split-empty"><strong>双会话对照分屏</strong><div>点击下方会话，或在左侧列表中先点一下右侧窗口再点击、或 <code>Alt + 点击</code> 任意会话在此打开。</div><div id="splitEmptyPicks" class="split-empty-picks"></div></div>
-      <button id="splitOlder" class="secondary older hidden" type="button">加载更早的消息</button>
-      <div id="splitMessages"></div>
-      <div id="splitLive"></div>
-    </div>
-    <button id="splitJumpBottom" class="jump-bottom hidden" type="button" aria-label="回到底部查看最新消息">↓ 回到最新</button>
-    <div id="splitComposerWrap" class="composer-wrap hidden">
-      <div id="splitComposeError" class="compose-error hidden" role="alert"></div>
-      <div class="composer split-composer">
-        <textarea id="splitReply" rows="1" aria-label="发送给分屏会话" placeholder="在分屏中发送下一步…"></textarea>
-        <div class="compose-actions split-compose-actions">
-          <span id="splitMetaPill" class="split-meta-pill"></span>
-          <span class="compose-spacer"></span>
-          <button id="splitClear" class="secondary" type="button">清空</button>
-          <button id="splitSend" class="primary" type="button">发送</button>
-        </div>
-      </div>
-      <div class="hint" id="splitJobStatus">Enter 发送，Shift+Enter 换行。</div>
+    <div id="splitEmpty" class="empty split-empty">
+      <div id="splitNotice" role="status"></div>
+      <button id="splitRetry" type="button" class="secondary" hidden>重试</button>
+      <div id="splitEmptyPicks" class="split-empty-picks"></div>
     </div>
   </section>
 </div>
@@ -2061,6 +2055,18 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 </script>
 <script>
   const $=id=>document.getElementById(id);
+  const paneHost=window.frameElement?.id==='splitWindow'?window.frameElement.waPane:null;
+  if(paneHost)document.documentElement.classList.add('chat-window');
+  const splitMedia=window.matchMedia('(min-width: 901px) and (any-pointer: fine)');
+  const desktopSplit=()=>!paneHost&&splitMedia.matches;
+  // Frames share origin storage. Keep the secondary navigation and job keys
+  // private without forking preferences or attachment ownership.
+  const paneSession=paneHost?{
+    getItem:k=>sessionStorage.getItem('workanywhere-pane:'+k),
+    setItem:(k,v)=>sessionStorage.setItem('workanywhere-pane:'+k,v),
+    removeItem:k=>sessionStorage.removeItem('workanywhere-pane:'+k)
+  }:sessionStorage;
+  const navStorage=paneHost?paneSession:localStorage;
   const markdown=window.markdownit?.({html:false,breaks:true,linkify:false});
   if(markdown){
     markdown.renderer.rules.table_open=()=>'<div class="table-scroll" tabindex="0" role="region" aria-label="表格，可左右滑动"><table>\n';
@@ -2238,6 +2244,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   // After each list refresh: running, then unread, then the five most recent sessions, two requests at a time and none while hidden.
   let prefetchQueue=[],prefetchActive=0;
   async function prefetchRecent(){
+    if(paneHost)return;
     await threadDbLoaded;
     const threads=[...new Map(visibleThreadEntries().map(({thread})=>[thread.id,thread])).values()].sort(byRecent);
     const picked=new Set([...threads.filter(isRunning),...threads.filter(thread=>hasThreadNotice(thread.id)),...threads.slice(0,5)].map(thread=>thread.id));
@@ -2462,11 +2469,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   let agentName='Codex',workspaceProvider='codex',activeProvider='claude',providerFallback=null,usageData=null;
   // The CLI workspace (claude_bridge.py) shows one tool at a time and remembers it; the desktop workspace (the admin's page) picks
   // several tools and remembers the list. The CLI never reads that list, so a choice made on the desktop page cannot pull it over.
-  try{activeProvider=localStorage.getItem('workanywhere-provider')||'claude'}catch{}
+  try{activeProvider=paneHost?.target()?.provider||navStorage.getItem('workanywhere-provider')||'claude'}catch{}
   let selectedProviders=new Set(),providersInitialized=false;
   const closedThreadDrafts=new Map();
   try{
-    const savedList=JSON.parse(localStorage.getItem('workanywhere-providers')||'null');
+    const savedList=JSON.parse(navStorage.getItem('workanywhere-providers')||'null');
     if(Array.isArray(savedList)&&savedList.length){
       selectedProviders=new Set(savedList.filter(p=>['codex','gemini','claude'].includes(p)));
       if(selectedProviders.size)providersInitialized=true;
@@ -2475,7 +2482,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function saveProviderChoices(){
     try{
       const arr=[...selectedProviders];
-      if(arr.length){localStorage.setItem('workanywhere-providers',JSON.stringify(arr));localStorage.setItem('workanywhere-provider',arr[0])}
+      if(arr.length){navStorage.setItem('workanywhere-providers',JSON.stringify(arr));navStorage.setItem('workanywhere-provider',arr[0])}
     }catch{}
   }
   function cliMode(){return workspaceProvider==='multi'}
@@ -2616,7 +2623,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         button.setAttribute('aria-label',button.title);button.dataset.provider=provider.id;button.disabled=!provider.ready;
         button.setAttribute('aria-pressed',String(selectedProviders.has(provider.id)));
         // CLI workspace: one tool at a time; pressing another switches to it (a session open on screen closes).
-        if(cliBridge()){button.onclick=()=>{if(activeProvider===provider.id){if(providerFallback){providerFallback=null;try{localStorage.setItem('workanywhere-provider',activeProvider)}catch{}}return}providerFallback=null;activeProvider=provider.id;selectedThread=null;selectedProject=null;pendingNewJobId=null;pendingNewThreadId=null;sessionStorage.removeItem(machineKey('working996-thread'));try{localStorage.setItem('workanywhere-provider',activeProvider)}catch{}configureWorkspace(data);renderSidebar();refreshNewProjects();refreshModelPicker();resetChatPane()};bar.append(button);continue}
+        if(cliBridge()){button.onclick=()=>{if(activeProvider===provider.id){if(providerFallback){providerFallback=null;try{navStorage.setItem('workanywhere-provider',activeProvider)}catch{}}return}providerFallback=null;activeProvider=provider.id;selectedThread=null;selectedProject=null;pendingNewJobId=null;pendingNewThreadId=null;paneSession.removeItem(machineKey('working996-thread'));try{navStorage.setItem('workanywhere-provider',activeProvider)}catch{}configureWorkspace(data);renderSidebar();refreshNewProjects();refreshModelPicker();resetChatPane()};bar.append(button);continue}
         button.onclick=()=>{
           if(!provider.ready)return;
           providersInitialized=true;
@@ -2631,7 +2638,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
             closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);
             historyVersion++;selectedThread=null;selectedProject=null;
             pendingNewJobId=null;pendingNewThreadId=null;
-            sessionStorage.removeItem(machineKey('working996-thread'));
+            paneSession.removeItem(machineKey('working996-thread'));
             resetChatPane();renderGoalCard(null);composeError('');
           }
           activeProvider=[...selectedProviders][0]||provider.id;
@@ -2754,7 +2761,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       button.onclick=async e=>{
         e.preventDefault();e.stopPropagation();
         const node=link.closest('.bubble'),thread=node?._assetThread||selectedThread?.id;
-        if(!thread||(thread!==selectedThread?.id&&!(splitOpen&&thread===splitThread?.id&&node?._assetMachine===splitMachine))){composeError('请先打开文件所在会话');return}
+        if(!thread||thread!==selectedThread?.id){composeError('请先打开文件所在会话');return}
         const machine=node?._assetMachine||threadMachineOf(thread)||currentMachine;
         const endpoint=/\.pdf$/i.test(path)?'pdf':'download';
         const url=machineUrl('/api/codex/threads/'+encodeURIComponent(thread)+'/'+endpoint+'?download=1&path='+encodeURIComponent(path),machine);
@@ -3285,8 +3292,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   try{
     const saved=JSON.parse(localStorage.getItem('workanywhere-machines')||'[]');
     if(Array.isArray(saved))machines=saved.filter(m=>m&&typeof m.id==='string');
-    currentMachine=localStorage.getItem('workanywhere-machine')||'';
-    const savedSel=JSON.parse(localStorage.getItem('workanywhere-selected-machines')||'null');
+    currentMachine=paneHost?.target()?.machine||navStorage.getItem('workanywhere-machine')||'';
+    const savedSel=JSON.parse(navStorage.getItem('workanywhere-selected-machines')||'null');
     if(Array.isArray(savedSel)&&savedSel.length){
       selectedMachines=new Set(savedSel.filter(id=>typeof id==='string'&&machines.some(m=>m.id===id)));
       if(selectedMachines.size)machinesSelectionInitialized=true;
@@ -3310,7 +3317,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function oneMachineAtATime(){return cliBridge()||!workspaceConfigured}
   function machineShown(id){return oneMachineAtATime()?id===currentMachine:selectedMachines.has(id)}
   function saveSelectedMachines(){
-    try{if(multiMachine()&&selectedMachines.size)localStorage.setItem('workanywhere-selected-machines',JSON.stringify([...selectedMachines]))}catch{}
+    try{if(multiMachine()&&selectedMachines.size)navStorage.setItem('workanywhere-selected-machines',JSON.stringify([...selectedMachines]))}catch{}
   }
   function normalizeSourceMachine(id){return id||(machines.length===1?machines[0].id:'')}
   function sourceMachineId(project,thread){return normalizeSourceMachine(thread?._sourceMachine??project?._sourceMachine??thread?._machine??project?._machine??currentMachine)}
@@ -3353,7 +3360,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function machineLabel(id=currentMachine){const machine=id?machines.find(m=>m.id===id):machines[0];return machine?.label==='default'&&machine.id==='default'?(projectDeviceLabel||'默认设备'):machine?.label||id}
   function connectionLabel(device){return multiMachine()||machines[0]?.default_label?machineLabel():device}
   function offlineMachineText(){const label=connectionLabel('');return label?label+' 未连接':'电脑未连接'}
-  function saveMachineChoice(){try{currentMachine?localStorage.setItem('workanywhere-machine',currentMachine):localStorage.removeItem('workanywhere-machine')}catch{}}
+  function saveMachineChoice(){try{currentMachine?navStorage.setItem('workanywhere-machine',currentMachine):navStorage.removeItem('workanywhere-machine')}catch{}}
   function readActivity(key){try{return JSON.parse(localStorage.getItem(key)||'{}')}catch{return {}}}
   function loadActivity(id=currentMachine){return {seen:readActivity(machineKey('working996-seen',id)),unread:readActivity(machineKey('working996-unread',id)),runtime:new Map(Object.entries(readActivity(machineKey('working996-runtime',id))))}}
   function storeActivity(state,id=currentMachine){try{localStorage.setItem(machineKey('working996-seen',id),JSON.stringify(state.seen));localStorage.setItem(machineKey('working996-unread',id),JSON.stringify(state.unread));localStorage.setItem(machineKey('working996-runtime',id),JSON.stringify(Object.fromEntries(state.runtime)))}catch{}}
@@ -4220,7 +4227,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const nav=$('projects');if(!nav||typeof nav.querySelectorAll!=='function')return;
     const splitId=(typeof splitOpen!=='undefined'&&splitOpen&&splitThread)?splitThread.id:null;
     for(const btn of nav.querySelectorAll('.thread')){
-      btn.classList.toggle('active',btn.dataset.threadId===id);
+      btn.classList.toggle('active',btn.dataset.threadId===id&&btn.dataset.sourceMachine===normalizeSourceMachine(currentMachine));
       btn.classList.toggle('split-active',Boolean(splitId&&btn.dataset.threadId===splitId&&btn.dataset.sourceMachine===normalizeSourceMachine(splitMachine)));
     }
   }
@@ -4238,7 +4245,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const rowTool=thread.provider||project?.provider;
     if(Object.hasOwn(providerNames,rowTool))button.dataset.tool=rowTool;
     const splitMatch=typeof splitOpen!=='undefined'&&splitOpen&&splitThread?.id===thread.id&&button.dataset.sourceMachine===normalizeSourceMachine(splitMachine);
-    button.type='button';button.dataset.threadId=thread.id;if(pinKey)button.dataset.pinKey=pinKey;button.className='thread'+(thread.id===selectedThread?.id?' active':'')+(splitMatch?' split-active':'')+(isRunning(thread)?' running':'')+(archived?' archived':'')+(pinned?' pinned':'');
+    button.type='button';button.dataset.threadId=thread.id;if(pinKey)button.dataset.pinKey=pinKey;button.className='thread'+(thread.id===selectedThread?.id&&button.dataset.sourceMachine===normalizeSourceMachine(currentMachine)?' active':'')+(splitMatch?' split-active':'')+(isRunning(thread)?' running':'')+(archived?' archived':'')+(pinned?' pinned':'');
     // The CLI workspace's rows as they were: the project line only where asked (lists across projects), the tool's icon
     // before the title in a folder (toolIcon). The desktop workspace's rows always name the tool, project and machine.
     const cli=cliBridge(),withContext=!cli||showProject&&!thread.plain_chat&&!project?.plain_chat;
@@ -4552,9 +4559,9 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const key=btn.dataset.pinKey;if(!key)return;
     $('projectMenuSplit')?.remove();
     projectMenu={kind:'thread',key,threadId:btn.dataset.threadId,pin:!pinnedThreads.has(key)};$('projectMenuItem').textContent=projectMenu.pin?'置顶会话':'取消置顶';
-    if(window.innerWidth>900&&btn.dataset.threadId){
+    if(desktopSplit()&&btn.dataset.threadId){
       const splitBtn=document.createElement('button');splitBtn.id='projectMenuSplit';splitBtn.type='button';splitBtn.setAttribute('role','menuitem');splitBtn.textContent='在分屏中打开';
-      splitBtn.onclick=()=>{const tid=projectMenu?.threadId;closeProjectMenu(false);const found=tid&&findThread(tid,btn.dataset.sourceMachine);if(found){setSplitOpen(true);void openSplitThread(found.project,found.thread)}};
+      splitBtn.onclick=()=>{const tid=projectMenu?.threadId;closeProjectMenu(false);const found=tid&&findThread(tid,btn.dataset.sourceMachine);if(found)void openSplitThread(found.project,found.thread)};
       $('projectMenu').append(splitBtn);
     }
     positionContextMenu(btn,event);
@@ -4813,7 +4820,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         const partial=savedThread.partial!==false;
         threadCache.set(savedThread.id,{cacheMachine:currentMachine,cacheUser:accountPreferencesUser,messages:savedThread.messages,partial,rev:savedThread.rev||0,nextCursor:partial?null:savedThread.nextCursor||null});
       }
-      const remembered=sessionStorage.getItem(machineKey('working996-thread'));
+      const remembered=!paneHost&&paneSession.getItem(machineKey('working996-thread'));
       if(remembered&&savedThread?.id===remembered&&savedThread.thread?.id===remembered&&savedThread.project?.id&&!findThread(remembered)){
         const t={...savedThread.thread,_machine:currentMachine,_machineLabel:machineLabel(currentMachine)||projectDeviceLabel};
         const p=projects.find(item=>item.id===savedThread.project.id&&(item._machine??currentMachine)===currentMachine);
@@ -4919,7 +4926,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   function enterMachine(id){
     // Open a machine: its data, no open session, and live events for it.
-    useMachine(id);sessionStorage.removeItem(machineKey('working996-thread'));
+    useMachine(id);paneSession.removeItem(machineKey('working996-thread'));
     resetChatPane();if(oneMachineAtATime())hydrateFromCache();else{rebuildMergedProjects();renderSidebar()}
   }
   async function toggleMachine(id){
@@ -5041,6 +5048,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',syncMachineBanner);
   let machinePollBusy=false;
   async function pollOtherMachines(){
+    if(paneHost)return;
     if(machinePollBusy||document.hidden||!multiMachine())return;
     machinePollBusy=true;
     try{
@@ -5158,7 +5166,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         renderMachineSwitch();
       }
       const prevProjectRoot=selectedProject?.root,prevProvider=selectedThread?.provider,prevStatus=selectedThread?.status?.type,prevUpdated=selectedThread?activityTime(selectedThread):0,prevApprovals=selectedThread?.approvals_pending||0;
-      const remembered=sessionStorage.getItem(machineKey('working996-thread')),found=findThread(selectedThread?.id||remembered);
+      const remembered=!paneHost&&paneSession.getItem(machineKey('working996-thread')),found=findThread(selectedThread?.id||remembered);
       if(found){
         selectedProject=found.project;selectedThread=found.thread;configureProvider({provider:selectedThread.provider});
         if(background||hydratedFromSwr){$('threadTitle').textContent=found.thread.title;renderThreadSubtitle()}
@@ -5196,13 +5204,14 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     // The desktop workspace lists several machines' sessions: opening one moves to its machine. The CLI lists one machine's.
     const targetMachine=thread?._machine??project?._machine??currentMachine;
     if(!cliBridge()&&targetMachine!==undefined&&targetMachine!==currentMachine)activateThreadMachine(targetMachine);
-    pendingNewJobId=null;pendingNewThreadId=null;selectedProject=project;selectedThread=thread;sessionStorage.setItem(machineKey('working996-thread'),thread.id);$('shell').classList.add('chat-open');highlightActiveThread(thread.id);if(cliMode())renderBackLabel();await showThread()}
+    pendingNewJobId=null;pendingNewThreadId=null;selectedProject=project;selectedThread=thread;paneSession.setItem(machineKey('working996-thread'),thread.id);$('shell').classList.add('chat-open');highlightActiveThread(thread.id);if(cliMode())renderBackLabel();await showThread()}
   async function showThread(clearDraft=true){
     if(!selectedThread)return;
     closeAttachmentMenu();if($('pluginsDialog').open)$('pluginsDialog').close();
     configureProvider({provider:selectedThread.provider});
     const paneTool=selectedThread.provider||selectedProject?.provider;
     $('history').dataset.tool=Object.hasOwn(providerIcons,paneTool)?paneTool:'';
+    if(paneHost)paneHost.remember(paneTarget(selectedProject,selectedThread));
     historyVersion++;startEvents();renderActivity();clearAttachedMentions();renderGoalCard(selectedThread.goal||null);void refreshThreadGoal(selectedThread.id);void loadCapabilities(false);
     refreshModelPicker();void loadModels();
     $('shell').classList.add('chat-open');$('threadTitle').textContent=selectedThread.title;
@@ -5300,6 +5309,9 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(automatic)renderThreadSubtitle();
       const box=$('messages'),viewport=$('history'),nearBottom=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<120;
       // The latest page is merged only when it reaches the cached messages or is the whole history; otherwise it replaces them as a new first page, so no turns go missing in between.
+      // A preferences refresh can invalidate the initial read. A subsequent
+      // incremental update must retire its placeholder, too.
+      box.querySelector('.skeleton-list')?.remove();
       const cachedIds=new Set((cachedThreadEntry(id)?.messages||[]).map(item=>item.id));
       if(automatic&&data.messages.some(item=>item.role==='assistant'||item.phase?.startsWith('turn_')))clearLiveStatus();
       if(automatic&&!cliBridge()){
@@ -5631,10 +5643,10 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(accountPreferencesUser!==data.user&&$('pluginsDialog').open)$('pluginsDialog').close();
       const previousAttachmentUser=accountPreferencesUser;
       if(previousAttachmentUser&&previousAttachmentUser!==data.user){
-        closeSplitEvents();splitVersion++;splitThread=null;splitProject=null;splitDrafts.clear();
-        $('splitReply').value='';$('splitMessages').replaceChildren();$('splitLive').replaceChildren();
-        $('splitJobStatus').textContent='';$('splitComposeError').textContent='';
-        sessionStorage.removeItem('workanywhere-split-thread');setSplitOpen(false,false);
+        if(!paneHost){
+          disposeSplit();splitThread=null;splitMachine='';splitDrafts.clear();
+          sessionStorage.removeItem('workanywhere-split-thread');setSplitOpen(false);
+        }
         pendingPin.clear();pinnedThreads.clear();pinTurn++;failedSends.clear();showListFailure(null,'');
         accountPreferences=null;
       }
@@ -5857,7 +5869,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const text='打不开通知里的会话：'+problem;
     if(selectedThread&&$('shell').classList.contains('chat-open'))composeError(text);else showListFailure(threadId,text);
   }
-  if(typeof navigator!=='undefined'&&'serviceWorker' in navigator){
+  if(!paneHost&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){
     navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).then(registration=>registration.update()).catch(()=>{});
     navigator.serviceWorker.addEventListener('message',event=>{if(event.data?.type==='open-thread')void openFromNotification(event.data.thread,event.data.machine)});
   }
@@ -5979,9 +5991,9 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   $('settingsDialog').addEventListener('click',event=>{if(event.target!==$('settingsDialog'))return;const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close()});
   $('activityDialog').addEventListener('click',event=>{if(event.target!==$('activityDialog'))return;const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close()});
   $('older').onpointerdown=()=>{stickToBottom=false};
-  $('older').onclick=()=>{stickToBottom=false;return loadHistory(true)};$('refresh').onclick=()=>loadProjects(false);$('back').onclick=()=>{if(splitOpen&&window.innerWidth<=700){pickPaneThread('primary');return}pendingNewJobId=null;pendingNewThreadId=null;$('shell').classList.remove('chat-open');leaveThread();updateJumpButton()};
+  $('older').onclick=()=>{stickToBottom=false;return loadHistory(true)};$('refresh').onclick=()=>loadProjects(false);$('back').onclick=()=>{pendingNewJobId=null;pendingNewThreadId=null;$('shell').classList.remove('chat-open');leaveThread();updateJumpButton()};
   // Going back to the list closes the conversation, so a later refresh or page reload stays on the list.
-  function leaveThread(){closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');sessionStorage.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
+  function leaveThread(){closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');paneSession.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
   $('newButton').onclick=()=>{delete $('newModel').dataset.manual;if(cliMode()){newTool=workspaceTools.includes(activeProvider)?activeProvider:(workspaceTools[0]||null);newRoot=selectedThread?selectedProject?.root||null:null;$('newModel').value='';newError(projects.length||!$('manageProjects').classList.contains('hidden')?'':'电脑尚未连接');fillNewDialog();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal();return}if(!visibleProjects().length){alert('电脑尚未连接');return}refreshNewProjects();const list=visibleProjects().filter(p=>!p.plain_chat);if(list.length)$('newProject').value=list.some(p=>projectOptionKey(p)===projectOptionKey(selectedProject))?projectOptionKey(selectedProject):projectOptionKey(list[0]);configureProvider({provider:workspaceProvider==='multi'?activeProvider:workspaceProvider});fillNewModels();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal()};
   $('newClear').onclick=()=>{if($('newReview').disabled)return;const field=newField();field.value='';newError('');field.focus()};
   let projectMode='create', directoryPath='', directoryVersion=0, projectTargetMachine='';
@@ -6696,11 +6708,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     jobId=data.job_id;jobCursor=0;jobIsNew=request.kind==='new';
     jobThreadId=data.thread_id||request.threadId||null;jobProjectId=request.projectId||selectedProject?.id;
     if(!cliBridge()||inQueue)trackJob(jobId,{threadId:jobThreadId,status:data.status,text:request.text,attachments:messageAssets(data.attachments),priorUserIds:request.priorUserIds,queuedAt:Date.now()});
-    sessionStorage.setItem('working996-job-machine',request.source?.machine??currentMachine);
-    sessionStorage.setItem('working996-job',jobId);sessionStorage.setItem('working996-job-new',String(jobIsNew));
-    sessionStorage.setItem('working996-job-thread',jobThreadId||'');sessionStorage.setItem('working996-job-project',jobProjectId||'');
+    paneSession.setItem('working996-job-machine',request.source?.machine??currentMachine);
+    paneSession.setItem('working996-job',jobId);paneSession.setItem('working996-job-new',String(jobIsNew));
+    paneSession.setItem('working996-job-thread',jobThreadId||'');paneSession.setItem('working996-job-project',jobProjectId||'');
     if(jobIsNew){
-      selectedThread=null;sessionStorage.removeItem(machineKey('working996-thread'));
+      selectedThread=null;paneSession.removeItem(machineKey('working996-thread'));
       $('threadTitle').textContent=request.continueFrom?'正在接续会话…':'新任务执行中';$('threadProject').textContent=request.projectName;
       $('empty').classList.add('hidden');$('composerWrap').classList.add('hidden');$('messages').replaceChildren();$('shell').classList.add('chat-open');
     }else $('send').disabled=true;
@@ -6818,12 +6830,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     trackJob(id,{threadId:jobThreadId,isNew:jobIsNew,projectId:jobProjectId});
     if(jobIsNew){pendingNewJobId=id;pendingNewThreadId=jobThreadId||null}
     jobId=null;setBusy(false);
-    for(const key of ['working996-job','working996-job-new','working996-job-thread','working996-job-project','working996-job-machine'])sessionStorage.removeItem(key);
+    for(const key of ['working996-job','working996-job-new','working996-job-thread','working996-job-project','working996-job-machine'])paneSession.removeItem(key);
     startEvents();queueSync({jobs:true,projects:true});
   }
   const answeredQuestions=readActivity('workanywhere-answered-questions'),postingForms=new Set();
-  let trackedJobs={};try{trackedJobs=JSON.parse(sessionStorage.getItem('workanywhere-tracked-jobs')||'{}')}catch{}
-  function saveTrackedJobs(){try{sessionStorage.setItem('workanywhere-tracked-jobs',JSON.stringify(trackedJobs,(key,value)=>key==='actionPending'?undefined:value))}catch{}renderQueuedInstructions();renderCompactStatus()}
+  let trackedJobs={};try{trackedJobs=JSON.parse(paneSession.getItem('workanywhere-tracked-jobs')||'{}')}catch{}
+  function saveTrackedJobs(){try{paneSession.setItem('workanywhere-tracked-jobs',JSON.stringify(trackedJobs,(key,value)=>key==='actionPending'?undefined:value))}catch{}renderQueuedInstructions();renderCompactStatus()}
   function trackJob(id,info){trackedJobs[id]={...trackedJobs[id],...info,machine:info.machine??currentMachine};saveTrackedJobs()}
   function usesComposerQueue(id){
     if(!id)return false;
@@ -8096,12 +8108,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   // Start in CLI mode when the last answer came from a CLI workspace, even when its list was too large to cache.
   // Only the mode and its texts: the tool list is unknown until the bridge answers, so the remembered tool is left alone.
   try{if(localStorage.getItem('workanywhere-desktop-ui')==='1')document.documentElement.classList.add('desktop-multi');if(localStorage.getItem('workanywhere-workspace-provider')==='multi'){workspaceConfigured=true;setWorkspaceMode('multi');configureProvider({provider:activeProvider})}}catch{}
-  renderMachineSwitch();hydrateFromCache();void loadTeamShares(true);
+  renderMachineSwitch();hydrateFromCache();if(!paneHost)void loadTeamShares(true);
   let threadDbLoaded=loadStoredThreads();
   // The reopened session is requested alongside the list instead of after it.
   if(hydratedFromSwr)bootHistory=loadHistory(false,true);
   const notified=typeof location==='undefined'?new Map():new URLSearchParams(location.search);if(notified.has('thread'))history.replaceState(null,'','/');
-  loadProjects().then(()=>{void pollOtherMachines();void openFromNotification(notified.get('thread'),notified.get('machine'));if(cliBridge())pushSubscription().then(subscription=>subscription&&api('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:subscription.toJSON()})})).catch(()=>{});const saved=sessionStorage.getItem('working996-job'),savedMachine=sessionStorage.getItem('working996-job-machine');if(saved&&/^[0-9a-f]{32}$/.test(saved)&&(savedMachine===null||savedMachine===currentMachine)&&(!trackedJobs[saved]||trackedJobs[saved].machine===currentMachine)){jobId=saved;jobIsNew=sessionStorage.getItem('working996-job-new')==='true';jobThreadId=sessionStorage.getItem('working996-job-thread')||null;jobProjectId=sessionStorage.getItem('working996-job-project')||null;if(jobIsNew){$('shell').classList.add('chat-open');$('threadTitle').textContent='新任务执行中';$('threadProject').textContent='正在恢复进度';$('empty').classList.add('hidden');$('composerWrap').classList.add('hidden')}pollJob().then(()=>{if(jobId)queueSync({jobs:true})})}});
+  loadProjects().then(()=>{if(paneHost){connectChatPane();return}void pollOtherMachines();void openFromNotification(notified.get('thread'),notified.get('machine'));if(cliBridge())pushSubscription().then(subscription=>subscription&&api('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:subscription.toJSON()})})).catch(()=>{});const saved=paneSession.getItem('working996-job'),savedMachine=paneSession.getItem('working996-job-machine');if(saved&&/^[0-9a-f]{32}$/.test(saved)&&(savedMachine===null||savedMachine===currentMachine)&&(!trackedJobs[saved]||trackedJobs[saved].machine===currentMachine)){jobId=saved;jobIsNew=paneSession.getItem('working996-job-new')==='true';jobThreadId=paneSession.getItem('working996-job-thread')||null;jobProjectId=paneSession.getItem('working996-job-project')||null;if(jobIsNew){$('shell').classList.add('chat-open');$('threadTitle').textContent='新任务执行中';$('threadProject').textContent='正在恢复进度';$('empty').classList.add('hidden');$('composerWrap').classList.add('hidden')}pollJob().then(()=>{if(jobId)queueSync({jobs:true})})}});
   syncQuickModelUI();
   void loadModels();
   // Plan Mode (daily / weekly plans auto-scheduled & tracked by 小助理).
@@ -8263,12 +8275,14 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     void loadProjects(true);
     if(btn){btn.disabled=false;btn.textContent='全部自动执行'}
   });
-  void loadInbox();
-  void loadSuperAgent();
-  if(location.pathname==='/inbox')$('inboxButton').click();
-  void loadPlan();
-  setInterval(()=>{if(!document.hidden){void loadInbox();void loadPlan()}},25000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){void loadInbox();void loadPlan()}});
+  if(!paneHost){
+    void loadInbox();
+    void loadSuperAgent();
+    if(location.pathname==='/inbox')$('inboxButton').click();
+    void loadPlan();
+    setInterval(()=>{if(!document.hidden){void loadInbox();void loadPlan()}},25000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden){void loadInbox();void loadPlan()}});
+  }
   // Native Codex capabilities, /goal management, slash menu, and /plugins search (device-isolated).
   const capabilitiesByMachine=new Map();
   let attachedMentions=[],slashItems=[],slashIndex=0,goalBusy=false,activePluginDetail=null;
@@ -9407,7 +9421,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   // --- Sidebar collapse, draggable resizers, and desktop dual-pane split screen ---
   const SIDEBAR_MIN=220,SIDEBAR_MAX=520,SIDEBAR_DEFAULT=300;
   const SPLIT_MIN=25,SPLIT_MAX=75,SPLIT_DEFAULT=50;
-  var splitOpen=false,splitThread=null,splitProject=null,splitMachine='',splitCursor=null,splitVersion=0,splitBusy=0,splitSending=false,splitStream=null,splitStreamScope='',splitStickToBottom=true,activePane='primary';
+  var splitOpen=false,splitThread=null,splitMachine='',activePane='primary';
+  let splitClient=null,splitGeneration=0,splitTimer;
   const splitDrafts=new Map();
 
   function applySidebarWidth(px,save=true){
@@ -9448,297 +9463,204 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     refitComposerRow();
   }
   function setActivePane(pane){
-    activePane=pane==='split'&&splitOpen?'split':'primary';
+    activePane=splitOpen&&pane==='split'?'split':'primary';
     $('shell').dataset.activePane=activePane;
   }
   function renderSplitEmptyPicks(){
-    const box=$('splitEmptyPicks');if(!box)return;
-    const entries=visibleThreadEntries().filter(({thread})=>thread.id!==selectedThread?.id).sort((a,b)=>byRecent(a.thread,b.thread)).slice(0,5);
+    const box=$('splitEmptyPicks');
+    const entries=visibleThreadEntries().filter(({thread,project})=>thread.id!==selectedThread?.id||
+      sourceMachineId(project,thread)!==normalizeSourceMachine(currentMachine))
+      .sort((a,b)=>byRecent(a.thread,b.thread)).slice(0,5);
     box.replaceChildren();
     for(const {project,thread} of entries){
       const btn=document.createElement('button');btn.type='button';btn.className='split-pick';
       const title=document.createElement('span');title.className='split-pick-title';title.textContent=thread.title||'未命名会话';
-      const meta=document.createElement('span');meta.className='split-pick-meta';meta.textContent=(project?.name||'')+(activityTime(thread)?' · '+relativeTime(activityTime(thread)):'');
-      btn.append(title,meta);
-      btn.onclick=()=>void openSplitThread(project,thread);
-      box.append(btn);
+      const meta=document.createElement('span');meta.className='split-pick-meta';meta.textContent=project.name||'';
+      btn.append(title,meta);btn.onclick=()=>openSplitThread(project,thread);box.append(btn);
     }
   }
-  function syncSplitHeader(){
-    const has=Boolean(splitThread);
-    if(!has)delete $('splitHistory').dataset.tool;
-    $('splitSwap').hidden=!has||!selectedThread;
-    $('splitPromote').hidden=!has;
-    if(!has){
-      $('splitTitle').textContent='分屏会话';
-      $('splitProject').textContent='从左侧选择或 Alt+点击会话打开';
-      $('splitActivity').classList.add('hidden');
-      $('splitEmpty').classList.remove('hidden');
-      $('splitComposerWrap').classList.add('hidden');
-      $('splitOlder').classList.add('hidden');
-      renderSplitEmptyPicks();
-      return;
+  // The second pane is the same application, with its own DOM, editor, pending
+  // requests, session selection and event stream. Only navigation crosses panes.
+  function paneTarget(project,thread){
+    return {id:thread.id,machine:sourceMachineId(project,thread),provider:thread.provider||project.provider,user:accountPreferencesUser};
+  }
+  function paneKey(target){return JSON.stringify([target.user,target.machine,target.id])}
+  function rememberSplitTarget(target){
+    splitThread=target;splitMachine=target.machine;
+    try{sessionStorage.setItem('workanywhere-split-thread',JSON.stringify(target))}catch{}
+    highlightActiveThread(selectedThread?.id);
+  }
+  function saveSplitDraft(){
+    const state=splitClient?.read();
+    if(state?.target){
+      const key=paneKey(state.target);
+      if(state.text)splitDrafts.set(key,state.text);else splitDrafts.delete(key);
     }
-    $('splitHistory').dataset.tool=splitThread.provider||splitProject?.provider||'';
-    $('splitTitle').textContent=splitThread.title||'未命名会话';
-    $('splitProject').textContent=threadSubtitle(splitProject,splitThread,'已同步');
-    const running=isRunning(splitThread),queued=splitThread.queued_count||0,approval=splitThread.approvals_pending>0;
-    const label=approval?'等你批准':splitThread.runtime_phase==='waiting'?'等待执行':(running?'运行中':'')+(queued?(running?' · ':'')+'排队 '+queued:'');
-    $('splitActivity').textContent=label;
-    $('splitActivity').classList.toggle('hidden',!label);
-    const prov=providerNames[splitThread.provider||splitProject?.provider]||splitThread.provider||'AI';
-    $('splitMetaPill').textContent=[prov,splitModel(splitThread,splitMachine)||splitThread.model].filter(Boolean).join(' · ');
-    $('splitEmpty').classList.add('hidden');
-    $('splitComposerWrap').classList.remove('hidden');
   }
-  function updateSplitJumpButton(){
-    const btn=$('splitJumpBottom'),vp=$('splitHistory');if(!btn||!vp)return;
-    const dist=(vp.scrollHeight||0)-(vp.scrollTop||0)-(vp.clientHeight||0);
-    const overflow=(vp.scrollHeight||0)-(vp.clientHeight||0)>120;
-    btn.classList.toggle('hidden',!splitOpen||!splitThread||splitStickToBottom||!overflow||dist<=90);
+  function disposeSplit(){
+    splitGeneration++;
+    clearTimeout(splitTimer);
+    splitClient=null;
+    $('splitWindow')?.remove();
+    $('splitPane').classList.remove('connected');
+    $('shell').classList.remove('panes-reversed');
   }
-  function scrollSplitToBottom(smooth=false){
-    const vp=$('splitHistory');if(!vp)return;
-    vp.scrollTo({top:vp.scrollHeight,behavior:smooth?'smooth':'auto'});
-    splitStickToBottom=true;updateSplitJumpButton();
+  function showSplitProblem(text){
+    $('splitPane').classList.remove('connected');
+    $('splitNotice').textContent=text;
+    $('splitRetry').hidden=false;
   }
-  function renderSplitBubble(item,parent,threadId,machine,provider){
-    const role=bubbleRole(item.role),node=document.createElement('div'),label=document.createElement('div'),body=document.createElement('div');
-    if(item.id)node.dataset.messageId=item.id;
-    if(item.streaming)node.dataset.streaming='1';
-    node.className='bubble '+role+(item.phase?.startsWith('turn_')?' turn-end '+item.phase:'')+(item.streaming?' streaming':'');
-    node.dataset.role=role;node.dataset.phase=item.phase||'';
-    label.className='role';body.className='message-body';
-    label.hidden=!item.streaming&&item.phase==='commentary';
-    label.textContent=(!item.streaming&&item.phase==='commentary')?'':({user:'你',assistant:providerNames[provider]||'助手',command:'命令输出',system:'状态',approval:'需要你批准'})[role]||role;
-    node._rawText=item.text||'';
-    if(role==='assistant'&&markdown)renderMarkdownBody(body,node._rawText,Boolean(item.streaming));
-    else body.textContent=node._rawText;
-    node.append(label,body);
-    setBubbleAttachments(node,item.attachments||[],threadId,machine);
-    parent.append(node);
-    return node;
-  }
-  function closeSplitEvents(){splitStream?.close();splitStream=null;splitStreamScope=''}
-  function startSplitEvents(force=false){
-    if(authRedirecting||document.hidden||!splitOpen||!splitThread){closeSplitEvents();return}
-    const id=splitThread.id,machine=splitMachine,scope=JSON.stringify([accountPreferencesUser,machine,id]);
-    if(!force&&splitStream&&splitStreamScope===scope&&splitStream.readyState!==2)return;
-    closeSplitEvents();splitStreamScope=scope;
-    const stream=new EventSource(machineUrl('/api/codex/events?thread='+encodeURIComponent(id),machine));
-    splitStream=stream;
-    const active=()=>splitStream===stream&&splitOpen&&splitThread?.id===id&&splitMachine===machine&&!authRedirecting;
-    stream.addEventListener('changes',event=>{
-      if(!active())return;
-      try{const ch=JSON.parse(event.data);if(ch.history||ch.jobs)void loadSplitHistory(false,true)}catch{}
-    });
-    stream.addEventListener('stream',event=>{
-      if(!active())return;
-      try{
-        const ev=JSON.parse(event.data);
-        if(!ev||ev.thread_id&&ev.thread_id!==id)return;
-        const box=$('splitMessages'),mid=ev.message_id||ev.id||'split:live';
-        let node=[...box.children].find(n=>n.dataset.messageId===mid);
-        if(['done','message','snapshot'].includes(ev.op||ev.type)||ev.phase==='turn_completed'||ev.phase==='turn_failed'){void loadSplitHistory(false,true);return}
-        const delta=ev.delta||ev.text||'';
-        if(!delta)return;
-        const nextText=(ev.op||ev.type)==='delta'&&node?(node._rawText||'')+delta:delta;
-        const role=bubbleRole(ev.role||'assistant');
-        if(node){
-          node._rawText=nextText;node.dataset.streaming='1';node.classList.add('streaming');
-          const body=node.querySelector('.message-body');
-          if(body){if(role==='assistant'&&markdown)renderMarkdownBody(body,nextText,true);else body.textContent=nextText}
-        }else{
-          renderSplitBubble({id:mid,role,text:nextText,phase:ev.phase||'',streaming:true},box,id,machine,splitThread.provider||splitProject?.provider);
-        }
-        if(splitStickToBottom)scrollSplitToBottom(false);
-      }catch{}
-    });
-  }
-  async function loadSplitHistory(older=false,automatic=false){
-    if(!splitOpen||!splitThread||(older&&!splitCursor)||(automatic&&splitBusy))return;
-    splitBusy++;
-    const id=splitThread.id,machine=splitMachine,ver=++splitVersion,provider=splitThread.provider||splitProject?.provider;
-    const current=()=>ver===splitVersion&&splitOpen&&splitThread?.id===id&&splitMachine===machine&&!authRedirecting;
+  async function navigateSplit(){
+    const client=splitClient,target=splitThread;
+    if(!client||!target||!splitOpen)return;
+    const version=++splitGeneration;
+    const current=()=>version===splitGeneration&&splitOpen&&client===splitClient;
     try{
-      const query=older?'?limit='+initialHistoryLimit+'&cursor='+encodeURIComponent(splitCursor):'?limit='+initialHistoryLimit;
-      const data=await api('/api/codex/threads/'+encodeURIComponent(id)+query,{machine});
+      await client.open(target,current,splitDrafts.get(paneKey(target)));
       if(!current())return;
-      const box=$('splitMessages'),vp=$('splitHistory'),frag=document.createDocumentFragment();
-      for(const item of (data.messages||[]))renderSplitBubble(item,frag,id,machine,provider);
-      if(older){
-        const oldH=vp.scrollHeight,oldTop=vp.scrollTop;
-        $('splitOlder').classList.toggle('hidden',!data.next_cursor);
-        box.prepend(frag);
-        vp.scrollTop=oldTop+(vp.scrollHeight-oldH);
-      }else{
-        // Keep older pages while the user is reading them during a refresh.
-        const first=frag.firstElementChild?.dataset.messageId;
-        const overlap=first?[...box.children].findIndex(el=>el.dataset.messageId===first):-1;
-        if(automatic&&overlap>0){
-          while(box.children.length>overlap)box.lastElementChild.remove();
-          box.append(frag);
-          syncSplitHeader();updateSplitJumpButton();
-          if(splitStickToBottom)scrollSplitToBottom(false);
-          return;
-        }
-        box.replaceChildren(frag);$('splitLive').replaceChildren();
-        splitCursor=data.next_cursor||null;
-        $('splitOlder').classList.toggle('hidden',!splitCursor);
-        if(splitStickToBottom||!automatic)scrollSplitToBottom(false);
+      splitDrafts.delete(paneKey(target));
+      $('splitPane').classList.add('connected');
+      $('splitNotice').textContent='';
+    }catch(err){if(current())showSplitProblem(err.message||'会话加载失败，请重试')}
+  }
+  function openSplitThread(project,thread){
+    if(!desktopSplit()||!thread)return;
+    if(!splitOpen)setSplitOpen(true,true,false);
+    const target=paneTarget(project,thread);
+    if(target.id===selectedThread?.id&&target.machine===normalizeSourceMachine(currentMachine)){
+      setActivePane('primary');$('reply').focus();return;
+    }
+    saveSplitDraft();rememberSplitTarget(target);setActivePane('split');
+    $('splitNotice').textContent='正在打开会话…';$('splitRetry').hidden=true;
+    if(splitClient)return navigateSplit();
+    if($('splitWindow'))return;
+    const frame=document.createElement('iframe');
+    frame.id='splitWindow';frame.title='第二个会话';
+    frame.waPane={
+      target:()=>splitThread,
+      activate:()=>setActivePane('split'),
+      close:()=>setSplitOpen(false),
+      swap:()=>$('shell').classList.toggle('panes-reversed'),
+      promote:()=>void promoteSplitPane(),
+      remember:target=>{if(splitOpen&&splitClient&&frame.isConnected)rememberSplitTarget(target)},
+      connect(client){
+        if(frame!==$('splitWindow')||!splitOpen)return;
+        clearTimeout(splitTimer);splitClient=client;void navigateSplit();
       }
-      if(older)splitCursor=data.next_cursor||null;
-      syncSplitHeader();updateSplitJumpButton();
-    }catch(err){
-      if(current()&&!automatic)$('splitComposeError').textContent='分屏历史加载失败：'+(err?.message||'请重试'),$('splitComposeError').classList.remove('hidden');
-    }finally{splitBusy--}
+    };
+    splitTimer=setTimeout(()=>{if(frame.isConnected&&!splitClient)showSplitProblem('加载时间过长，请检查连接后重试')},20000);
+    frame.src='/';$('splitPane').append(frame);
   }
-  async function openSplitThread(project,thread){
-    if(!thread)return;
-    if(splitThread)splitDrafts.set(splitMachine+'|'+splitThread.id,$('splitReply').value);
-    splitProject=project;splitThread=thread;splitMachine=thread._machine??project?._machine??currentMachine;
-    splitCursor=null;splitStickToBottom=true;
-    $('splitComposeError').classList.add('hidden');$('splitComposeError').textContent='';
-    $('splitReply').value=splitDrafts.get(splitMachine+'|'+thread.id)||'';
-    $('splitJobStatus').textContent='';
-    resizeSplitReply();
-    setActivePane('split');
-    syncSplitHeader();
-    highlightActiveThread(selectedThread?.id||null);
-    try{sessionStorage.setItem('workanywhere-split-thread',JSON.stringify({id:thread.id,machine:splitMachine,user:accountPreferencesUser}))}catch{}
-    $('splitMessages').replaceChildren(renderHistorySkeleton());$('splitLive').replaceChildren();
-    startSplitEvents(true);
-    await loadSplitHistory(false);
+  async function promoteSplitPane(){
+    const state=splitClient?.read();
+    if(!state?.target||state.sending||directBusy)return;
+    const {id,machine}=state.target;
+    await openFromNotification(id,machine);
+    if(selectedThread?.id!==id||normalizeSourceMachine(currentMachine)!==machine||!splitOpen)return;
+    if(state.text&&!$('reply').value){$('reply').value=state.text;resizeReply();refreshComposerMode();splitClient?.clear(state.text)}
+    setSplitOpen(false);
   }
-  function setSplitOpen(open,save=true){
-    const next=Boolean(open);
-    $('shell').classList.remove('picking');
+  function setSplitOpen(open,save=true,restore=true){
+    if(paneHost)return;
+    const next=Boolean(open)&&desktopSplit();
+    if(!next&&splitOpen&&splitClient?.read().sending&&save){
+      splitClient.warn('消息正在发送，请稍后关闭分屏');return;
+    }
     splitOpen=next;
     $('shell').classList.toggle('split-open',next);
     $('splitResizer').classList.toggle('hidden',!next);
     $('splitPane').classList.toggle('hidden',!next);
     const btn=$('splitToggle');
-    if(btn){
-      btn.setAttribute('aria-pressed',next?'true':'false');
-      btn.title=next?'关闭双会话分屏':'开启双会话分屏';
-      btn.setAttribute('aria-label',btn.title);
-    }
-    if(save&&window.innerWidth>900)try{localStorage.setItem('workanywhere-split-open',next?'1':'0')}catch{}
+    btn.setAttribute('aria-pressed',String(next));
+    btn.title=next?'关闭双会话分屏':'开启双会话分屏';
+    btn.setAttribute('aria-label',btn.title);
+    if(save)try{localStorage.setItem('workanywhere-split-open',next?'1':'0')}catch{}
+    setActivePane(next?'split':'primary');
     if(next){
-      setActivePane('split');
-      syncSplitHeader();
-      if(splitThread){startSplitEvents(true);void loadSplitHistory(false,true)}
+      renderSplitEmptyPicks();
+      $('splitNotice').textContent='从左侧选择会话，或按住 Alt 点击会话';
+      $('splitRetry').hidden=true;
+      const found=restore&&splitThread&&findThread(splitThread.id,splitMachine);
+      if(found)openSplitThread(found.project,found.thread);
+      else if(restore&&splitThread&&machines.some(m=>m.id===splitMachine)){
+        openSplitThread({_machine:splitMachine},{...splitThread,_machine:splitMachine});
+      }
     }else{
-      closeSplitEvents();
-      setActivePane('primary');
+      saveSplitDraft();disposeSplit();
     }
-    highlightActiveThread(selectedThread?.id||null);
-    refitComposerRow();
-  }
-  function pickPaneThread(pane){
-    setActivePane(pane);
-    $('shell').classList.add('picking');
+    highlightActiveThread(selectedThread?.id);refitComposerRow();
   }
   function handleSidebarThreadClick(project,thread,event){
-    $('shell').classList.remove('picking');
-    if(event?.altKey&&window.innerWidth>900){
-      setSplitOpen(true);void openSplitThread(project,thread);return;
-    }
-    if(splitOpen&&activePane==='split'){
+    if(desktopSplit()&&(event?.altKey||splitOpen&&activePane==='split')){
       void openSplitThread(project,thread);return;
     }
-    setActivePane('primary');
-    void openThread(project,thread);
-  }
-  function resizeSplitReply(){
-    const el=$('splitReply');if(!el)return;
-    el.style.height='44px';
-    el.style.height=Math.min(132,Math.max(44,el.scrollHeight||44))+'px';
-  }
-  function splitModel(thread,machine){
-    if(localCodex(thread))return '';
-    const draft=modelPreferences[machineKey(thread.id,machine)];
-    return nextWebModel(thread,machine)||selectedWebModel(thread.provider,machine,thread.id)||
-      (draft&&(!draft.baseModel||thread.model===draft.baseModel)?draft.model:'')||thread.model||'';
-  }
-  async function sendSplitReply(){
-    if(!splitThread||splitSending)return;
-    const text=$('splitReply').value;
-    if(!text.trim()){$('splitReply').focus();return}
-    const id=splitThread.id,machine=splitMachine,user=accountPreferencesUser;
-    const found=findThread(id,machine),t=found?.thread;
-    const current=()=>splitThread?.id===id&&splitMachine===machine&&accountPreferencesUser===user;
-    const report=message=>{$('splitComposeError').textContent=message;$('splitComposeError').classList.remove('hidden')};
-    if(!t)return report('会话已变化，请重新选择');
-    if((t.desktop_only&&!t.gemini_original)||(t.provider==='codex'&&!localCodex(t)&&(t.local_open||t.codex_local_state)))
-      return report('请在主窗口接续此会话');
-    if(localCodex(t)&&nextWebModel(t,machine))return report('本地窗口仍在使用原模型，请在主窗口确认发送');
-    if(!fastMode()&&!confirm('发送到「'+t.title+'」？\n'+text))return;
-    const request={kind:'reply',threadId:id,text,model:splitModel(t,machine),preserveDraft:true,
-      localCodex:localCodex(t),geminiOriginal:!!t.gemini_original,
-      source:{machine,thread:id,projectId:found.project.id,epoch:machineEpoch,editor:'splitReply',editorText:text}};
-    splitSending=true;$('splitSend').disabled=true;$('splitSend').textContent='发送中…';
-    $('splitComposeError').classList.add('hidden');$('splitJobStatus').textContent='';
-    try{
-      const data=await submitTurn(request,isRunning(t)?(steersInto(t)?'steer':'queue'):'immediate');
-      if(accountPreferencesUser!==user)return;
-      const key=machine+'|'+id;
-      if(splitDrafts.get(key)===text)splitDrafts.delete(key);
-      queueSync({jobs:true,projects:true});
-      if(!current())return;
-      if($('splitReply').value===text){$('splitReply').value='';resizeSplitReply()}
-      renderSplitBubble({id:'split-local:'+(data.job_id||Date.now()),role:'user',text},$('splitMessages'),id,machine,t.provider);
-      scrollSplitToBottom(false);
-      $('splitJobStatus').textContent=data.status==='waiting'?'已排队':'已发送';
-      setTimeout(()=>{if(current()&&splitOpen)void loadSplitHistory(false,true)},800);
-    }catch(err){
-      if(current())report(request.accepted?'已发送，请刷新查看结果':submissionFailure(err));
-    }finally{
-      splitSending=false;$('splitSend').disabled=false;$('splitSend').textContent='发送';
+    if(splitOpen&&splitThread?.id===thread.id&&splitMachine===sourceMachineId(project,thread)){
+      setActivePane('split');$('splitWindow')?.contentWindow?.focus();return;
     }
-  }
-  async function swapSplitPanes(){
-    if(!splitOpen||!splitThread||!selectedThread||splitSending||directBusy)return;
-    if(!findThread(splitThread.id,splitMachine))return;
-    const pProj=selectedProject,pThr=selectedThread,sProj=splitProject,sThr=splitThread;
-    const left=$('reply').value,right=$('splitReply').value;
-    const opening=openThread(sProj,sThr);
-    const other=openSplitThread(pProj,pThr);
-    $('reply').value=right;$('splitReply').value=left;resizeReply();resizeSplitReply();
-    splitDrafts.delete((sThr._machine??sProj._machine??currentMachine)+'|'+sThr.id);
-    await Promise.all([opening,other]);
-    setActivePane('primary');
-  }
-  async function promoteSplitPane(){
-    if(!splitThread||splitSending||!findThread(splitThread.id,splitMachine))return;
-    const proj=splitProject,thr=splitThread,text=$('splitReply').value;
-    setSplitOpen(false);
-    const opening=openThread(proj,thr);
-    if(text&&!$('reply').value){$('reply').value=text;$('splitReply').value='';resizeReply()}
-    await opening;
+    setActivePane('primary');void openThread(project,thread);
   }
   function syncSplitWithProjects(){
-    if(!splitOpen){
-      try{
-        if(localStorage.getItem('workanywhere-split-open')==='1'&&window.innerWidth>900&&projects.length){
-          const saved=JSON.parse(sessionStorage.getItem('workanywhere-split-thread')||'null');
-          const found=saved?.id&&saved.user===accountPreferencesUser?findThread(saved.id,saved.machine):null;
-          setSplitOpen(true,false);
-          if(found)void openSplitThread(found.project,found.thread);
+    if(!desktopSplit())return;
+    if(splitOpen){if(!splitClient)renderSplitEmptyPicks();return}
+    try{
+      if(localStorage.getItem('workanywhere-split-open')!=='1'||!projects.length)return;
+      const saved=JSON.parse(sessionStorage.getItem('workanywhere-split-thread')||'null');
+      if(saved?.id&&saved.user===accountPreferencesUser){
+        splitThread=saved;splitMachine=saved.machine;
+      }
+      setSplitOpen(true,false);
+    }catch{}
+  }
+  function connectChatPane(){
+    const controls=$('splitControls');
+    $('splitToggle').replaceWith(controls);
+    $('splitSwap').hidden=$('splitPromote').hidden=false;
+    $('splitClose').onclick=paneHost.close;
+    $('splitSwap').onclick=paneHost.swap;
+    $('splitPromote').onclick=paneHost.promote;
+    document.addEventListener('pointerdown',paneHost.activate,true);
+    document.addEventListener('focusin',paneHost.activate);
+    paneHost.connect({
+      read:()=>({target:selectedThread&&paneTarget(selectedProject,selectedThread),text:$('reply').value,
+        sending:directBusy||$('confirmSend').disabled}),
+      warn:composeError,
+      clear(text){if($('reply').value===text){$('reply').value='';resizeReply();refreshComposerMode()}},
+      async open(target,current,draft){
+        const {id,machine,user}=target;
+        if(user&&accountPreferencesUser&&user!==accountPreferencesUser)throw Error('账号已切换，请刷新页面');
+        const targetMachine=multiMachine()?machine:'';
+        if(machine&&machines.length&&!machines.some(m=>m.id===machine))throw Error('设备已更改，请重新选择');
+        if(targetMachine!==currentMachine){
+          if(directBusy)throw Error('正在发送，请稍后再切换设备');
+          if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);
+          if(oneMachineAtATime())await switchMachine(targetMachine);
+          else if(!selectedMachines.has(targetMachine))await toggleMachine(targetMachine);
         }
-      }catch{}
-      return;
-    }
-    if(!splitThread){renderSplitEmptyPicks();return}
-    const prevUpdated=activityTime(splitThread),prevStatus=splitThread.status?.type;
-    const found=findThread(splitThread.id,splitMachine);
-    if(found){
-      splitProject=found.project;splitThread=found.thread;
-      syncSplitHeader();
-      if(activityTime(found.thread)>prevUpdated||found.thread.status?.type!==prevStatus)void loadSplitHistory(false,true);
-    }
+        if(!current())return;
+        if(!findThread(id,machine))await loadProjects(true);
+        if(!current())return;
+        const found=findThread(id,machine);
+        if(!found||target.provider&&found.thread.provider!==target.provider)throw Error('未找到对应设备上的会话，请重新选择');
+        if(selectedThread?.id===id&&sourceMachineId(selectedProject,selectedThread)===machine&&$('shell').classList.contains('chat-open'))return;
+        await openThread(found.project,found.thread);
+        if(current()&&draft&&!$('reply').value){$('reply').value=draft;resizeReply();refreshComposerMode()}
+      }
+    });
   }
   (function initPaneLayout(){
+    if(paneHost)return;
+    let resizeTimer;
+    function syncSplitLayout(){
+      clearTimeout(resizeTimer);
+      if(desktopSplit()){syncSplitWithProjects();return}
+      closeProjectMenu(false);
+      if(!splitOpen)return;
+      // CSS hides the frame immediately. Do not unload a POST while the
+      // bridge is deciding whether to accept it.
+      if(splitClient?.read().sending){resizeTimer=setTimeout(syncSplitLayout,250);return}
+      setSplitOpen(false,false);
+    }
+    splitMedia.addEventListener('change',syncSplitLayout);
     try{
       const savedW=localStorage.getItem('workanywhere-sidebar-w');if(savedW)applySidebarWidth(savedW,false);
       if(localStorage.getItem('workanywhere-sidebar-collapsed')==='1')setSidebarCollapsed(true,false);
@@ -9746,24 +9668,15 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }catch{}
     $('sidebarToggle')?.addEventListener('click',()=>setSidebarCollapsed(!$('shell').classList.contains('sidebar-collapsed')));
     $('splitToggle')?.addEventListener('click',()=>setSplitOpen(!splitOpen));
-    $('splitPick').onclick=()=>pickPaneThread('split');
-    $('splitClose')?.addEventListener('click',()=>setSplitOpen(false));
-    $('splitSwap')?.addEventListener('click',()=>void swapSplitPanes());
-    $('splitPromote')?.addEventListener('click',()=>void promoteSplitPane());
-    $('splitOlder')?.addEventListener('click',()=>void loadSplitHistory(true));
-    $('splitJumpBottom')?.addEventListener('click',()=>scrollSplitToBottom(true));
-    $('splitClear')?.addEventListener('click',()=>{$('splitReply').value='';resizeSplitReply();$('splitReply').focus()});
-    $('splitSend')?.addEventListener('click',()=>void sendSplitReply());
-    $('splitReply')?.addEventListener('input',()=>{$('splitComposeError').classList.add('hidden');resizeSplitReply()});
-    $('splitReply')?.addEventListener('keydown',event=>{if(isSendKey(event)){event.preventDefault();if($('splitReply').value.trim())void sendSplitReply()}});
-    setInterval(()=>{if(splitOpen&&splitThread&&!document.hidden&&(!splitStream||splitStream.readyState!==1||isRunning(splitThread)))void loadSplitHistory(false,true)},8000);
-    $('primaryPane')?.addEventListener('pointerdown',()=>{if(splitOpen)setActivePane('primary')});
-    $('splitPane')?.addEventListener('pointerdown',()=>{if(splitOpen)setActivePane('split')});
-    $('splitHistory')?.addEventListener('scroll',()=>{
-      const vp=$('splitHistory');
-      splitStickToBottom=(vp.scrollHeight-vp.scrollTop-vp.clientHeight)<=48;
-      updateSplitJumpButton();
-    },{passive:true});
+    $('splitClose').onclick=()=>setSplitOpen(false);
+    $('splitRetry').onclick=()=>{
+      if(!splitThread)return;
+      const found=findThread(splitThread.id,splitMachine);
+      if(found){disposeSplit();openSplitThread(found.project,found.thread)}
+    };
+    $('primaryPane').addEventListener('pointerdown',()=>setActivePane('primary'),true);
+    $('primaryPane').addEventListener('focusin',()=>setActivePane('primary'));
+    $('splitPane').addEventListener('pointerdown',()=>setActivePane('split'));
     const sideDrag=$('sidebarResizer');
     if(sideDrag){
       let dragging=false,startX=0,startW=SIDEBAR_DEFAULT;
@@ -9787,12 +9700,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       splitDrag.addEventListener('pointerdown',e=>{
         if(e.button!==0||!splitOpen)return;
         const pRect=$('primaryPane').getBoundingClientRect(),sRect=$('splitPane').getBoundingClientRect();
-        leftEdge=pRect.left;totalW=Math.max(1,sRect.right-pRect.left);
+        leftEdge=Math.min(pRect.left,sRect.left);totalW=pRect.width+sRect.width+6;
         dragging=true;splitDrag.classList.add('dragging');$('shell').classList.add('resizing');
         splitDrag.setPointerCapture?.(e.pointerId);e.preventDefault();
       });
       splitDrag.addEventListener('pointermove',e=>{if(!dragging)return;applySplitRatio(((e.clientX-leftEdge)/totalW)*100,false)});
-      const stopSplit=e=>{if(!dragging)return;dragging=false;splitDrag.classList.remove('dragging');$('shell').classList.remove('resizing');const pRect=$('primaryPane').getBoundingClientRect(),sRect=$('splitPane').getBoundingClientRect();applySplitRatio(((pRect.width)/Math.max(1,pRect.width+sRect.width))*100,true);try{splitDrag.releasePointerCapture?.(e.pointerId)}catch{}};
+      const stopSplit=e=>{if(!dragging)return;dragging=false;splitDrag.classList.remove('dragging');$('shell').classList.remove('resizing');const pRect=$('primaryPane').getBoundingClientRect(),sRect=$('splitPane').getBoundingClientRect();applySplitRatio((pRect.left<sRect.left?pRect.width:sRect.width)/Math.max(1,pRect.width+sRect.width)*100,true);try{splitDrag.releasePointerCapture?.(e.pointerId)}catch{}};
       splitDrag.addEventListener('pointerup',stopSplit);splitDrag.addEventListener('pointercancel',stopSplit);
       splitDrag.addEventListener('dblclick',()=>applySplitRatio(SPLIT_DEFAULT,true));
       splitDrag.addEventListener('keydown',e=>{
@@ -9804,8 +9717,6 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         e.preventDefault();setSidebarCollapsed(!$('shell').classList.contains('sidebar-collapsed'));
       }
     });
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)closeSplitEvents();else if(splitOpen&&splitThread){startSplitEvents(true);void loadSplitHistory(false,true)}});
-    window.addEventListener('pagehide',()=>closeSplitEvents());
   })();
   void loadCapabilities(false);
   startEvents();

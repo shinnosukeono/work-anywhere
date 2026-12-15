@@ -17,11 +17,12 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       [tid(3)]: [{id: 't1', role: 'user', text: '第三会话'}, {id: 't2', role: 'assistant', text: '第三会话内容'}],
     };
 
-    async function openPage(viewport, initFn) {
-      const ctx = await browser.newContext({viewport});
+    async function openPage(viewport, initFn, multi=false, touch=false) {
+      const ctx = await browser.newContext({viewport,hasTouch:touch,isMobile:touch});
       const page = await ctx.newPage();
+      page.setDefaultTimeout(6500);
       const errors = [];
-      page.on('pageerror', e => errors.push(e.message));
+      page.on('pageerror', e => {errors.push(e.message);console.error(e.message,e.stack)});
       await page.addInitScript(() => {
         window.EventSource = class extends EventTarget {
           constructor(url) { super(); this.url = url; this.readyState = 1; }
@@ -42,6 +43,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
           return route.fulfill({json: {
             provider: 'multi',
             device: 'dev-217',
+            ...(multi?{machine:url.searchParams.get('machine')||'217',machines:[{id:'217',label:'dev-217'},{id:'218',label:'dev-218'}]}:{}),
             providers: [
               {id: 'codex', name: 'Codex', ready: true},
               {id: 'claude', name: 'Claude Code', ready: true},
@@ -63,7 +65,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         const turnMatch = path.match(/^\/api\/codex\/threads\/([0-9a-f-]+)\/turns$/);
         if (turnMatch && route.request().method() === 'POST') {
           const body = route.request().postDataJSON();
-          turnsPosted.push({threadId: turnMatch[1], body});
+          turnsPosted.push({threadId: turnMatch[1], machine:url.searchParams.get('machine'), body});
           if (pauseSend) await pauseSend;
           histories[turnMatch[1]] = [...(histories[turnMatch[1]] || []), {id: 'u-' + turnsPosted.length, role: 'user', text: body.text}];
           return route.fulfill({status: 202, json: {job_id: 'aaaa1111bbbb2222cccc3333dddd4444', status: 'queued'}});
@@ -114,22 +116,30 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.locator('#splitPane:not(.hidden)').waitFor({state: 'visible'});
       assert.equal(await page.locator('#splitEmpty').isVisible(), true);
       await page.locator('#splitEmptyPicks .split-pick', {hasText: 'Secondary thread'}).click();
-      await page.locator('#splitMessages [data-message-id="s2"]').waitFor({state: 'visible'});
-      assert.equal(await page.locator('#splitTitle').innerText(), 'Secondary thread');
-
-      // Send a message directly from the split pane composer!
-      await page.evaluate(id=>{permissionChoices[id]='ask'},tid(2));
-      await page.fill('#splitReply', '分屏直接发消息测试');
-      await page.click('#splitSend');
-      await page.waitForFunction(() => document.getElementById('splitReply')?.value === '');
-      assert.equal(turnsPosted.length, 1);
-      assert.equal(turnsPosted[0].threadId, tid(2));
-      assert.equal(turnsPosted[0].body.model, 'gpt-5.4');
-      assert.equal(turnsPosted[0].body.permission, 'ask');
-      assert.equal(turnsPosted[0].body.mode, 'immediate');
-      assert.equal(turnsPosted[0].body.text, '分屏直接发消息测试');
-      assert((await page.locator('#splitMessages').innerText()).includes('分屏直接发消息测试'));
-
+      const right=page.frameLocator('#splitWindow');
+      const content=()=>page.frames().find(f=>f!==page.mainFrame()&&f.url().includes('996.oridock.com'));
+      await right.locator('#messages [data-message-id="s2"]').waitFor({state:'visible'});
+      assert.equal(await right.locator('#threadTitle').innerText(),'Secondary thread');
+      assert.equal(await right.locator('.skeleton-list').count(),0);
+      await right.locator('#modelButton').click();
+      await right.locator('#modelMenu').waitFor({state:'visible'});
+      await page.keyboard.press('Escape');
+      assert(!await right.locator('#splitToggle').isVisible());
+      for(const id of ['modelButton','attachmentAdd','send','reply','pinThread']){
+        assert(await right.locator('#'+id).isVisible(),'missing primary control '+id);
+      }
+      await page.fill('#reply','unsent primary');
+      await content().evaluate(id=>{permissionChoices[id]='ask'},tid(2));
+      await right.locator('#reply').fill('分屏直接发消息测试');
+      await right.locator('#send').click();
+      await content().waitForFunction(()=>!directBusy);
+      assert.equal(turnsPosted.length,1);
+      assert.equal(turnsPosted[0].threadId,tid(2));
+      assert.equal(turnsPosted[0].body.text,'分屏直接发消息测试');
+      assert.equal(turnsPosted[0].body.model,'gpt-5.4');
+      assert.equal(turnsPosted[0].body.permission,'ask');
+      assert.equal(await page.inputValue('#reply'),'unsent primary');
+      assert.equal(await page.evaluate(()=>sessionStorage.getItem('working996-thread')),tid(1));
       if (process.env.SPLIT_SHOT_DIR) {
         fs.mkdirSync(process.env.SPLIT_SHOT_DIR, {recursive: true});
         await page.screenshot({path: process.env.SPLIT_SHOT_DIR + '/split-desktop.png', animations: 'disabled'});
@@ -149,56 +159,75 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       const sReset = (await page.locator('#splitPane').boundingBox()).width;
       assert(Math.abs(pReset - sReset) <= 10, 'dblclick resets split 50/50: ' + pReset + ' vs ' + sReset);
 
-      // Swap primary <-> secondary panes
-      await page.click('#splitSwap');
-      await page.waitForFunction(() => document.getElementById('threadTitle')?.textContent === 'Secondary thread' && document.getElementById('splitTitle')?.textContent === 'Primary thread');
+      // Narrow desktop layouts must keep both send buttons and close controls in view.
+      for(const width of [1024, 915]){
+        await page.setViewportSize({width,height:768});
+        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+        if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/desktop-'+width+'.png',animations:'disabled'});
+        for(const control of [page.locator('#send'),right.locator('#send'),right.locator('#splitClose')]){
+          const rect=await control.boundingBox();
+          assert(rect&&rect.x>=0&&rect.x+rect.width<=width,'control overflows '+width+': '+JSON.stringify(rect));
+        }
+      }
+      await page.setViewportSize({width:1440,height:900});
+      await right.locator('#reply').fill('unsent secondary');
+      await right.locator('#splitSwap').click();
+      assert((await page.locator('#splitPane').boundingBox()).x<(await page.locator('#primaryPane').boundingBox()).x);
+      assert.equal(await right.locator('#reply').inputValue(),'unsent secondary');
+      assert.equal(await page.inputValue('#reply'),'unsent primary');
+      await right.locator('#splitSwap').click();
 
-      // Right-click Third thread -> "在分屏中打开"
-      await group.locator('.thread[data-thread-id="' + tid(3) + '"]').scrollIntoViewIfNeeded();
-      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await group.locator('.thread[data-thread-id="' + tid(3) + '"]').click({button: 'right'});
-      await page.locator('#projectMenuSplit').waitFor({state: 'visible'});
+      const third=group.locator('.thread[data-thread-id="'+tid(3)+'"]');
+      await third.click({button:'right'});
       await page.click('#projectMenuSplit');
-      await page.locator('#splitMessages [data-message-id="t2"]').waitFor({state: 'visible'});
-      assert.equal(await page.locator('#splitTitle').innerText(), 'Third thread');
-
-      // Promote split pane to primary and close split
-      await page.click('#splitPromote');
-      await page.waitForFunction(() => document.getElementById('splitPane')?.classList.contains('hidden'));
-      assert.equal(await page.locator('#threadTitle').innerText(), 'Third thread');
-
-      // Alt+Click opens directly in split pane
-      await group.locator('.thread[data-thread-id="' + tid(1) + '"]').click({modifiers: ['Alt']});
-      await page.locator('#splitPane:not(.hidden)').waitFor({state: 'visible'});
-      await page.locator('#splitMessages [data-message-id="p2"]').waitFor({state: 'visible'});
-
-      // Native deltas append to the same message in the right pane.
-      await page.evaluate(id => {
-        for(const delta of ['hello ','again']) splitStream.dispatchEvent(new MessageEvent('stream',
-          {data: JSON.stringify({op:'delta',thread_id:id,id:'partial',role:'assistant',delta})}));
+      await right.locator('#messages [data-message-id="t2"]').waitFor({state:'visible'});
+      await right.locator('#splitPromote').click();
+      await page.waitForFunction(()=>!splitOpen);
+      assert.equal(await page.locator('#threadTitle').innerText(),'Third thread');
+      await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click({modifiers:['Alt']});
+      await right.locator('#messages [data-message-id="p2"]').waitFor({state:'visible'});
+      await content().evaluate(id=>{
+        for(const delta of ['hello ','again'])eventStream.dispatchEvent(new MessageEvent('stream',
+          {data:JSON.stringify({op:'delta',thread_id:id,id:'partial',role:'assistant',delta})}));
       },tid(1));
-      assert.match(await page.locator('#splitMessages [data-message-id="partial"]').innerText(),/hello again/);
+      await right.locator('#messages [data-message-id="partial"]',{hasText:'hello again'}).waitFor();
       let resume;
-      pauseSend = new Promise(r => {resume = r});
-      await page.fill('#splitReply', 'send from previous thread');
-      await page.click('#splitSend');
-      await page.waitForFunction(()=>splitSending);
-      await page.evaluate(id=>{const f=findThread(id);return openSplitThread(f.project,f.thread)},tid(2));
-      await page.fill('#splitReply', 'new draft');
-      resume(); pauseSend = null;
-      await page.waitForFunction(()=>!splitSending);
-      assert.equal(await page.locator('#splitReply').inputValue(),'new draft');
-      assert.doesNotMatch(await page.locator('#splitMessages').innerText(),/send from previous thread/);
-      await page.fill('#reply','left draft');
-      await page.click('#splitSwap');
-      await page.waitForFunction(()=>document.querySelector('#splitTitle').textContent==='Third thread');
-      assert.equal(await page.locator('#splitReply').inputValue(),'left draft');
-      assert.equal(await page.locator('#reply').inputValue(),'new draft');
+      pauseSend=new Promise(r=>{resume=r});
+      await right.locator('#reply').fill('send from previous thread');
+      await right.locator('#send').click();
+      await content().waitForFunction(()=>directBusy);
+      await group.locator('.thread[data-thread-id="'+tid(2)+'"]').click();
+      await right.locator('#messages [data-message-id="s2"]').waitFor({state:'visible'});
+      await right.locator('#reply').fill('new draft');
+      resume();pauseSend=null;
+      await content().waitForFunction(()=>!directBusy);
+      assert.equal(await right.locator('#reply').inputValue(),'new draft');
+      assert.doesNotMatch(await right.locator('#messages').innerText(),/send from previous thread/);
+      pauseSend=new Promise(r=>{resume=r});
+      await right.locator('#reply').fill('resize during delivery');
+      await right.locator('#send').click();
+      await content().waitForFunction(()=>directBusy);
+      await right.locator('#reply').fill('new draft');
+      await page.setViewportSize({width:850,height:800});
+      await page.waitForFunction(()=>!desktopSplit());
+      assert.equal(await page.locator('#splitWindow').count(),1,'pending send must not be aborted');
+      resume();pauseSend=null;
+      await page.locator('#splitWindow').waitFor({state:'detached'});
+      assert(!await page.locator('#splitToggle').isVisible());
+      await page.setViewportSize({width:1280,height:800});
+      await right.locator('#messages [data-message-id="s2"]').waitFor({state:'visible'});
+      assert.equal(await right.locator('#reply').inputValue(),'new draft');
+      await page.reload();
+      await page.waitForSelector('#messages [data-message-id="t2"]');
+      await right.locator('#messages [data-message-id="s2"]').waitFor({state:'visible'});
+      assert.equal(await page.locator('#splitWindow').count(),1);
+      await right.locator('#splitClose').click();
+      await page.locator('#splitWindow').waitFor({state:'detached'});
       assert.deepEqual(errors, [], 'zero pageerrors on desktop');
       await ctx.close();
     }
 
-    // Mobile starts in single-pane mode even if a desktop split is saved. Verify explicit vertical split.
+    // Mobile starts in single-pane mode even if a desktop split is saved. Opening a chat never exposes a split control.
     {
       const {ctx, page, errors} = await openPage({width: 390, height: 844}, () => {
         localStorage.setItem('workanywhere-sidebar-collapsed', '1');
@@ -213,24 +242,54 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await group.locator('.thread[data-thread-id="' + tid(1) + '"]').click();
       await page.waitForSelector('[data-message-id="p2"]');
       assert.equal(await page.locator('#back').isVisible(), true);
-      await page.click('#splitToggle');
-      await page.locator('#splitEmptyPicks button').first().click();
-      await page.locator('#splitMessages [data-message-id="s2"]').waitFor({state:'visible'});
-      const top = await page.locator('#primaryPane').boundingBox(), bottom = await page.locator('#splitPane').boundingBox();
-      assert(top.height>200 && bottom.height>200 && bottom.y>=top.y+top.height-1);
-      assert(await page.locator('#splitSend').isVisible());
+      assert(!await page.locator('#splitToggle').isVisible());
+      assert(!await page.locator('#splitPane').isVisible());
+      assert.equal(await page.locator('#splitWindow').count(),0);
       if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/mobile.png'});
-      await page.click('#splitPick');
-      await group.locator('.thread[data-thread-id="'+tid(3)+'"]').click();
-      await page.locator('#splitMessages [data-message-id="t2"]').waitFor({state:'visible'});
-      assert.equal(await page.locator('#threadTitle').innerText(),'Primary thread');
-      await page.click('#splitClose');
       await page.click('#back');
       assert.equal(await page.locator('.sidebar').isVisible(), true);
       assert.deepEqual(errors, [], 'zero pageerrors on mobile');
       await ctx.close();
     }
 
+    // Identical thread IDs on two CLI machines are independent conversations.
+    {
+      const {ctx,page,errors}=await openPage({width:1350,height:810},null,true);
+      const open=async machine=>{
+        await page.waitForFunction(machine=>currentMachine===machine&&!projectBusy&&!!projects.length,machine);
+        const group=page.locator('#projects details.project').first();
+        if(!await group.evaluate(n=>n.open))await group.locator('> summary').click();
+        return group.locator('.thread[data-thread-id="'+tid(2)+'"]');
+      };
+      await (await open('217')).click();
+      await page.waitForSelector('#messages [data-message-id="s2"]');
+      await page.click('#machineSwitch [data-machine="218"]');
+      await (await open('218')).click({modifiers:['Alt']});
+      const right=page.frameLocator('#splitWindow');
+      await right.locator('#messages [data-message-id="s2"]').waitFor({state:'visible'});
+      await page.click('#machineSwitch [data-machine="217"]');
+      await page.locator('#primaryPane').click({position:{x:10,y:150}});
+      await (await open('217')).click();
+      await page.waitForSelector('#messages [data-message-id="s2"]');
+      await page.fill('#reply','on 217');
+      await right.locator('#reply').fill('only to 218');
+      await right.locator('#send').click();
+      await page.frames().find(f=>f!==page.mainFrame()&&f.url().includes('996.oridock.com')).waitForFunction(()=>!directBusy);
+      assert.equal(turnsPosted.at(-1).machine,'218');
+      assert.equal(await page.inputValue('#reply'),'on 217');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-machine')),'217');
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+    }
+    // Even a phone with a wide landscape viewport has no split commands.
+    {
+      const {ctx,page,errors}=await openPage({width:932,height:430},()=>localStorage.setItem('workanywhere-split-open','1'),false,true);
+      assert(!await page.locator('#splitToggle').isVisible());
+      assert(!await page.evaluate(()=>desktopSplit()));
+      assert.equal(await page.locator('#splitWindow').count(),0);
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+    }
     console.log('PASS: sidebar collapse/resize + desktop dual-pane split screen + mobile isolation');
   } finally {
     await browser.close();
