@@ -162,7 +162,7 @@ const SHOTS='/tmp/wa-newtitle-shots';
 
  // The desktop workspace keeps its dialog: 任务内容, 核对任务 / 开始执行, and the task goes out as before.
  let base=null;try{base=execFileSync('git',['show',BASE+':apps/mobile/index.html'],{encoding:'utf8',stdio:['ignore','pipe','ignore']})}catch{}
- const plain=()=>({device:'Windows',projects:[{id:'p1',name:'work-anywhere',threads:[{id:idle,title:'整理首页布局',model:'gpt-5.5',status:{type:'idle'},updated_at:300}]}]});
+ const plain=()=>({provider:'codex',device:'Windows',projects:[{id:'p1',name:'work-anywhere',threads:[{id:idle,title:'整理首页布局',model:'gpt-5.5',status:{type:'idle'},updated_at:300}]}]});
  const multi=()=>({provider:'multi',desktop_ui:true,device:'Windows',providers:[{id:'codex',name:'Codex',ready:true},{id:'gemini',name:'Gemini',ready:true},{id:'claude',name:'Claude Code',ready:false}],
   projects:[{id:'p1',name:'work-anywhere',provider:'codex',threads:[{id:idle,title:'整理首页布局',provider:'codex',model:'gpt-5.5',status:{type:'idle'},updated_at:300}]}]});
  const desktop=async(html,listing,width)=>{
@@ -177,11 +177,12 @@ const SHOTS='/tmp/wa-newtitle-shots';
   assert(mine.state.text.includes('任务内容'),shape+': 任务内容');assert(!mine.state.text.includes('会话名称'),shape+': no 会话名称');
   assert(!mine.state.fields.some(f=>f.startsWith('newTitle ')),shape+': no name field');
   assert.equal(mine.sent[0].body.text,'新开一个任务',shape+': the task is sent');
-  if(base)assert.deepEqual(mine,await desktop(base,listing(),width),`${shape} at ${width}px: the dialog and what it sends are as before`);
+  assert(mine.state.fields.some(f=>f.startsWith('newModel ')),shape+': web model selector is available');
+  if(base)assert.deepEqual(mine.sent,(await desktop(base,listing(),width)).sent,`${shape} at ${width}px: no explicit choice preserves the original payload`);
  }
  if(!base)console.log(`note: ${BASE} is not in this checkout; skipped the comparison with the page before 新建会话`);
  assert.deepEqual(dialogs,[],'no browser dialogs');
  assert.deepEqual(errors,[]);
- console.log('PASS: 新建会话 on the CLI workspace names the session and creates it empty (title only), opens it with the composer focused; the first message is an ordinary send; unnamed sessions take its first line; the desktop dialog is unchanged (390/1280)');
+ console.log('PASS: 新建会话 on the CLI workspace names the session and creates it empty (title only), opens it with the composer focused; the first message is an ordinary send; unnamed sessions take its first line; desktop shows models and preserves default payloads (390/1280)');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

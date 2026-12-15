@@ -2507,6 +2507,84 @@ for line in sys.stdin:
             b.STATE['threads'][new['thread_id']].update(fields)
         return new
 
+    def _compact_target(self):
+        b = self.bridge
+        native_id = '11111111-1111-4111-8111-111111111111'
+        new = self._codex_thread(native_id=native_id, resumable=True, model='keep-model', permission='ask')
+        tid = new['thread_id']
+        b.STATE['jobs'][new['job_id']]['status'] = 'completed'
+        return tid, native_id
+
+    def test_codex_compact_requires_same_thread_item_and_completed_turn(self):
+        b = self.bridge
+        for case in ('ok', 'wrong-thread', 'wrong-turn', 'failed', 'no-event', 'unsupported', 'missing', 'changed'):
+            with self.subTest(case=case):
+                tid, native = self._compact_target()
+                item = b.STATE['threads'][tid]
+                initial_time = item['last_message_at']
+                response = self.submit(tid, mode='compact', text='')
+                job = b.STATE['jobs'][response['job_id']]
+                self.assertEqual(response['dispatch'], 'compacting')
+                resumed = {'id': 2, 'result': {'thread': {'id': 'other' if case == 'changed' else native}}}
+                if case == 'missing':
+                    resumed = {'id': 2, 'error': {'message': 'no rollout found'}}
+                events = [{'id': 1, 'result': {}}, resumed,
+                          {'id': 3, 'error': {'message': 'unknown method'}} if case == 'unsupported' else {'id': 3, 'result': {}},
+                          {'method': 'turn/started', 'params': {'threadId': native, 'turn': {'id': 'one'}}}]
+                if case != 'no-event':
+                    events.append({'method': 'item/completed', 'params': {
+                        'threadId': native if case != 'wrong-thread' else 'other',
+                        'turnId': 'one' if case != 'wrong-turn' else 'other', 'item': {'type': 'contextCompaction'}}})
+                events.append({'method': 'turn/completed', 'params': {
+                    'threadId': native, 'turn': {'id': 'one', 'status': 'failed' if case == 'failed' else 'completed'}}})
+                process, writes = self.command_process(events)
+                with patch.object(b.native_sessions, 'codex_binary', return_value='codex'), \
+                        patch.object(b.subprocess, 'Popen', return_value=process):
+                    b.execute(job)
+                self.assertEqual(job['status'], 'completed' if case == 'ok' else 'failed', job)
+                self.assertEqual(item['native_id'], native)
+                self.assertEqual((item['model'], item['permission'], item['last_message_at']), ('keep-model', 'ask', initial_time))
+                self.assertEqual([m['role'] for m in item['messages']], ['system'])
+                self.assertEqual([m['method'] for m in writes], ['initialize', 'initialized', 'thread/resume'] +
+                                 ([] if case in ('missing', 'changed') else ['thread/compact/start']))
+                self.assertEqual(writes[2]['params'], {'threadId': native, 'deferGoalContinuation': True})
+                if case == 'ok':
+                    self.assertEqual(writes[3]['params'], {'threadId': native})
+                    self.assertEqual(job['compaction']['state'], 'completed')
+
+    def test_codex_compact_does_not_steer_queue_fork_or_send_raw_text(self):
+        b = self.bridge
+        tid, native = self._compact_target()
+        item = b.STATE['threads'][tid]
+        for extra in ({'text': '/compact more'}, {'images': [{}]}, {'codex_local': True}, {'permission': 'full'}):
+            with self.assertRaises(ValueError):
+                self.submit(tid, **{'mode': 'compact', 'text': '', **extra})
+        with self.assertRaises(ValueError):
+            self.submit(tid, text='/compact', mode='steer')
+        with self.assertRaises(ValueError):
+            self.submit(mode='compact', text='')
+        for field, value in [('archived', True), ('external_active', True), ('resumable', False), ('provider', 'claude')]:
+            with patch.dict(item, {field: value}), self.assertRaises((RuntimeError, ValueError)):
+                self.submit(tid, mode='compact', text='')
+        with patch.object(b.native_sessions, 'codex_thread_open', return_value=True), self.assertRaises(RuntimeError):
+            self.submit(tid, mode='compact', text='')
+        request = self._bridge_server()
+        code, accepted = request('/threads/' + tid + '/turns', {'confirmed': True, 'text': '', 'mode': 'compact'})
+        self.assertEqual(code, 202)
+        _, page = request('/threads/' + tid + '?queue=separate')
+        self.assertEqual(page['queued_instructions'], [])
+        self.assertEqual(page['messages'], [])
+        with self.assertRaises(b.queue_edit.EditError):
+            b.edit_waiting_job(accepted['job_id'])
+        with self.assertRaises(RuntimeError):
+            self.submit(tid, mode='compact', text='')
+        job = b.STATE['jobs'][accepted['job_id']]
+        item['native_id'] = '22222222-2222-4222-8222-222222222222'
+        with patch.object(b.subprocess, 'Popen') as popen:
+            b.execute(job)
+            popen.assert_not_called()
+        self.assertEqual(job['status'], 'failed')
+
     def test_codex_subagent_events_do_not_end_or_answer_the_turn(self):
         # The app-server sends a subagent's events on the same connection under the subagent's thread id.
         b = self.bridge
@@ -3891,6 +3969,8 @@ for line in sys.stdin:
         b = self.bridge
         b.MULTI = True
         for permission, expected in [('auto', ('on-request', 'workspace-write', {'type': 'workspaceWrite'}, 'auto_review')),
+                                     ('edits', ('on-request', 'workspace-write', {'type': 'workspaceWrite'}, 'user')),
+                                     ('ask', ('untrusted', 'read-only', {'type': 'readOnly'}, 'user')),
                                      ('full', ('never', 'danger-full-access', {'type': 'dangerFullAccess'}, None))]:
             with b.LOCK:
                 new = b.submit(None, {'text': 'x', 'confirmed': True, 'permission': permission}, {'provider': 'codex', 'root': str(b.ROOT)})
@@ -3936,6 +4016,51 @@ for line in sys.stdin:
             b.execute(b.STATE['jobs'][legacy['job_id']])
         for command in commands:
             self.assertEqual(command[command.index('--permission-mode') + 1], 'manual')
+
+    def test_steer_queues_when_permission_changes(self):
+        b = self.bridge
+        tid = self.submit(text='Full job', permission='full')['thread_id']
+        with b.LOCK:
+            job = b.claim_job()
+        process, out = self._live_claude()
+        with patch.object(b.subprocess, 'Popen', return_value=process), patch.object(b.os, 'killpg'), patch.object(b.os, 'kill'):
+            worker = self._run_in_thread(job)
+            self._wait_for(lambda: b.RUNNING.get(job['id'], {}).get('steer'))
+            res = self.submit(tid, text='Need approval now', mode='steer', permission='ask')
+            self.assertEqual(res['status'], 'waiting')
+            self.assertEqual(b.STATE['jobs'][res['job_id']]['permission'], 'ask')
+            self.assertEqual(b.STATE['threads'][tid]['permission'], 'ask')
+            self.assertFalse(job.get('steers'))
+            out.put({'type': 'result', 'is_error': False, 'result': 'done'})
+            out.put(None)
+            worker.join(5)
+
+    def test_codex_server_request_resolved_expires_pending_approval(self):
+        b = self.bridge
+        b.MULTI = True
+        with b.LOCK:
+            new = b.submit(None, {'text': 'x', 'confirmed': True, 'permission': 'ask'}, {'provider': 'codex', 'root': str(b.ROOT)})
+        job = b.STATE['jobs'][new['job_id']]
+        def replies(msg):
+            method = msg.get('method')
+            if method == 'initialize':
+                return [{'id': 1, 'result': {}}]
+            if method == 'thread/start':
+                return [{'id': 2, 'result': {'thread': {'id': 'c'}}}]
+            if method == 'turn/start':
+                return [
+                    {'id': 3, 'result': {'turn': {'id': 't'}}},
+                    {'id': 42, 'method': 'item/commandExecution/requestApproval', 'params': {'command': 'ls', 'cwd': str(b.ROOT)}},
+                    {'method': 'serverRequest/resolved', 'params': {'requestId': 42, 'threadId': 'c'}},
+                    {'method': 'turn/completed', 'params': {'turn': {'id': 't', 'status': 'completed'}}},
+                ]
+            return []
+        Process, _ = self._scripted_process(replies)
+        with patch.object(b.native_sessions, 'codex_binary', return_value='codex'), \
+             patch.object(b.subprocess, 'Popen', side_effect=lambda *a, **kw: Process()):
+            b.execute(job)
+        self.assertEqual(len(job.get('approvals', [])), 1)
+        self.assertEqual(job['approvals'][0]['status'], 'expired')
 
     def test_gemini_always_runs_with_full_access(self):
         b = self.bridge
@@ -4200,6 +4325,68 @@ for line in sys.stdin:
         self.assertEqual(commands[-1][commands[-1].index('--session-id') + 1], named)
         self.assertEqual(restarted.STATE['threads'][named]['title'], '重启后还在')
         self.assertEqual(restarted.STATE['threads'][unnamed]['title'], '重启后起名', 'an unnamed session is still named by its first message')
+
+    def test_imported_claude_and_gemini_models_survive_native_refresh(self):
+        b = self.bridge
+        b.MULTI = b.GEMINI = True
+        home = Path(self.tmp.name) / 'home'
+        c_path = home / '.claude/projects/p/c.jsonl'
+        g_path = home / '.gemini/antigravity-cli/conversations/gem-1.db'
+        x_path = home / '.codex/sessions/t.jsonl'
+        for path in (c_path, g_path, x_path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('ok')
+        claude_src = self._native_source('claude', str(b.uuid.uuid4()), c_path)
+        gemini_src = self._native_source('gemini', 'gem-1', g_path)
+        codex_src = {**self._native_source('codex', str(b.uuid.uuid4()), x_path), 'model': 'gpt-5.4'}
+        self._discover(claude_src, gemini_src, codex_src)
+        by_prov = {t['provider']: t for t in b.STATE['threads'].values()}
+        by_prov['claude']['model'] = 'opus'
+        by_prov['gemini']['model'] = 'gemini-3-pro'
+        codex_src_updated = {**codex_src, 'model': 'gpt-5.3-codex', 'updated_at': codex_src['updated_at'] + 5}
+        self._discover(claude_src, gemini_src, codex_src_updated)
+        self.assertEqual(by_prov['claude']['model'], 'opus')
+        self.assertEqual(by_prov['gemini']['model'], 'gemini-3-pro')
+        self.assertEqual(by_prov['codex']['model'], 'gpt-5.3-codex')
+
+    def test_model_or_thinking_change_during_running_turn_queues_instead_of_steering(self):
+        b = self.bridge
+        models = [
+            {'id': 'default', 'provider': 'codex'},
+            {'id': 'codex-a', 'provider': 'codex', 'reasoning_efforts': ['low', 'high']},
+            {'id': 'codex-b', 'provider': 'codex', 'reasoning_efforts': ['high']},
+        ]
+        steers = []
+        with patch.object(b, 'model_catalog', return_value=models), b.LOCK:
+            first = b.submit(None, {'text': 'first', 'confirmed': True, 'model': 'codex-a', 'thinking': 'low'},
+                             {'provider': 'codex', 'root': str(b.ROOT)})
+            job = b.STATE['jobs'][first['job_id']]
+            job['status'] = 'running'
+            b.RUNNING[job['id']] = {'steer': lambda text, mid: steers.append((text, mid)) or True}
+            same = b.submit(first['thread_id'], {'text': 'same', 'confirmed': True, 'mode': 'steer', 'model': 'codex-a', 'thinking': 'low'})
+            self.assertEqual(same['status'], 'steered')
+            diff_model = b.submit(first['thread_id'], {'text': 'switch model', 'confirmed': True, 'mode': 'steer', 'model': 'codex-b', 'thinking': 'high'})
+            self.assertEqual(diff_model['status'], 'waiting')
+            self.assertEqual(b.STATE['jobs'][diff_model['job_id']]['model'], 'codex-b')
+            diff_effort = b.submit(first['thread_id'], {'text': 'switch effort', 'confirmed': True, 'mode': 'steer', 'model': 'codex-a', 'thinking': 'high'})
+            self.assertEqual(diff_effort['status'], 'waiting')
+            self.assertEqual(b.STATE['jobs'][diff_effort['job_id']]['thinking'], 'high')
+            b.RUNNING.pop(job['id'], None)
+
+    def test_post_turn_refreshes_codex_models_on_catalog_miss(self):
+        b = self.bridge
+        b.MULTI = True
+        catalog = [[{'id': 'default', 'provider': 'codex'}]]
+        refreshed = []
+        def do_refresh():
+            refreshed.append(True)
+            catalog[0] = [{'id': 'default', 'provider': 'codex'}, {'id': 'fresh-codex', 'provider': 'codex'}]
+        with patch.object(b.native_sessions, 'models', side_effect=lambda: catalog[0]), \
+             patch.object(b.native_sessions, 'refresh_codex_models', side_effect=do_refresh):
+            res = b.post_turn(None, {'text': 'hi', 'confirmed': True, 'model': 'fresh-codex'},
+                              {'provider': 'codex', 'root': str(b.ROOT)})
+        self.assertEqual(len(refreshed), 1)
+        self.assertEqual(b.STATE['jobs'][res['job_id']]['model'], 'fresh-codex')
 
 if __name__ == '__main__':
     unittest.main()

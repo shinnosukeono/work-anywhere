@@ -54,6 +54,39 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  // A reply to a session the list does not show (yet) sends nothing: the bridge keeps that session's own mode.
  assert.equal(await page.evaluate(()=>JSON.parse(submitBody('immediate',{kind:'reply',threadId:'55555555-5555-5555-5555-555555555555',text:'继续'})).permission),undefined);
 
+
+ // Running turn: changing permission automatically queues instead of steering into the old turn.
+ const runningId='66666666-6666-6666-6666-666666666666';
+ listing.projects[0].threads.push(thread(runningId,'运行中改权限',{status:{type:'active'},runtime_phase:'running'}));
+ await page.evaluate(async()=>{await loadProjects(false)});
+ await open(runningId);
+ await page.evaluate(()=>{localStorage.setItem('workanywhere-running-send','steer')});
+ await page.click('#modelButton');
+ await page.click('#permissionOptions [data-permission="ask"]');
+ const beforeQueue=posts.length;
+ await page.fill('#reply','降级权限再跑');await page.press('#reply','Enter');
+ for(let i=0;i<100&&posts.length===beforeQueue;i++)await new Promise(r=>setTimeout(r,20));
+ assert.equal(posts.at(-1).body.mode,'queue','permission change on running turn queues');
+ assert.equal(posts.at(-1).body.permission,'ask','queued reply carries new permission');
+
+ // syncModelButton keeps #permissionIcon synced when entering localCodex.
+ assert.equal(await page.locator('#permissionIcon').isVisible(),true);
+ await page.evaluate(()=>{selectedThread.provider='codex';selectedThread.can_queue_codex=true;syncModelButton()});
+ assert.equal(await page.locator('#permissionIcon').isVisible(),false,'localCodex hides permission icon');
+
+ // Quick Chat shows permission icon/menu and sends the selected default permission.
+ await page.click('#quickChatToggle');
+ assert.equal(await page.locator('#quickPermissionIcon').isVisible(),true,'quick chat reflects non-full default permission');
+ await page.click('#quickModelButton');
+ assert.equal(await page.locator('#quickPermissionOptions [aria-checked="true"]').getAttribute('data-permission'),'ask');
+ await page.click('#quickPermissionOptions [data-permission="edits"]');
+ assert.equal(await page.locator('#quickPermissionIcon').getAttribute('aria-label'),'权限：自动接受改文件');
+ const beforeQuick=posts.length;
+ await page.fill('#quickReply','常规对话测试权限');await page.click('#quickSend');
+ for(let i=0;i<100&&posts.length===beforeQuick;i++)await new Promise(r=>setTimeout(r,20));
+ assert.equal(posts.at(-1).path,'/api/codex/quick-chat');
+ assert.equal(posts.at(-1).body.permission,'edits','quick chat carries selected permission');
+
  assert.deepEqual(errors,[]);
  console.log('PASS: 权限 of an existing session is its own (browser choice, else last run, else full); the last pick applies to new sessions only; sends carry permission only when the bridge assumes otherwise');
  }finally{await browser.close()}

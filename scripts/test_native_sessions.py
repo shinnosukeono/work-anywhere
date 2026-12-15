@@ -52,12 +52,28 @@ class NativeTests(unittest.TestCase):
             self.assertEqual([m['id'] for m in native.models()], ['default', 'live'])
             default, model = native.models()
             self.assertEqual(default['cli_model'], 'live')
+            self.assertEqual(default['default_speed'], 'standard')
             self.assertEqual(model['default_effort'], 'high')
             self.assertEqual(model['fast_tier'], 'priority')
-            (root / 'config.toml').touch()
+            self.assertEqual(model['default_speed'], 'standard')
+            (root / 'config.toml').write_text('service_tier = "fast"\n', encoding='utf-8')
+            rpc.return_value = [({'data': [
+                {'id': 'visible', 'model': 'live', 'displayName': 'Live',
+                 'serviceTiers': [{'id': 'priority'}]}]}, None),
+                ({'config': {'model': 'live', 'service_tier': 'fast'}}, None)]
+            native.refresh_codex_models()
+            default, model = native.models()
+            self.assertEqual(default['default_speed'], 'fast')
+            self.assertEqual(model['default_speed'], 'fast')
+            (root / 'models_cache.json').write_text(json.dumps({'models': [{'slug': 'cached', 'service_tiers': [{'id': 'priority'}]}]}))
+            stamp = (root / 'config.toml').stat().st_mtime_ns + 1000000000
+            os.utime(root / 'config.toml', ns=(stamp, stamp))
             rpc.side_effect = OSError('offline')
             native.refresh_codex_models()
-            self.assertEqual([m['id'] for m in native.models()], ['default', 'cached'])
+            cached_default, cached_model = native.models()
+            self.assertEqual([cached_default['id'], cached_model['id']], ['default', 'cached'])
+            self.assertEqual(cached_default['default_speed'], 'fast')
+            self.assertEqual(cached_model['default_speed'], 'fast')
 
     def test_speed_capability_requires_schema_and_model_support(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -270,6 +286,46 @@ class NativeTests(unittest.TestCase):
             self.assertEqual([m['text'] for m in messages], ['Question', 'Answer', '本轮已完成'])
             self.assertEqual(messages[-1]['phase'], 'turn_completed')
 
+    def test_codex_compaction_marks_history_without_repeating_internal_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'rollout.jsonl'
+            rows = [
+                {'type': 'response_item', 'payload': {'type': 'message', 'role': 'assistant',
+                 'content': [{'type': 'output_text', 'text': 'Previous reply'}], 'phase': 'final_answer'}},
+                {'type': 'response_item', 'payload': {'type': 'message', 'role': 'assistant',
+                 'content': [{'type': 'output_text', 'text': 'Internal summary'}]}},
+                {'type': 'compacted', 'payload': {'message': 'Summary:\nInternal summary', 'replacement_history': []}},
+                {'type': 'event_msg', 'payload': {'type': 'task_complete', 'completed_at': 100}},
+            ]
+            lines = [json.dumps(row) for row in rows]
+            path.write_text('\n'.join(lines))
+            for messages in (native.codex_rollout(path, 'test'), native._parse_codex_tail_lines(enumerate(lines), 'test')):
+                self.assertEqual([(m['role'], m['text']) for m in messages],
+                                 [('assistant', 'Previous reply'), ('system', '已压缩上下文'), ('system', '本轮已完成')])
+
+    def test_codex_sqlite_compaction_in_history_and_live_tail(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
+            root = Path(directory) / '.codex'
+            root.mkdir()
+            item, state = {'id': 'w', 'provider': 'codex', 'native_id': 'a'}, {}
+            path = root / 'thread_history_1.sqlite'
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('CREATE TABLE thread_items(thread_id TEXT, turn_id TEXT, item_json TEXT, rollout_ordinal INT)')
+                db.execute('CREATE TABLE thread_turns(thread_id TEXT, turn_id TEXT, status TEXT, completed_at INT, rollout_ordinal INT)')
+            self.assertEqual(native.tail_native(item, state), ([], False))
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('INSERT INTO thread_items VALUES (?,?,?,1)', ('a', 'turn', json.dumps({'type': 'contextCompaction', 'id': 'c'})))
+                db.execute('INSERT INTO thread_turns VALUES (?,?,?,?,1)', ('a', 'turn', 'completed', 100))
+            live, _ = native.tail_native(item, state)
+            self.assertEqual(live, native.history(item)[:1])
+            self.assertEqual(live[0]['text'], '已压缩上下文')
+            with closing(sqlite3.connect(path)) as db, db:
+                cmd = {'type': 'commandExecution', 'id': 'run', 'command': 'pwd', 'aggregatedOutput': '/tmp'}
+                db.execute('INSERT INTO thread_items VALUES (?,?,?,2)', ('a', 'turn', json.dumps(cmd)))
+            live, _ = native.tail_native(item, state)
+            self.assertEqual(live, native.history(item)[1:2])
+            self.assertEqual(live[0]['text'], '$ pwd\n/tmp')
+
     def test_codex_context_rows_are_hidden_and_ide_requests_unwrapped(self):
         # Codex and its IDE plugin store their own context as user messages; only what the user typed is shown.
         agents = '# AGENTS.md instructions\n\n<INSTRUCTIONS>\nBe a trader.\n</INSTRUCTIONS>'
@@ -317,6 +373,39 @@ class NativeTests(unittest.TestCase):
                     ('t2', str(Path(directory) / 'proj'), env, 1, 'gpt', 0, 'vscode', None)])
             titles = {item['id']: item['title'] for item in native.discover() if item['provider'] == 'codex'}
             self.assertEqual(titles, {'t1': '检查网页的 bug', 't2': 'Codex 会话'})
+
+    def test_codex_shell_history_and_split_live_polls(self):
+        def response(typ, call, **fields):
+            return {'type': 'response_item', 'payload': dict(type=typ, call_id=call, **fields)}
+        rows = [
+            response('function_call', 'a', name='exec_command', arguments=json.dumps({'cmd': 'pwd'})),
+            response('function_call_output', 'a', output='/tmp'),
+            response('function_call', 'b', name='shell', arguments=json.dumps({'command': ['ls', '-l']})),
+            {'type': 'event_msg', 'payload': {'type': 'exec_command_end', 'call_id': 'b', 'command': ['ls', '-l'],
+                                             'aggregated_output': 'out', 'exit_code': 1}},
+            response('function_call_output', 'b', output='duplicate'),
+            response('custom_tool_call', 'c', name='exec', input='text(await tools.exec_command({cmd:"pwd"}))'),
+            response('custom_tool_call_output', 'c', output='not raw JS output'),
+            response('custom_tool_call', 'd', name='exec', input='await tools.exec_command({cmd:"ls"})'),
+            {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                'type': 'CommandExecution', 'id': 'nested', 'command': 'ls', 'aggregated_output': 'files'}}},
+            response('custom_tool_call_output', 'd', output='duplicate'),
+            response('function_call', 'e', name='request_user_input', arguments='{}'),
+            response('function_call_output', 'e', output='not a command'),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'rollout.jsonl'
+            item = {'provider': 'codex', 'native_id': 't', 'native_path': str(path)}
+            state, live = {}, []
+            path.write_text(json.dumps(rows[0]) + '\n')
+            native.tail_native(item, state)
+            for row in rows[1:]:
+                with path.open('a') as stream:
+                    stream.write(json.dumps(row) + '\n')
+                live.extend(native.tail_native(item, state)[0])
+            self.assertEqual(live, native.history(item))
+            self.assertEqual([m['id'] for m in live], ['cmd:a', 'cmd:b', 'cmd:c', 'cmd:nested'])
+            self.assertEqual([m['text'] for m in live], ['$ pwd\n/tmp', '$ ls -l\nout\n[exit 1]', '$ pwd', '$ ls\nfiles'])
 
     def test_codex_history_and_tail_show_command_rows_like_the_live_run(self):
         # Commands come from the item_completed records, under the id the live run uses (cmd:<item id>).

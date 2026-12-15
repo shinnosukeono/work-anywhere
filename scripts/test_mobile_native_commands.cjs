@@ -64,7 +64,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   state='normal';await page.locator('#slashMenu button').click();await page.waitForSelector('.slash-item');
   await page.evaluate(()=>claudeCommandCatalogs.clear());state='delayed';await page.fill('#reply','/');while(!delay)await page.waitForTimeout(10);
   await page.evaluate(id=>openThread(projects[0],projects[0].threads.find(t=>t.id===id)),other);release();await page.waitForTimeout(100);assert(await page.locator('#slashMenu').isHidden());assert.equal(await page.inputValue('#reply'),'');
-  await page.evaluate(()=>{selectedThread.provider='codex';updateSlashMenu()});await page.fill('#reply','/');assert.match(await page.locator('#slashMenu').innerText(),/goal/);assert(!await page.locator('#slashMenu').innerText().then(x=>x.includes('/compact')));
+  await page.evaluate(()=>{selectedThread.provider='codex';updateSlashMenu()});await page.fill('#reply','/');assert.match(await page.locator('#slashMenu').innerText(),/goal/);assert.match(await page.locator('#slashMenu').innerText(),/当前设备桥接尚未支持压缩/);
+  assert.doesNotMatch(await page.locator('#slashMenu').innerText(),/custom:review/);
   assert.deepEqual(errors,[]);console.log('PASS: discovery, native dispatch, unknown/disabled guards, aliases, loading/offline/old bridge, keyboard, provider/session isolation, mobile themes');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

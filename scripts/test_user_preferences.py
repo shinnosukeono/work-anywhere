@@ -30,6 +30,22 @@ class PreferenceTests(unittest.TestCase):
         reloaded = PreferenceStore(self.store.directory)
         self.assertEqual(reloaded.get('jontyhuang')['settings']['theme'], 'classic')
 
+    def test_model_defaults_are_optional_scoped_and_resettable(self):
+        self.call({'theme': 'classic'})
+        first, second = 'model:codex:217', 'model:codex:218'
+        self.assertEqual(self.call({first: 'gpt-a', second: 'gpt-b'})[0], 200)
+        self.call({'model:gemini:217': 'agy-x', 'model:claude:217': 'opus'})
+        saved = PreferenceStore(self.store.directory).get('jontyhuang')['settings']
+        self.assertEqual(saved[first], 'gpt-a')
+        self.assertEqual(saved['theme'], 'classic')
+        for patch in ({first: ['x']}, {first: 'bad\nvalue'}, {first: 'x'*161},
+                      {'model:other:217': 'x'}, {'model:codex:../../foo': 'x'}):
+            self.assertEqual(self.call(patch)[0], 400)
+        saved = self.call({first: ''})[1]['settings']
+        self.assertNotIn(first, saved)
+        self.assertEqual(saved[second], 'gpt-b')
+        self.assertEqual(saved['model:gemini:217'], 'agy-x')
+
     def test_users_are_isolated_and_untrusted_user_is_rejected(self):
         self.fixture.use({'jontyhuang': self.fixture.machine('217'), 'other': self.fixture.machine('218')})
         self.call({'theme': 'orange'})
@@ -95,7 +111,15 @@ def browser_fixture():
                 original = target.server.RequestHandlerClass
                 class MetadataHandler(original):
                     def do_GET(self, desktop_ui=target.name == '218'):
-                        if self.path == '/projects':
+                        if self.path == '/models':
+                            body = json.dumps({'models': [{'provider': tool, 'id': tool + '-test', 'name': tool + ' test'}
+                                                          for tool in ('codex', 'claude', 'gemini')]}).encode()
+                            self.send_response(200)
+                            self.send_header('Content-Type', 'application/json')
+                            self.send_header('Content-Length', str(len(body)))
+                            self.end_headers()
+                            self.wfile.write(body)
+                        elif self.path == '/projects':
                             body = json.dumps({'provider': 'multi', 'desktop_ui': desktop_ui, 'device': 'Synthetic bridge',
                                 'providers': [{'id': 'claude', 'ready': True}], 'projects': []}).encode()
                             self.send_response(200)

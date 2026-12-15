@@ -1196,6 +1196,16 @@ def _read_history(item):
             row = json.loads(raw)
             questions.observe(row)
             typ = row.get('type')
+            if typ == 'contextCompaction':
+                items.setdefault(turn, []).append({'id': turn + ':' + row['id'], 'role': 'system',
+                                                   'text': '已压缩上下文', 'phase': None})
+                continue
+            if typ in ('commandExecution', 'fileChange'):
+                text = codex_command(row)
+                if text and row.get('id'):
+                    items.setdefault(turn, []).append({'id': 'cmd:' + row['id'], 'role': 'command',
+                                                       'text': text, 'phase': 'command'})
+                continue
             if typ not in ('userMessage', 'agentMessage'):
                 continue
             text = codex_user_text(row.get('content'), questions) if typ == 'userMessage' else row.get('text', '')
@@ -1250,7 +1260,104 @@ def codex_completed_user(done, messages, questions):
     return True
 
 
+def _codex_compacted(records, message_id, payload):
+    # Some providers persist the summary as an unphased assistant response
+    # immediately before the compacted record. It isn't a reply to the user.
+    last = records[-1] if records else {}
+    summary = payload.get('message')
+    if (last.get('role') == 'assistant' and not last.get('phase') and last.get('text')
+            and isinstance(summary, str) and (summary == last['text'] or summary.rstrip().endswith('\n' + last['text']))):
+        records.pop()
+    records.append({'id': message_id, 'role': 'system', 'text': '已压缩上下文', 'phase': None})
+
+
+class _CodexCommands:
+    """Join legacy shell calls across polls. Prefer actual command items over wrappers."""
+
+    def __init__(self):
+        self.pending = OrderedDict()
+        self.seen = set()
+
+    def observe(self, kind, payload):
+        typ = payload.get('type')
+        call = payload.get('call_id')
+        if kind == 'event_msg' and typ in ('task_started', 'task_complete', 'turn_aborted'):
+            self.pending.clear()
+            self.seen.clear()
+            return
+        if not isinstance(call, str):
+            call = None
+        if kind == 'event_msg' and typ in ('item_completed', 'exec_command_end'):
+            item = payload.get('item') if typ == 'item_completed' else payload
+            if not isinstance(item, dict):
+                return
+            item_id = item.get('id') or call
+            if typ == 'exec_command_end':
+                item = dict(item, type='commandExecution', aggregated_output=(
+                    item.get('aggregated_output') or item.get('stdout') or item.get('stderr') or ''))
+            text = codex_command(item)
+            if not text or not isinstance(item_id, str) or not item_id:
+                return
+            # Nested commands have distinct IDs. The surrounding exec is not another command.
+            for key, (name, _) in list(self.pending.items()):
+                if name == 'exec' or key in (item_id, call, item.get('call_id')):
+                    del self.pending[key]
+        elif kind == 'response_item' and call:
+            if typ in ('function_call', 'custom_tool_call', 'local_shell_call'):
+                name = payload.get('name') if typ != 'local_shell_call' else 'shell'
+                if name not in ('exec_command', 'shell_command', 'shell', 'exec'):
+                    return
+                args = payload.get('arguments') or payload.get('action')
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args)
+                    except ValueError:
+                        return
+                cmd = (args.get('cmd') or args.get('command')) if isinstance(args, dict) else None
+                if name == 'exec':
+                    # A JS dispatcher may contain unrelated tools and private intermediate data.
+                    # Do not run or echo its JavaScript, nor show its raw result.
+                    source = payload.get('input')
+                    if not isinstance(source, str) or not re.search(r'\btools\.exec_command\s*\(', source):
+                        return
+                    cmd = None
+                    literal = re.search(r'\btools\.exec_command\s*\(\s*\{\s*"?cmd"?\s*:\s*(")', source)
+                    if literal:
+                        try:
+                            value, end = json.JSONDecoder().raw_decode(source, literal.start(1))
+                            if source[end:].lstrip().startswith((',', '}')):
+                                cmd = value[:1000]
+                        except ValueError:
+                            pass
+                elif not isinstance(cmd, (list, str)) or not cmd:
+                    return
+                self.pending[call] = (name, cmd)
+                if len(self.pending) > 256:
+                    self.pending.popitem(last=False)
+                return
+            if typ not in ('function_call_output', 'custom_tool_call_output'):
+                return
+            entry = self.pending.pop(call, None)
+            if not entry:
+                return
+            name, cmd = entry
+            item_id = call
+            if name == 'exec':
+                text = codex_command({'type': 'commandExecution', 'command': cmd}) if cmd else '▶ exec · 终端命令'
+            else:
+                out = payload.get('output')
+                text = codex_command({'type': 'commandExecution', 'command': cmd,
+                                      'aggregatedOutput': out if isinstance(out, str) else ''})
+        else:
+            return
+        if not text or item_id in self.seen:
+            return
+        self.seen.add(item_id)
+        return {'id': 'cmd:' + str(item_id), 'role': 'command', 'phase': 'command', 'text': text}
+
+
 def codex_rollout(path, session_id, limit=None):
+    commands = _CodexCommands()
     records = []
     user_events = False
     phases = {}
@@ -1265,6 +1372,9 @@ def codex_rollout(path, session_id, limit=None):
                 continue
             payload = row.get('payload', {})
             typ = payload.get('type')
+            command = commands.observe(row.get('type'), payload)
+            if command:
+                records.append(command)
             if row.get('type') == 'response_item': questions.observe(payload)
             message_id = session_id + ':line:' + str(index)
             if row.get('type') == 'response_item' and typ in ('message', 'agent_message'):
@@ -1283,15 +1393,14 @@ def codex_rollout(path, session_id, limit=None):
                     records.append({'id': receipt or message_id, 'role': 'user', 'text': text[:30000], '_source': 'event'})
             elif row.get('type') == 'event_msg' and typ == 'agent_message':
                 phases[codex_answer(payload.get('message', ''))[:30000]] = payload.get('phase')
+            elif row.get('type') == 'compacted':
+                _codex_compacted(records, message_id, payload)
             elif row.get('type') == 'event_msg' and typ == 'turn_aborted':
                 records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已中断', 'phase': 'turn_interrupted'})
             elif row.get('type') == 'event_msg' and typ == 'item_completed':
                 done = payload.get('item') or {}
                 if codex_completed_user(done, records, questions):
                     continue
-                text = codex_command(done)
-                if text and done.get('id'):
-                    records.append({'id': 'cmd:' + str(done['id']), 'role': 'command', 'text': text, 'phase': 'command'})
             elif row.get('type') == 'event_msg' and typ == 'task_complete':
                 final = payload.get('last_agent_message')
                 if isinstance(final, str) and final:
@@ -1360,7 +1469,34 @@ _MODEL_REFRESH = threading.Lock()
 _MODEL_SNAPSHOT = None
 
 
-def _codex_model_entry(model, speed, configured_effort=None):
+def _codex_local_config():
+    path = HOME / '.codex/config.toml'
+    try:
+        text = path.read_text(encoding='utf-8')
+    except OSError:
+        return {}
+    try:
+        import tomllib
+        data = tomllib.loads(text)
+        return data if isinstance(data, dict) else {}
+    except ImportError:
+        pass
+    except ValueError:
+        return {}
+    result = {}
+    for raw in text.splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith('['):
+            break
+        match = re.fullmatch(r'([A-Za-z0-9_]+)\s*=\s*"([^"]*)"', line)
+        if match:
+            result[match.group(1)] = match.group(2)
+    return result
+
+
+def _codex_model_entry(model, speed, configured_effort=None, configured_fast=False):
     slug = model.get('model') or model.get('slug') or model.get('id')
     if (not isinstance(slug, str) or not slug or slug == 'default'
             or model.get('hidden') or model.get('visibility', 'list') != 'list'):
@@ -1373,6 +1509,7 @@ def _codex_model_entry(model, speed, configured_effort=None):
         fast = 'fast' if 'fast' in (model.get('additionalSpeedTiers') or model.get('additional_speed_tiers') or []) else None
     if fast and speed:
         entry['fast_tier'] = fast
+        entry['default_speed'] = 'fast' if configured_fast else 'standard'
     choices = []
     for option in model.get('supportedReasoningEfforts') or model.get('supported_reasoning_levels') or []:
         if isinstance(option, dict):
@@ -1388,17 +1525,21 @@ def _codex_model_entry(model, speed, configured_effort=None):
 
 def _codex_catalog(rows, config):
     speed = codex_turn_speed_available()
+    configured_fast = config.get('service_tier') in ('fast', 'priority')
     entries = {}
     for row in rows:
         if isinstance(row, dict):
-            entry = _codex_model_entry(row, speed, config.get('model_reasoning_effort'))
+            entry = _codex_model_entry(row, speed, config.get('model_reasoning_effort'), configured_fast)
             if entry:
                 entries[entry['id']] = entry
     default = {'id': 'default', 'name': 'Codex 默认', 'provider': 'codex'}
     configured = config.get('model') or next((r.get('model') or r.get('id') for r in rows
                                              if isinstance(r, dict) and r.get('isDefault')), None)
     if configured in entries:
-        default.update(name='跟随 CLI · ' + entries[configured]['name'], cli_model=configured)
+        default.update(cli_model=configured)
+    default_entry = entries.get(configured) if configured in entries else None
+    if (default_entry and default_entry.get('fast_tier')) or (default_entry is None and any(e.get('fast_tier') for e in entries.values())):
+        default['default_speed'] = 'fast' if configured_fast else 'standard'
     return [default, *entries.values()]
 
 
@@ -1444,7 +1585,7 @@ def models():
         return snapshot[2]
     try:
         data = json.loads((HOME / '.codex/models_cache.json').read_text())
-        return _codex_catalog(data.get('models') or [], {})
+        return _codex_catalog(data.get('models') or [], _codex_local_config())
     except (OSError, ValueError, TypeError, AttributeError):
         return [{'id': 'default', 'name': 'Codex 默认', 'provider': 'codex'}]
 
@@ -1901,7 +2042,8 @@ def _parse_claude_tail_lines(lines):
     return messages
 
 
-def _parse_codex_tail_lines(lines, session_id, questions=None):
+def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None):
+    commands = commands or _CodexCommands()
     questions = questions if questions is not None else question_replies.QuestionReplies()
     messages = []
     seen_user_texts = set()
@@ -1912,6 +2054,9 @@ def _parse_codex_tail_lines(lines, session_id, questions=None):
             continue
         payload = row.get('payload') or {}
         typ = payload.get('type')
+        command = commands.observe(row.get('type'), payload)
+        if command:
+            messages.append(command)
         msg_id = f'{session_id}:line:{line_idx}'
         rtype = row.get('type')
         if rtype == 'response_item': questions.observe(payload)
@@ -1932,14 +2077,13 @@ def _parse_codex_tail_lines(lines, session_id, questions=None):
                 messages.append({'id': msg_id, 'role': 'user', 'text': text, 'phase': None})
             elif role == 'assistant' and text:
                 messages.append({'id': msg_id, 'role': 'assistant', 'text': text,
-                                 'phase': payload.get('phase') or 'final_answer'})
+                                 'phase': payload.get('phase')})
+        elif rtype == 'compacted':
+            _codex_compacted(messages, msg_id, payload)
         elif rtype == 'event_msg' and typ == 'item_completed':
             done = payload.get('item') or {}
             if codex_completed_user(done, messages, questions):
                 continue
-            text = codex_command(done)
-            if text and done.get('id'):
-                messages.append({'id': 'cmd:' + str(done['id']), 'role': 'command', 'text': text, 'phase': 'command'})
         elif rtype == 'event_msg' and typ == 'task_complete':
             final = payload.get('last_agent_message')
             if isinstance(final, str) and final:
@@ -1951,6 +2095,9 @@ def _parse_codex_tail_lines(lines, session_id, questions=None):
                                      'text': final[:30000], 'phase': 'final_answer'})
             messages.append({'id': msg_id + ':end', 'role': 'system', 'text': '本轮已完成',
                              'phase': 'turn_completed', 'completed_at': payload.get('completed_at')})
+    for message in messages:
+        if message['role'] == 'assistant' and not message.get('phase'):
+            message['phase'] = 'final_answer'
     return question_replies.annotate(messages)
 
 
@@ -1977,7 +2124,22 @@ def tail_native(item, state):
         if native_path:
             path = Path(native_path)
             if path.is_file():
+                initial = not state.get('initialized')
                 lines, reset = _read_new_complete_lines(path, state)
+                if initial or reset:
+                    # The browser can subscribe after a shell call but before its result.
+                    # Seed only a bounded suffix, without replaying it to the browser.
+                    commands = state['commands'] = _CodexCommands()
+                    end = state.get('offset', 0)
+                    with path.open('rb') as stream:
+                        stream.seek(max(0, end - 262144))
+                        for raw in stream.read(min(end, 262144)).splitlines():
+                            try:
+                                row = json.loads(raw)
+                            except (ValueError, UnicodeError):
+                                continue
+                            if isinstance(row, dict) and isinstance(row.get('payload'), dict):
+                                commands.observe(row.get('type'), row['payload'])
                 if reset:
                     state.pop('question_calls', None)
                     return [], True
@@ -1987,7 +2149,10 @@ def tail_native(item, state):
                     prior.calls.update(questions.calls)
                     questions = state['question_calls'] = prior
                     state['question_seeded'] = True
-                return (_parse_codex_tail_lines(lines, item.get('native_id') or item['id'], questions) if lines else []), False
+                if not lines:
+                    return [], False
+                commands = state.setdefault('commands', _CodexCommands())
+                return _parse_codex_tail_lines(lines, item.get('native_id') or item['id'], questions, commands), False
         dbpath = HOME / '.codex/thread_history_1.sqlite'
         if not dbpath.is_file():
             return [], False
@@ -2024,12 +2189,12 @@ def tail_native(item, state):
                         text = row.get('text') or ''
                         if text:
                             new_msgs.append({'id': turn + ':' + row['id'], 'role': 'assistant', 'text': text[:30000], 'phase': row.get('phase') or 'final_answer'})
-                    elif typ == 'commandExecution':
-                        cmd = row.get('command') or ''
-                        out = (row.get('aggregatedOutput') or '').strip()
-                        body = ('$ ' + str(cmd) + ('\n' + out[-2000:] if out else '')).strip()
-                        if body:
-                            new_msgs.append({'id': turn + ':' + row['id'], 'role': 'command', 'text': body[:4000], 'phase': 'command'})
+                    elif typ == 'contextCompaction':
+                        new_msgs.append({'id': turn + ':' + row['id'], 'role': 'system', 'text': '已压缩上下文', 'phase': None})
+                    elif typ in ('commandExecution', 'fileChange'):
+                        text = codex_command(row)
+                        if text and row.get('id'):
+                            new_msgs.append({'id': 'cmd:' + row['id'], 'role': 'command', 'text': text, 'phase': 'command'})
                 return question_replies.annotate(new_msgs), False
         except (OSError, ValueError, sqlite3.Error):
             return [], False

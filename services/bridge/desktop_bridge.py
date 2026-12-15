@@ -330,8 +330,28 @@ def model_catalog() -> dict:
             models, cursor = [], None
             while True:
                 result = rpc('model/list', {'cursor': cursor} if cursor else {})
-                models.extend({'id': m['model'], 'name': m.get('displayName') or m['model'], 'provider': 'codex'}
-                              for m in result.get('data', []) if not m.get('hidden'))
+                for m in result.get('data', []):
+                    if m.get('hidden'):
+                        continue
+                    entry = {'id': m['model'], 'name': m.get('displayName') or m['model'], 'provider': 'codex'}
+                    tiers = m.get('serviceTiers', m.get('service_tiers'))
+                    if isinstance(tiers, list):
+                        fast = next((t['id'] for t in tiers if isinstance(t, dict) and t.get('id') in ('priority', 'fast')), None)
+                    else:
+                        fast = 'fast' if 'fast' in (m.get('additionalSpeedTiers') or m.get('additional_speed_tiers') or []) else None
+                    if fast:
+                        entry['fast_tier'] = fast
+                    efforts = []
+                    for opt in m.get('supportedReasoningEfforts') or m.get('supported_reasoning_levels') or []:
+                        if isinstance(opt, dict):
+                            eff = opt.get('reasoningEffort') or opt.get('effort')
+                            if isinstance(eff, str) and eff and eff not in efforts:
+                                efforts.append(eff)
+                    if efforts:
+                        default_eff = m.get('defaultReasoningEffort') or m.get('default_reasoning_level')
+                        entry['reasoning_efforts'] = efforts
+                        entry['default_effort'] = default_eff if default_eff in efforts else efforts[0]
+                    models.append(entry)
                 cursor = result.get('nextCursor')
                 if not cursor:
                     break
@@ -1007,9 +1027,11 @@ def run_turn(job_id: str, thread_id: str | None, cwd: str, prompt: str) -> None:
 
 
 def queue_codex_task(thread_id, cwd, prompt, payload, model, mode, *, delivery=None):
+    if model == 'default':
+        model = None
     if model:
         try:
-            if model not in {m['id'] for m in model_catalog()['models']}:
+            if model not in {m['id'] for m in model_catalog()['models'] if (m.get('provider') or 'codex') == 'codex'}:
                 return (400, {'error': '所选模型已不可用，请刷新模型列表后重试'})
         except Exception:
             return (503, {'error': '无法核对 Codex 模型，请稍后重试'})

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 import threading
@@ -13,6 +14,19 @@ CHOICES = {
     'fastDelivery': ('queue', 'immediate'),
 }
 DEFAULTS = {name: values[0] for name, values in CHOICES.items()}
+
+
+# Optional, independently patchable keys keep existing preference files valid.
+MODEL_KEY = re.compile(r'model:(codex|claude|gemini):[a-zA-Z0-9._~%!*()\x27-]{0,192}')
+
+
+def valid_preference(key, value):
+    if not isinstance(key, str) or not isinstance(value, str):
+        return False
+    if key in CHOICES:
+        return value in CHOICES[key]
+    return bool(MODEL_KEY.fullmatch(key) and len(value) <= 160
+                and value.isprintable() and value == value.strip())
 
 
 class PreferenceStore:
@@ -32,20 +46,23 @@ class PreferenceStore:
             raise ValueError('Invalid saved preferences') from error
         if (not isinstance(value, dict) or type(value.get('revision')) is not int
                 or value['revision'] < 1 or not isinstance(value.get('settings'), dict)
-                or set(value['settings']) != set(CHOICES)
-                or any(value['settings'][key] not in choices for key, choices in CHOICES.items())):
+                or not CHOICES.keys() <= value['settings'].keys()
+                or any(not valid_preference(k, v) for k, v in value['settings'].items())):
             raise ValueError('Invalid saved preferences')
         return value
 
     def update(self, user, patch, initialize=False):
-        if (not isinstance(patch, dict) or not patch or set(patch) - set(CHOICES)
-                or any(not isinstance(value, str) or value not in CHOICES[key] for key, value in patch.items())):
+        if (not isinstance(patch, dict) or not patch
+                or any(not valid_preference(key, value) for key, value in patch.items())):
             raise ValueError('Invalid preference values')
         with self.lock:
             current = self.get(user)
             if initialize and current['revision']:
                 return current
             settings = {**current['settings'], **patch}
+            settings = {k: v for k, v in settings.items() if v}
+            if len(settings) > len(CHOICES) + 300:
+                raise ValueError('Too many model preferences')
             if settings == current['settings'] and current['revision']:
                 return current
             result = {'revision': current['revision'] + 1, 'settings': settings}
