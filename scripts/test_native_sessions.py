@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import random
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -1755,14 +1756,26 @@ class IncrementalClaudeHistoryTests(unittest.TestCase):
                 for i in range(4000)]
         self.path.write_bytes(jsonl(*rows) + jsonl(claude_row('end', 'n3999', text='Done')))
         size = self.path.stat().st_size
-        with patch.object(native, 'READ_CHUNK', 256 * 1024):
-            tracemalloc.start()
-            try:
-                result = native.history(self.item)
-                peak = tracemalloc.get_traced_memory()[1]
-            finally:
-                tracemalloc.stop()
-        self.assertEqual(result, native._read_history(self.item))
+        # A clean process keeps Python's global intern-table growth in earlier
+        # tests out of this read's allocation budget. Keep the original bound.
+        code = """
+import json, sys, tracemalloc
+sys.path.insert(0, sys.argv[1])
+import native_sessions as native
+native.READ_CHUNK = 256 * 1024
+item = {'provider': 'claude', 'native_id': 's', 'native_path': sys.argv[2]}
+tracemalloc.start()
+result = native.history(item)
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+assert result == native._read_history(item)
+print(json.dumps({'peak': peak}))
+"""
+        measured = subprocess.run(
+            [sys.executable, '-c', code, str(Path(native.__file__).parent), str(self.path)],
+            check=True, capture_output=True, text=True, timeout=30)
+        peak = json.loads(measured.stdout)['peak']
+        self.assertEqual(native.history(self.item), native._read_history(self.item))
         self.assertLess(peak, size // 2, f'peak {peak} bytes for a {size}-byte file')
 
     def test_chunk_boundaries_do_not_change_the_result(self):
