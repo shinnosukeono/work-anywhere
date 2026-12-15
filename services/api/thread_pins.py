@@ -23,16 +23,22 @@ class PinStore:
     def path(self, user):
         return self.directory / (hashlib.sha256(user.encode("utf-8")).hexdigest()[:32] + ".json")
 
-    def get(self, user):
+    def get(self, user, *, for_update=False):
         try:
             keys = json.loads(self.path(user).read_text(encoding="utf-8"))["pinned_threads"]
-        except (OSError, ValueError, KeyError, TypeError):
+        except FileNotFoundError:
+            return []
+        except OSError:
+            if for_update:
+                raise
+            return []
+        except (ValueError, KeyError, TypeError):
             return []
         return keys if isinstance(keys, list) and all(isinstance(key, str) for key in keys) else []
 
     def set(self, user, key, pinned):
         with self.lock:
-            keys = self.get(user)
+            keys = self.get(user, for_update=True)
             if pinned == (key in keys):
                 return keys
             if pinned and len(keys) >= MAX_PINNED:

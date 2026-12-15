@@ -1566,6 +1566,41 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 .gpt-effort-buttons button{width:auto;min-height:30px;margin:0;padding:5px 9px;font-size:12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink-2);box-shadow:none}
 .gpt-effort-buttons button[aria-pressed="true"]{background:var(--accent-soft);color:var(--on-accent-soft);border-color:var(--accent)}
 </style>
+<style>
+    .thread[data-tool="gemini"]{--tool-bar:#3478ed}
+    .thread[data-tool="codex"]{--tool-bar:#8993a3}
+    .thread[data-tool="claude"]{--tool-bar:#f18332}
+    .thread[data-tool]::before{content:"";display:block;flex:0 0 4px;align-self:stretch;min-height:18px;border-radius:4px;background:var(--tool-bar);pointer-events:none}
+:is(#history,#splitHistory)[data-tool="gemini"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202c1.2%206%204%208.8%2010%2010-6%201.2-8.8%204-10%2010-1.2-6-4-8.8-10-10%206-1.2%208.8-4%2010-10Z%22%2F%3E%3C%2Fsvg%3E")}
+:is(#history,#splitHistory)[data-tool="codex"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m8%207-5%205%205%205m8-10%205%205-5%205M14%204l-4%2016%22%2F%3E%3C%2Fsvg%3E")}
+:is(#history,#splitHistory)[data-tool="claude"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202v20M2%2012h20M5%205l14%2014M5%2019%2019%205M8%203l8%2018M3%208l18%208M3%2016l18-8M8%2021%2016%203%22%2F%3E%3C%2Fsvg%3E")}
+:is(#history,#splitHistory)[data-tool]{
+ background-size:clamp(90px,18%,180px) auto;background-repeat:no-repeat;background-position:right 5% top 10%;
+}
+@media(forced-colors:active){:is(#history,#splitHistory)[data-tool]{background-image:none!important}}
+#splitPick{display:none}
+@media(max-width:900px){
+  #shell.chat-open #splitToggle{display:inline-flex!important}
+  #shell.split-open.chat-open{display:grid!important;grid-template-rows:repeat(2,minmax(0,1fr));height:100dvh}
+  #shell.split-open.chat-open>.sidebar{grid-row:1/3}
+  #shell.split-open.chat-open>.chat{display:flex!important;min-height:0;height:100%;overflow:hidden}
+  #shell.split-open.chat-open #splitPane{grid-row:2}
+  #shell.split-open.chat-open .chat-head{min-height:40px;padding:4px 8px}
+  #shell.split-open.chat-open .composer-wrap{padding:4px 8px}
+  #shell.split-open.chat-open .history{padding:8px}
+  #shell.split-open.chat-open .hint{display:none}
+}
+@media(max-width:700px){
+  #shell.split-open.chat-open{grid-template-columns:minmax(0,1fr)!important}
+  #shell.split-open.chat-open #splitPick{display:inline-flex}
+  #shell.split-open.picking>.sidebar{display:flex!important}
+  #shell.split-open.picking>.chat{display:none!important}
+  #shell #splitPane .chat-head{grid-template-columns:auto minmax(0,1fr) auto!important}
+  #shell #splitPane .chat-head-right{display:flex;gap:3px}
+  #shell .chat-title-line{gap:2px}
+  #shell .chat-title-line .fork-thread{width:26px;min-width:26px;padding:4px}
+}
+</style>
 </head>
 <body>
 <div class="rp-backdrop" aria-hidden="true">
@@ -1721,6 +1756,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   <div id="splitResizer" class="pane-resizer split-resizer hidden" role="separator" aria-orientation="vertical" aria-label="调整左右分屏比例" title="拖拽调整分屏比例（双击恢复 50/50）" tabindex="0"></div>
   <section class="chat split-pane hidden" id="splitPane" aria-label="分屏副会话">
     <header class="chat-head split-head">
+      <button id="splitPick" type="button" class="secondary">会话</button>
       <div class="chat-heading"><div class="chat-title-line"><div id="splitTitle" class="chat-title">分屏会话</div></div><div class="chat-meta"><div id="splitProject" class="chat-subtitle">从左侧选择或 Alt+点击会话打开</div><span id="splitActivity" class="thread-activity hidden"></span></div></div>
       <div class="chat-head-right">
         <button id="splitSwap" class="pane-icon-btn" type="button" hidden title="交换主屏与分屏会话" aria-label="交换主屏与分屏会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7H4m0 0 4-4M4 7l4 4M8 17h12m0 0-4 4m4-4-4-4"/></svg></button>
@@ -2718,7 +2754,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       button.onclick=async e=>{
         e.preventDefault();e.stopPropagation();
         const node=link.closest('.bubble'),thread=node?._assetThread||selectedThread?.id;
-        if(!thread||thread!==selectedThread?.id){composeError('请先打开文件所在会话');return}
+        if(!thread||(thread!==selectedThread?.id&&!(splitOpen&&thread===splitThread?.id&&node?._assetMachine===splitMachine))){composeError('请先打开文件所在会话');return}
         const machine=node?._assetMachine||threadMachineOf(thread)||currentMachine;
         const endpoint=/\.pdf$/i.test(path)?'pdf':'download';
         const url=machineUrl('/api/codex/threads/'+encodeURIComponent(thread)+'/'+endpoint+'?download=1&path='+encodeURIComponent(path),machine);
@@ -4185,7 +4221,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const splitId=(typeof splitOpen!=='undefined'&&splitOpen&&splitThread)?splitThread.id:null;
     for(const btn of nav.querySelectorAll('.thread')){
       btn.classList.toggle('active',btn.dataset.threadId===id);
-      btn.classList.toggle('split-active',Boolean(splitId&&btn.dataset.threadId===splitId));
+      btn.classList.toggle('split-active',Boolean(splitId&&btn.dataset.threadId===splitId&&btn.dataset.sourceMachine===normalizeSourceMachine(splitMachine)));
     }
   }
   const archivedSuffix=' · 已归档';
@@ -4198,7 +4234,10 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function threadButton(project,thread,showProject=false,toolIcon=false,time=activityTime(thread)){
     const button=document.createElement('button'),name=document.createElement('span'),archived=(thread.title||'').endsWith(archivedSuffix);
     const pinKey=threadPinKey(thread,project),pinned=Boolean(pinKey&&pinnedThreads.has(pinKey));
-    const splitMatch=typeof splitOpen!=='undefined'&&splitOpen&&splitThread?.id===thread.id;
+    button.dataset.sourceMachine=sourceMachineId(project,thread);
+    const rowTool=thread.provider||project?.provider;
+    if(Object.hasOwn(providerNames,rowTool))button.dataset.tool=rowTool;
+    const splitMatch=typeof splitOpen!=='undefined'&&splitOpen&&splitThread?.id===thread.id&&button.dataset.sourceMachine===normalizeSourceMachine(splitMachine);
     button.type='button';button.dataset.threadId=thread.id;if(pinKey)button.dataset.pinKey=pinKey;button.className='thread'+(thread.id===selectedThread?.id?' active':'')+(splitMatch?' split-active':'')+(isRunning(thread)?' running':'')+(archived?' archived':'')+(pinned?' pinned':'');
     // The CLI workspace's rows as they were: the project line only where asked (lists across projects), the tool's icon
     // before the title in a folder (toolIcon). The desktop workspace's rows always name the tool, project and machine.
@@ -4464,18 +4503,27 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(applyArchived(list)||undone)redrawArchive();
     persistArchived();
   }
-  let pinTurn=0;const pinTurns=new Map();
+  let pinTurn=0;
   async function setPinned(key,pinned){
-    if(!key)return;
-    const previous=pinnedThreads.has(key),turn=++pinTurn;pinTurns.set(key,turn);pendingPin.set(key,pinned);
+    if(!key||pendingPin.has(key))return;
+    const previous=pinnedThreads.has(key),user=accountPreferencesUser;
+    ++pinTurn;pendingPin.set(key,pinned);
     pinnedThreads[pinned?'add':'delete'](key);redrawArchive();
-    let list=null,undone=false;
-    try{list=(await api('/api/codex/pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({thread:key,pinned}),signal:AbortSignal.timeout?.(15000)})).pinned_threads}catch{}
-    if(pinTurns.get(key)===turn){
-      pinTurns.delete(key);pendingPin.delete(key);
-      if(!list){undone=pinnedThreads.has(key)!==previous;pinnedThreads[previous?'add':'delete'](key);showArchiveFailure(pinned?'置顶失败，请重试':'取消置顶失败，请重试')}
+    let list;
+    try{
+      const result=await api('/api/codex/pin',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({thread:key,pinned}),signal:AbortSignal.timeout?.(15000)});
+      list=result.pinned_threads;
+    }catch{}
+    if((user&&user!==accountPreferencesUser)||!pendingPin.has(key))return;
+    pendingPin.delete(key);++pinTurn;
+    // Responses for different threads may arrive in reverse order. Confirm only
+    // the key this request changed, and let the next fresh project read reconcile.
+    if(!Array.isArray(list)||list.includes(key)!==pinned){
+      pinnedThreads[previous?'add':'delete'](key);
+      showArchiveFailure(pinned?'置顶失败，请重试':'取消置顶失败，请重试');
+      redrawArchive();
     }
-    if(applyPinned(list)||undone)redrawArchive();
     persistArchived();
   }
   $('pinThread').onclick=()=>{if(!selectedThread)return;const key=threadPinKey(selectedThread,selectedProject);if(key)void setPinned(key,!pinnedThreads.has(key))};
@@ -4506,7 +4554,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     projectMenu={kind:'thread',key,threadId:btn.dataset.threadId,pin:!pinnedThreads.has(key)};$('projectMenuItem').textContent=projectMenu.pin?'置顶会话':'取消置顶';
     if(window.innerWidth>900&&btn.dataset.threadId){
       const splitBtn=document.createElement('button');splitBtn.id='projectMenuSplit';splitBtn.type='button';splitBtn.setAttribute('role','menuitem');splitBtn.textContent='在分屏中打开';
-      splitBtn.onclick=()=>{const tid=projectMenu?.threadId;closeProjectMenu(false);const found=tid&&findThread(tid);if(found){setSplitOpen(true);void openSplitThread(found.project,found.thread)}};
+      splitBtn.onclick=()=>{const tid=projectMenu?.threadId;closeProjectMenu(false);const found=tid&&findThread(tid,btn.dataset.sourceMachine);if(found){setSplitOpen(true);void openSplitThread(found.project,found.thread)}};
       $('projectMenu').append(splitBtn);
     }
     positionContextMenu(btn,event);
@@ -5016,6 +5064,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     void loadUsage(!background);
     projectBusy=true;
     const editRevision=projectEditRevision,namesVersion=machineNamesVersion,epoch=machineEpoch;
+    const pinRevision=pinTurn;
+    const mergePins=list=>pinRevision===pinTurn&&applyPinned(list);
     try{
       // The CLI workspace reads the one machine on screen as its own request, so a machine switch drops the answer; the desktop
       // workspace reads every machine picked. Until the page knows which workspace this is (a first visit), it reads the
@@ -5031,7 +5081,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         // adoptMachines moved to another machine: this answer is the old machine's, so it is dropped and the new one read.
         if(epoch!==machineEpoch){queueSync({projects:true});return}
         machinePayloads.set(currentMachine,{data,projects:next,offline:false,cached:false});configureWorkspace(data);
-        applyArchived(data.archived_projects);applyPinned(data.pinned_threads);persistWorkspaceSnapshot(data);
+        applyArchived(data.archived_projects);mergePins(data.pinned_threads);persistWorkspaceSnapshot(data);
         updateActivity(next);
         // The set of archived groups is part of the fingerprint: another device can archive a group, and a task can empty one.
         // The CLI workspace lists the picked tool's folders, so the fingerprint splits the same groups the sidebar shows.
@@ -5046,7 +5096,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
             anyOk=true;
             const data=res.value.data;
             if(namesVersion===machineNamesVersion&&Array.isArray(data.machines))adoptMachines(data.machines,data.machine);
-            applyArchived(data.archived_projects);applyPinned(data.pinned_threads);
+            applyArchived(data.archived_projects);mergePins(data.pinned_threads);
             const tagged=tagMachineProjects(id,data);
             machinePayloads.set(id,{data,projects:tagged,offline:false,cached:false});
             updateActivity(tagged,id);
@@ -5064,7 +5114,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
             machineNotes.set(id,{offline:true});
             if(namesVersion===machineNamesVersion&&Array.isArray(res.reason?.data?.machines))adoptMachines(res.reason.data.machines,res.reason.status===404?null:res.reason.data.machine);
             // The cloud answers with the archive even while the computer is offline; drawn at once, as the CLI does.
-            if(applyArchived(res.reason?.data?.archived_projects)||applyPinned(res.reason?.data?.pinned_threads)){persistArchived();if(projects.length)redrawArchive()}
+            if([applyArchived(res.reason?.data?.archived_projects),mergePins(res.reason?.data?.pinned_threads)].some(Boolean)){persistArchived();if(projects.length)redrawArchive()}
           }
         }
         const afterIds=activeMachineIds().filter(id=>!ids.includes(id));
@@ -5075,7 +5125,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
             if(res.status==='fulfilled'){
               anyOk=true;
               const data=res.value.data;
-              applyArchived(data.archived_projects);applyPinned(data.pinned_threads);
+              applyArchived(data.archived_projects);mergePins(data.pinned_threads);
               const tagged=tagMachineProjects(id,data);
               machinePayloads.set(id,{data,projects:tagged,offline:false,cached:false});
               updateActivity(tagged,id);
@@ -5133,7 +5183,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       // CLI workspace: a 404 from the machine still on screen (a relayed device just removed) is retried after a pause, like an offline one.
       // The cloud answers with the archive even while the computer is offline.
       if(error.data?.providers)configureWorkspace(error.data);
-      if((applyArchived(error.data?.archived_projects)||applyPinned(error.data?.pinned_threads))&&projects.length){persistArchived();redrawArchive()}
+      if(([applyArchived(error.data?.archived_projects),mergePins(error.data?.pinned_threads)].some(Boolean))&&projects.length){persistArchived();redrawArchive()}
       setConnection(offlineMachineText(),'offline');renderMachineSwitch();
       if(!background&&!projects.length)$('projects').textContent=cliMode()?'电脑未连接。':'打开装有 Codex 的电脑后点击刷新。';
       retrySync({projects:true})}
@@ -5151,6 +5201,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(!selectedThread)return;
     closeAttachmentMenu();if($('pluginsDialog').open)$('pluginsDialog').close();
     configureProvider({provider:selectedThread.provider});
+    const paneTool=selectedThread.provider||selectedProject?.provider;
+    $('history').dataset.tool=Object.hasOwn(providerIcons,paneTool)?paneTool:'';
     historyVersion++;startEvents();renderActivity();clearAttachedMentions();renderGoalCard(selectedThread.goal||null);void refreshThreadGoal(selectedThread.id);void loadCapabilities(false);
     refreshModelPicker();void loadModels();
     $('shell').classList.add('chat-open');$('threadTitle').textContent=selectedThread.title;
@@ -5161,7 +5213,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       $('reply').value=closedThreadDrafts.get(key)||'';closedThreadDrafts.delete(key);resizeReply();
     }
     const failed=clearDraft&&failedSends.get(currentMachine+'\0'+selectedThread.id);
-    if(failed){failedSends.delete(currentMachine+'\0'+selectedThread.id);composeError(failed.error)}
+    if(failed){
+      failedSends.delete(currentMachine+'\0'+selectedThread.id);
+      if(!$('reply').value){$('reply').value=failed.text;resizeReply()}
+      composeError(failed.error);
+    }
     renderImageAttachments();refreshComposerMode();// the box was just cleared or refilled, and an empty box on a running session offers 停止
     if(listFailureThread===selectedThread.id)showListFailure(null,'');
     $('messages').replaceChildren();$('live').replaceChildren();
@@ -5575,6 +5631,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(accountPreferencesUser!==data.user&&$('pluginsDialog').open)$('pluginsDialog').close();
       const previousAttachmentUser=accountPreferencesUser;
       if(previousAttachmentUser&&previousAttachmentUser!==data.user){
+        closeSplitEvents();splitVersion++;splitThread=null;splitProject=null;splitDrafts.clear();
+        $('splitReply').value='';$('splitMessages').replaceChildren();$('splitLive').replaceChildren();
+        $('splitJobStatus').textContent='';$('splitComposeError').textContent='';
+        sessionStorage.removeItem('workanywhere-split-thread');setSplitOpen(false,false);
+        pendingPin.clear();pinnedThreads.clear();pinTurn++;failedSends.clear();showListFailure(null,'');
         accountPreferences=null;
       }
       accountPreferencesUser=data.user;restorePendingPreferences(data.user);
@@ -5918,7 +5979,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   $('settingsDialog').addEventListener('click',event=>{if(event.target!==$('settingsDialog'))return;const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close()});
   $('activityDialog').addEventListener('click',event=>{if(event.target!==$('activityDialog'))return;const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close()});
   $('older').onpointerdown=()=>{stickToBottom=false};
-  $('older').onclick=()=>{stickToBottom=false;return loadHistory(true)};$('refresh').onclick=()=>loadProjects(false);$('back').onclick=()=>{pendingNewJobId=null;pendingNewThreadId=null;$('shell').classList.remove('chat-open');leaveThread();updateJumpButton()};
+  $('older').onclick=()=>{stickToBottom=false;return loadHistory(true)};$('refresh').onclick=()=>loadProjects(false);$('back').onclick=()=>{if(splitOpen&&window.innerWidth<=700){pickPaneThread('primary');return}pendingNewJobId=null;pendingNewThreadId=null;$('shell').classList.remove('chat-open');leaveThread();updateJumpButton()};
   // Going back to the list closes the conversation, so a later refresh or page reload stays on the list.
   function leaveThread(){closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');sessionStorage.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
   $('newButton').onclick=()=>{delete $('newModel').dataset.manual;if(cliMode()){newTool=workspaceTools.includes(activeProvider)?activeProvider:(workspaceTools[0]||null);newRoot=selectedThread?selectedProject?.root||null:null;$('newModel').value='';newError(projects.length||!$('manageProjects').classList.contains('hidden')?'':'电脑尚未连接');fillNewDialog();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal();return}if(!visibleProjects().length){alert('电脑尚未连接');return}refreshNewProjects();const list=visibleProjects().filter(p=>!p.plain_chat);if(list.length)$('newProject').value=list.some(p=>projectOptionKey(p)===projectOptionKey(selectedProject))?projectOptionKey(selectedProject):projectOptionKey(list[0]);configureProvider({provider:workspaceProvider==='multi'?activeProvider:workspaceProvider});fillNewModels();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal()};
@@ -6566,7 +6627,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   function submitBody(mode,request=pending){
     if(request.imageKey&&draftDiskLoads.get(request.imageKey)==='loading')throw new Error('附件草稿仍在恢复，请稍候再发送');
     if(request.files?.some(file=>!file.data))throw new Error('文件仍在读取，请稍候再发送');if(request.files?.length&&!fileAttachmentsSupported)throw new Error('当前电脑的桥接尚不支持文件附件，请先更新桥接后重试');if(request.images?.some(image=>!image.data))throw new Error('图片仍在读取，请稍候再发送');if(request.images?.length&&!imagePasteSupported)throw new Error('当前电脑的桥接尚不支持图片，请先更新桥接后重试');
-    const target=request.kind==='new'?{provider:projects.find(p=>p.id===request.projectId)?.provider}:findThread(request.threadId)?.thread||(selectedThread?.id===request.threadId?selectedThread:{id:request.threadId});
+    const target=request.kind==='new'?{provider:projects.find(p=>p.id===request.projectId)?.provider}:findThread(request.threadId,request.source?.machine)?.thread||(selectedThread?.id===request.threadId?selectedThread:{id:request.threadId});
     const permission=cliBridge()?currentPermission(target):'full',assumed=target?.permission||'full';
     const local=request.localCodex===true;
     if(local&&!localCodex(target))throw new Error('本地会话状态已变化，请刷新后重新发送');
@@ -6658,7 +6719,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   // A reply belongs to the session it was written in; the new-task dialog is modal and belongs to none.
   let directBusy=false;
   async function submitDirect(button,showError,mode,onAccepted=()=>{}){
-    const request=pending;pending=null;
+    const request=pending,owner=accountPreferencesUser;pending=null;
     if(directBusy||!request)return;directBusy=true;showError('');button.disabled=true;
     const source=request.threadId||request.continueFrom||null,movedAway=()=>!submissionCurrent(request);
     try{const data=await submitTurn(request,mode);if(movedAway()){clearSentImages(request);followInBackground(data,request)}else{if(data.status!=='steered'&&!request._draftReplaced)onAccepted();await afterSubmit(data,request)}}
@@ -6666,7 +6727,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       if(request.accepted){acceptedViewFailure(request,showError);return}
       const reason=submissionFailure(error);
       if(!movedAway())showError(reason);
-      else{failedSends.set((request.source?.machine??currentMachine)+'\0'+source,{text:request.text,error:reason});if(request.source?.machine!==currentMachine)return;const named=reason+'（会话「'+request.title+'」）';if(selectedThread)showError(named);else showListFailure(source,named+'。点这里回到这条会话，内容还在。')}
+      else{if(owner&&owner!==accountPreferencesUser)return;failedSends.set((request.source?.machine??currentMachine)+'\0'+source,{text:request.text,error:reason});if(request.source?.machine!==currentMachine)return;const named=reason+'（会话「'+request.title+'」）';if(selectedThread)showError(named);else showListFailure(source,named+'。点这里回到这条会话，内容还在。')}
     }
     finally{directBusy=false;button.disabled=false;refreshComposerMode()}
   }
@@ -6676,7 +6737,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       request.source={machine:currentMachine,epoch:machineEpoch,thread:selectedThread?.id||null,
         projectId:request.projectId||selectedProject?.id,editor,editorText:$(editor)?.value??request.text};}
 
-    const target=request.kind==='new'?{provider:projects.find(p=>p.id===request.projectId)?.provider}:findThread(request.threadId)?.thread||selectedThread;
+    const target=request.kind==='new'?{provider:projects.find(p=>p.id===request.projectId)?.provider}:findThread(request.threadId,request.source?.machine)?.thread||selectedThread;
     if(!Object.hasOwn(providerNames,target?.provider))throw new Error('会话后端身份尚未确认，请刷新会话后重试；消息未发送。');
     request.provider=target.provider;
     if(request.threadId&&!request.localCodex){
@@ -6684,7 +6745,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }
     request.speedChoice=speedPayload(target.provider,request.model||target.model,request.source?.machine);
     if(request.kind==='reply'){
-      request.priorUserIds=(cachedThreadEntry(request.threadId)?.messages||[])
+      request.priorUserIds=(cachedThreadEntry(request.threadId,request.source.machine)?.messages||[])
         .filter(item=>item.role==='user'&&!item.pending&&item.text===request.text).map(item=>item.id);
     }
     // Inserting into a running turn cannot switch its model or permission mode.
@@ -9405,6 +9466,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   function syncSplitHeader(){
     const has=Boolean(splitThread);
+    if(!has)delete $('splitHistory').dataset.tool;
     $('splitSwap').hidden=!has||!selectedThread;
     $('splitPromote').hidden=!has;
     if(!has){
@@ -9417,6 +9479,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       renderSplitEmptyPicks();
       return;
     }
+    $('splitHistory').dataset.tool=splitThread.provider||splitProject?.provider||'';
     $('splitTitle').textContent=splitThread.title||'未命名会话';
     $('splitProject').textContent=threadSubtitle(splitProject,splitThread,'已同步');
     const running=isRunning(splitThread),queued=splitThread.queued_count||0,approval=splitThread.approvals_pending>0;
@@ -9424,7 +9487,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     $('splitActivity').textContent=label;
     $('splitActivity').classList.toggle('hidden',!label);
     const prov=providerNames[splitThread.provider||splitProject?.provider]||splitThread.provider||'AI';
-    $('splitMetaPill').textContent=prov+(splitThread.model?' · '+splitThread.model:'');
+    $('splitMetaPill').textContent=[prov,splitModel(splitThread,splitMachine)||splitThread.model].filter(Boolean).join(' · ');
     $('splitEmpty').classList.add('hidden');
     $('splitComposerWrap').classList.remove('hidden');
   }
@@ -9476,10 +9539,10 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         if(!ev||ev.thread_id&&ev.thread_id!==id)return;
         const box=$('splitMessages'),mid=ev.message_id||ev.id||'split:live';
         let node=[...box.children].find(n=>n.dataset.messageId===mid);
-        if(ev.type==='done'||ev.phase==='turn_completed'||ev.phase==='turn_failed'){void loadSplitHistory(false,true);return}
+        if(['done','message','snapshot'].includes(ev.op||ev.type)||ev.phase==='turn_completed'||ev.phase==='turn_failed'){void loadSplitHistory(false,true);return}
         const delta=ev.delta||ev.text||'';
         if(!delta)return;
-        const nextText=ev.type==='delta'&&node?(node._rawText||'')+delta:delta;
+        const nextText=(ev.op||ev.type)==='delta'&&node?(node._rawText||'')+delta:delta;
         const role=bubbleRole(ev.role||'assistant');
         if(node){
           node._rawText=nextText;node.dataset.streaming='1';node.classList.add('streaming');
@@ -9499,7 +9562,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     const current=()=>ver===splitVersion&&splitOpen&&splitThread?.id===id&&splitMachine===machine&&!authRedirecting;
     try{
       const query=older?'?limit='+initialHistoryLimit+'&cursor='+encodeURIComponent(splitCursor):'?limit='+initialHistoryLimit;
-      const data=await api(historyPath(id,query),{machine});
+      const data=await api('/api/codex/threads/'+encodeURIComponent(id)+query,{machine});
       if(!current())return;
       const box=$('splitMessages'),vp=$('splitHistory'),frag=document.createDocumentFragment();
       for(const item of (data.messages||[]))renderSplitBubble(item,frag,id,machine,provider);
@@ -9509,6 +9572,16 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         box.prepend(frag);
         vp.scrollTop=oldTop+(vp.scrollHeight-oldH);
       }else{
+        // Keep older pages while the user is reading them during a refresh.
+        const first=frag.firstElementChild?.dataset.messageId;
+        const overlap=first?[...box.children].findIndex(el=>el.dataset.messageId===first):-1;
+        if(automatic&&overlap>0){
+          while(box.children.length>overlap)box.lastElementChild.remove();
+          box.append(frag);
+          syncSplitHeader();updateSplitJumpButton();
+          if(splitStickToBottom)scrollSplitToBottom(false);
+          return;
+        }
         box.replaceChildren(frag);$('splitLive').replaceChildren();
         splitCursor=data.next_cursor||null;
         $('splitOlder').classList.toggle('hidden',!splitCursor);
@@ -9527,17 +9600,19 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     splitCursor=null;splitStickToBottom=true;
     $('splitComposeError').classList.add('hidden');$('splitComposeError').textContent='';
     $('splitReply').value=splitDrafts.get(splitMachine+'|'+thread.id)||'';
+    $('splitJobStatus').textContent='';
     resizeSplitReply();
     setActivePane('split');
     syncSplitHeader();
     highlightActiveThread(selectedThread?.id||null);
-    try{sessionStorage.setItem('workanywhere-split-thread',JSON.stringify({id:thread.id,machine:splitMachine}))}catch{}
+    try{sessionStorage.setItem('workanywhere-split-thread',JSON.stringify({id:thread.id,machine:splitMachine,user:accountPreferencesUser}))}catch{}
     $('splitMessages').replaceChildren(renderHistorySkeleton());$('splitLive').replaceChildren();
     startSplitEvents(true);
     await loadSplitHistory(false);
   }
   function setSplitOpen(open,save=true){
-    const next=Boolean(open)&&window.innerWidth>900;
+    const next=Boolean(open);
+    $('shell').classList.remove('picking');
     splitOpen=next;
     $('shell').classList.toggle('split-open',next);
     $('splitResizer').classList.toggle('hidden',!next);
@@ -9548,11 +9623,11 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       btn.title=next?'关闭双会话分屏':'开启双会话分屏';
       btn.setAttribute('aria-label',btn.title);
     }
-    if(save)try{localStorage.setItem('workanywhere-split-open',next?'1':'0')}catch{}
+    if(save&&window.innerWidth>900)try{localStorage.setItem('workanywhere-split-open',next?'1':'0')}catch{}
     if(next){
-      setActivePane(splitThread?'split':'split');
+      setActivePane('split');
       syncSplitHeader();
-      if(splitThread)startSplitEvents(true);
+      if(splitThread){startSplitEvents(true);void loadSplitHistory(false,true)}
     }else{
       closeSplitEvents();
       setActivePane('primary');
@@ -9560,11 +9635,16 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     highlightActiveThread(selectedThread?.id||null);
     refitComposerRow();
   }
+  function pickPaneThread(pane){
+    setActivePane(pane);
+    $('shell').classList.add('picking');
+  }
   function handleSidebarThreadClick(project,thread,event){
+    $('shell').classList.remove('picking');
     if(event?.altKey&&window.innerWidth>900){
       setSplitOpen(true);void openSplitThread(project,thread);return;
     }
-    if(splitOpen&&activePane==='split'&&window.innerWidth>900){
+    if(splitOpen&&activePane==='split'){
       void openSplitThread(project,thread);return;
     }
     setActivePane('primary');
@@ -9575,51 +9655,74 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     el.style.height='44px';
     el.style.height=Math.min(132,Math.max(44,el.scrollHeight||44))+'px';
   }
+  function splitModel(thread,machine){
+    if(localCodex(thread))return '';
+    const draft=modelPreferences[machineKey(thread.id,machine)];
+    return nextWebModel(thread,machine)||selectedWebModel(thread.provider,machine,thread.id)||
+      (draft&&(!draft.baseModel||thread.model===draft.baseModel)?draft.model:'')||thread.model||'';
+  }
   async function sendSplitReply(){
     if(!splitThread||splitSending)return;
-    const text=$('splitReply').value.trim();
-    if(!text){$('splitReply').focus();return}
-    const id=splitThread.id,machine=splitMachine,provider=splitThread.provider||splitProject?.provider;
+    const text=$('splitReply').value;
+    if(!text.trim()){$('splitReply').focus();return}
+    const id=splitThread.id,machine=splitMachine,user=accountPreferencesUser;
+    const found=findThread(id,machine),t=found?.thread;
+    const current=()=>splitThread?.id===id&&splitMachine===machine&&accountPreferencesUser===user;
+    const report=message=>{$('splitComposeError').textContent=message;$('splitComposeError').classList.remove('hidden')};
+    if(!t)return report('会话已变化，请重新选择');
+    if((t.desktop_only&&!t.gemini_original)||(t.provider==='codex'&&!localCodex(t)&&(t.local_open||t.codex_local_state)))
+      return report('请在主窗口接续此会话');
+    if(localCodex(t)&&nextWebModel(t,machine))return report('本地窗口仍在使用原模型，请在主窗口确认发送');
+    if(!fastMode()&&!confirm('发送到「'+t.title+'」？\n'+text))return;
+    const request={kind:'reply',threadId:id,text,model:splitModel(t,machine),preserveDraft:true,
+      localCodex:localCodex(t),geminiOriginal:!!t.gemini_original,
+      source:{machine,thread:id,projectId:found.project.id,epoch:machineEpoch,editor:'splitReply',editorText:text}};
     splitSending=true;$('splitSend').disabled=true;$('splitSend').textContent='发送中…';
-    $('splitComposeError').classList.add('hidden');$('splitComposeError').textContent='';
-    const prevDraft=$('splitReply').value;
+    $('splitComposeError').classList.add('hidden');$('splitJobStatus').textContent='';
     try{
-      const mode=isRunning(splitThread)&&steersInto(splitThread)?'steer':'queue';
-      const payload={text,confirmed:true,mode};
-      const data=await api('/api/codex/threads/'+encodeURIComponent(id)+'/turns',{machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-      $('splitReply').value='';splitDrafts.delete(machine+'|'+id);resizeSplitReply();
-      renderSplitBubble({id:'split-local:'+(data.job_id||Date.now()),role:'user',text},$('splitMessages'),id,machine,provider);
+      const data=await submitTurn(request,isRunning(t)?(steersInto(t)?'steer':'queue'):'immediate');
+      if(accountPreferencesUser!==user)return;
+      const key=machine+'|'+id;
+      if(splitDrafts.get(key)===text)splitDrafts.delete(key);
+      queueSync({jobs:true,projects:true});
+      if(!current())return;
+      if($('splitReply').value===text){$('splitReply').value='';resizeSplitReply()}
+      renderSplitBubble({id:'split-local:'+(data.job_id||Date.now()),role:'user',text},$('splitMessages'),id,machine,t.provider);
       scrollSplitToBottom(false);
-      $('splitJobStatus').textContent='已发送，回复将自动同步。';
-      queueSync({projects:true});
-      setTimeout(()=>{if(splitOpen&&splitThread?.id===id)void loadSplitHistory(false,true)},800);
+      $('splitJobStatus').textContent=data.status==='waiting'?'已排队':'已发送';
+      setTimeout(()=>{if(current()&&splitOpen)void loadSplitHistory(false,true)},800);
     }catch(err){
-      $('splitReply').value=prevDraft;resizeSplitReply();
-      $('splitComposeError').textContent='发送失败：'+(err?.message||'请重试');
-      $('splitComposeError').classList.remove('hidden');
+      if(current())report(request.accepted?'已发送，请刷新查看结果':submissionFailure(err));
     }finally{
       splitSending=false;$('splitSend').disabled=false;$('splitSend').textContent='发送';
     }
   }
   async function swapSplitPanes(){
-    if(!splitOpen||!splitThread||!selectedThread)return;
+    if(!splitOpen||!splitThread||!selectedThread||splitSending||directBusy)return;
+    if(!findThread(splitThread.id,splitMachine))return;
     const pProj=selectedProject,pThr=selectedThread,sProj=splitProject,sThr=splitThread;
-    await openThread(sProj,sThr);
-    await openSplitThread(pProj,pThr);
+    const left=$('reply').value,right=$('splitReply').value;
+    const opening=openThread(sProj,sThr);
+    const other=openSplitThread(pProj,pThr);
+    $('reply').value=right;$('splitReply').value=left;resizeReply();resizeSplitReply();
+    splitDrafts.delete((sThr._machine??sProj._machine??currentMachine)+'|'+sThr.id);
+    await Promise.all([opening,other]);
     setActivePane('primary');
   }
   async function promoteSplitPane(){
-    if(!splitThread)return;
-    const proj=splitProject,thr=splitThread;
+    if(!splitThread||splitSending||!findThread(splitThread.id,splitMachine))return;
+    const proj=splitProject,thr=splitThread,text=$('splitReply').value;
     setSplitOpen(false);
-    await openThread(proj,thr);
+    const opening=openThread(proj,thr);
+    if(text&&!$('reply').value){$('reply').value=text;$('splitReply').value='';resizeReply()}
+    await opening;
   }
   function syncSplitWithProjects(){
     if(!splitOpen){
       try{
         if(localStorage.getItem('workanywhere-split-open')==='1'&&window.innerWidth>900&&projects.length){
           const saved=JSON.parse(sessionStorage.getItem('workanywhere-split-thread')||'null');
-          const found=saved?.id?findThread(saved.id,saved.machine):null;
+          const found=saved?.id&&saved.user===accountPreferencesUser?findThread(saved.id,saved.machine):null;
           setSplitOpen(true,false);
           if(found)void openSplitThread(found.project,found.thread);
         }
@@ -9628,7 +9731,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }
     if(!splitThread){renderSplitEmptyPicks();return}
     const prevUpdated=activityTime(splitThread),prevStatus=splitThread.status?.type;
-    const found=findThread(splitThread.id,splitMachine)||findThread(splitThread.id);
+    const found=findThread(splitThread.id,splitMachine);
     if(found){
       splitProject=found.project;splitThread=found.thread;
       syncSplitHeader();
@@ -9643,6 +9746,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     }catch{}
     $('sidebarToggle')?.addEventListener('click',()=>setSidebarCollapsed(!$('shell').classList.contains('sidebar-collapsed')));
     $('splitToggle')?.addEventListener('click',()=>setSplitOpen(!splitOpen));
+    $('splitPick').onclick=()=>pickPaneThread('split');
     $('splitClose')?.addEventListener('click',()=>setSplitOpen(false));
     $('splitSwap')?.addEventListener('click',()=>void swapSplitPanes());
     $('splitPromote')?.addEventListener('click',()=>void promoteSplitPane());
@@ -9652,6 +9756,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     $('splitSend')?.addEventListener('click',()=>void sendSplitReply());
     $('splitReply')?.addEventListener('input',()=>{$('splitComposeError').classList.add('hidden');resizeSplitReply()});
     $('splitReply')?.addEventListener('keydown',event=>{if(isSendKey(event)){event.preventDefault();if($('splitReply').value.trim())void sendSplitReply()}});
+    setInterval(()=>{if(splitOpen&&splitThread&&!document.hidden&&(!splitStream||splitStream.readyState!==1||isRunning(splitThread)))void loadSplitHistory(false,true)},8000);
     $('primaryPane')?.addEventListener('pointerdown',()=>{if(splitOpen)setActivePane('primary')});
     $('splitPane')?.addEventListener('pointerdown',()=>{if(splitOpen)setActivePane('split')});
     $('splitHistory')?.addEventListener('scroll',()=>{

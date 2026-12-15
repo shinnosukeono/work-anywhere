@@ -219,6 +219,25 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await ctx.close();
     }
 
+    // Simulate a slow first response arriving after a second thread's pin.
+    {
+      const {page,ctx,errors}=await openPage({width:1280,height:840});
+      let release,started;
+      const waiting = new Promise(r=>{release=r}),ready = new Promise(r=>{started=r});
+      await page.route('**/api/codex/pin*',async route=>{
+        const key=route.request().postDataJSON().thread;
+        const list=[...mock.pinned,key];mock.pinned=list;
+        if(key===tid(3)){started();await waiting}
+        return route.fulfill({json:{pinned_threads:list}});
+      });
+      await page.evaluate(id=>{void setPinned(id,true)},tid(3));
+      await ready;
+      await page.evaluate(id=>setPinned(id,true),tid(4));
+      release();await page.waitForFunction(()=>!pendingPin.size);
+      assert(await page.evaluate(ids=>ids.every(id=>pinnedThreads.has(id)),[tid(3),tid(4)]));
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+    }
     console.log('PASS: thread pinning (cloud sync, per-project top sorting, hover/context-menu/header/mobile-swipe, reload persistence, rollback on failure)');
   } finally {
     await browser.close();

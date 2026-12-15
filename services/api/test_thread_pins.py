@@ -48,6 +48,14 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(self.store.get("alice"), [])
         self.assertEqual(self.store.set("alice", "t1", True), ["t1"])
 
+    def test_transient_read_failure_does_not_replace_existing_pins(self):
+        from unittest.mock import patch
+        self.store.set("alice", "t1", True)
+        with patch.object(Path, "read_text", side_effect=OSError("busy")):
+            with self.assertRaises(OSError):
+                self.store.set("alice", "t2", True)
+        self.assertEqual(self.store.get("alice"), ["t1"])
+
     def test_limit_counts_new_keys_only(self):
         keys = [f"t{n}" for n in range(MAX_PINNED)]
         self.directory.mkdir()

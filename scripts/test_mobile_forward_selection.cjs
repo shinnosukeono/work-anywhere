@@ -155,7 +155,7 @@ async function checkPointerRefresh(browser,width){
 async function checkImagePointer(browser,width){
  const {page,state,messages}=await openCodex(browser,width,true);let releaseImage;
  try{
-  await page.locator('.chat').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
+  await page.locator('#primaryPane').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
   state.imageHold=new Promise(resolve=>releaseImage=resolve);
   messages[0].attachments=[{id:'c'.repeat(32),kind:'image',name:'synthetic.png',mime_type:'image/png',size:syntheticImage.length,sha256:'0'.repeat(64)}];
   await page.evaluate(()=>loadHistory(false,true));
