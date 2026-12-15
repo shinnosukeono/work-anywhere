@@ -87,8 +87,9 @@ class SettingsTests(unittest.TestCase):
         code, data = self.change(change, confirmation='forged')
         self.assertEqual((code, data['code']), (409, 'confirmation_required'))
         self.assertEqual(self.change({'access': 'full'}, confirmation=data['confirmation'])[0], 409)
-        with patch.object(shared.time, 'monotonic', return_value=0):
+        with patch.object(shared.time, 'monotonic', return_value=shared.time.monotonic() - 91):
             old = self.change(change)[1]['confirmation']
+        # Issue in the past relative to the current clock, including fresh WSL.
         retry = self.change(change, confirmation=old)[1]
         self.assertFalse(self.owner.writes)
         token = retry['confirmation']
