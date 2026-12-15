@@ -105,6 +105,23 @@
     .project-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
     .thread{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:40px;text-align:left;border:0;background:transparent;color:var(--ink);border-radius:20px;padding:9px 14px;line-height:1.4;font-size:14px;margin:1px 0;box-shadow:none;transition:background .15s,color .15s}
     .project .thread{width:calc(100% - 14px);margin:1px 0 1px 14px}
+    .project .thread-item{position:relative;display:flex;align-items:center;width:calc(100% - 14px);margin:1px 0 1px 14px;border-radius:20px}
+    .project .thread-item .thread{width:100%;margin:0;touch-action:pan-y}
+    .project .thread-item.swiping{overflow-x:clip}
+    .project .thread-item.swiping>.thread{position:relative;transition:transform .18s cubic-bezier(.2,.8,.2,1),background .15s}
+    .thread-swipe{position:absolute;top:0;bottom:0;right:0;width:88px;padding:0 6px;border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600;white-space:nowrap;transform:translateX(calc(88px - var(--swipe,0px)));transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+    .thread-pin-badge{display:inline-flex;align-items:center;color:var(--accent);flex:none}
+    .thread-pin-badge svg{width:12px;height:12px}
+    .thread.active .thread-pin-badge{color:inherit}
+    .thread-pin-btn{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);border:0;border-radius:999px;background:var(--surface-strong);color:var(--ink-2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}
+    .thread-pin-btn svg{width:13px;height:13px}
+    .thread-pin-btn[aria-pressed="true"]{color:var(--accent)}
+    .thread-pin-btn:focus-visible{right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;clip-path:none}
+    .project .thread-item:has(.thread-pin-btn:focus-visible) .thread-time,.project .thread-item:has(.thread-pin-btn:focus-visible) .thread-pin-badge{display:none}
+    .project .thread-item:has(.thread-pin-btn:focus-visible) .thread{padding-right:42px}
+    @media(hover:hover){.project .thread-item:hover .thread-pin-btn{right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;clip-path:none}.project .thread-item:hover .thread{background:var(--surface-hover);padding-right:42px}.project .thread-item:hover .thread.active{background:var(--accent-soft)}.project .thread-item:hover .thread-time,.project .thread-item:hover .thread-pin-badge{display:none}.thread-pin-btn:hover{background:var(--accent);color:var(--on-accent)}}
+    .chat-title-line .pin-thread.pinned{color:var(--accent)}
+    .chat-title-line .pin-thread.pinned svg{fill:currentColor}
     @media(hover:hover){.thread:hover{background:var(--surface-hover)}}
     .thread.active,.thread.active:hover{background:var(--accent-soft);color:var(--on-accent-soft)}
     .thread-name{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:3px;flex:1;min-width:0}
@@ -1628,7 +1645,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     </div>
   </aside>
   <main class="chat">
-    <header class="chat-head"><button id="back" class="secondary back" type="button">‹ 会话</button><div class="chat-heading"><div class="chat-title-line"><div id="threadTitle" class="chat-title">选择一条会话</div><button id="cliResumeButton" type="button" hidden title="在终端继续当前会话" aria-label="在终端继续当前会话" aria-haspopup="dialog" aria-controls="cliResumeDialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="m6 8 4 4-4 4m7 0h5"/></svg></button><button id="renameThread" class="fork-thread" type="button" title="重命名会话" aria-label="重命名会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button><button id="forkThread" type="button" class="fork-thread" title="从当前会话分叉" aria-label="从当前会话分叉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10M6 15c0-7 12-2 12-8"/></svg></button><button id="deleteThread" type="button" class="fork-thread delete-thread" title="删除会话" aria-label="删除会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button></div><div class="chat-meta"><div id="threadProject" class="chat-subtitle">从左侧打开 Codex 任务</div><span id="threadActivity" class="thread-activity hidden"></span></div></div><button id="runningSummary" aria-haspopup="dialog" class="running-summary notifications" type="button" aria-live="polite" aria-label="最近会话"><svg class="recent-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span id="runningLabel"></span><span id="notificationCount" class="notification-count hidden" aria-hidden="true"></span></button></header>
+    <header class="chat-head"><button id="back" class="secondary back" type="button">‹ 会话</button><div class="chat-heading"><div class="chat-title-line"><div id="threadTitle" class="chat-title">选择一条会话</div><button id="cliResumeButton" type="button" hidden title="在终端继续当前会话" aria-label="在终端继续当前会话" aria-haspopup="dialog" aria-controls="cliResumeDialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="m6 8 4 4-4 4m7 0h5"/></svg></button><button id="renameThread" class="fork-thread" type="button" title="重命名会话" aria-label="重命名会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button><button id="pinThread" class="fork-thread pin-thread" type="button" hidden aria-pressed="false" title="置顶会话" aria-label="置顶会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button><button id="forkThread" type="button" class="fork-thread" title="从当前会话分叉" aria-label="从当前会话分叉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10M6 15c0-7 12-2 12-8"/></svg></button><button id="deleteThread" type="button" class="fork-thread delete-thread" title="删除会话" aria-label="删除会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button></div><div class="chat-meta"><div id="threadProject" class="chat-subtitle">从左侧打开 Codex 任务</div><span id="threadActivity" class="thread-activity hidden"></span></div></div><button id="runningSummary" aria-haspopup="dialog" class="running-summary notifications" type="button" aria-live="polite" aria-label="最近会话"><svg class="recent-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span id="runningLabel"></span><span id="notificationCount" class="notification-count hidden" aria-hidden="true"></span></button></header>
 
     <div id="forwardSelectionBar" class="hidden" role="region" aria-label="选择要转发的消息"><span id="forwardSelectionCount" aria-live="polite"></span><button id="forwardSelectionCancel" class="secondary" type="button">取消多选</button><button id="forwardSelectionNext" class="primary" type="button">选好了，下一步</button></div>
     <div id="history" class="history"><div id="empty" class="empty"><strong>继续你的 Codex 工作</strong>打开一条会话，继续你的下一步。</div><button id="older" class="secondary older hidden" type="button">加载更早的消息</button><div id="messages"></div><div id="live"></div></div>
@@ -2050,12 +2067,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     try{
       localStorage.setItem('workanywhere-workspace-provider',data.provider||'codex');
       localStorage.setItem('workanywhere-desktop-ui',data.desktop_ui?'1':'');
-      const payload=JSON.stringify({provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects]});
+      const payload=JSON.stringify({provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads]});
       if(payload.length<=131072)localStorage.setItem(machineKey('workanywhere-swr-projects'),payload);
     }catch{}
   }
   function persistArchived(){
-    try{const key=machineKey('workanywhere-swr-projects'),saved=JSON.parse(localStorage.getItem(key)||'null');if(saved){saved.archived_projects=[...archivedProjects];localStorage.setItem(key,JSON.stringify(saved))}}catch{}
+    try{const key=machineKey('workanywhere-swr-projects'),saved=JSON.parse(localStorage.getItem(key)||'null');if(saved){saved.archived_projects=[...archivedProjects];saved.pinned_threads=[...pinnedThreads];localStorage.setItem(key,JSON.stringify(saved))}}catch{}
   }
   const formNotices=readActivity('workanywhere-form-notices'),formNoticeSeen=readActivity('workanywhere-form-notice-seen');
   function threadMachineOf(id){return selectedThread?.id===id?(selectedThread._machine??currentMachine):(findThread(id)?.thread._machine??currentMachine)}
@@ -3971,6 +3988,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     $('deleteThread').hidden=cliBridge()||!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
     $('cliResumeButton').hidden=!(cliBridge()||selectedThread?.gemini_original||selectedThread?.cli_resume?.shared_command)||!selectedThread?.cli_resume?.command;
     $('renameThread').hidden=!selectedThread||!(selectedThread.can_rename??(!cliBridge()&&['codex','gemini',undefined,null].includes(selectedThread.provider)));
+    syncPinButton();
     renderQueuedInstructions();
     const running=selectedThread&&isRunning(selectedThread),queued=selectedThread?.queued_count||0;
     const awaiting=Boolean(selectedThread&&formNotices[machineKey('form:'+selectedThread.id)]),approval=selectedThread?.approvals_pending>0;
@@ -4096,12 +4114,14 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   }
   function threadButton(project,thread,showProject=false,toolIcon=false,time=activityTime(thread)){
     const button=document.createElement('button'),name=document.createElement('span'),archived=(thread.title||'').endsWith(archivedSuffix);
-    button.type='button';button.dataset.threadId=thread.id;button.className='thread'+(thread.id===selectedThread?.id?' active':'')+(isRunning(thread)?' running':'')+(archived?' archived':'');
+    const pinKey=threadPinKey(thread,project),pinned=Boolean(pinKey&&pinnedThreads.has(pinKey));
+    button.type='button';button.dataset.threadId=thread.id;if(pinKey)button.dataset.pinKey=pinKey;button.className='thread'+(thread.id===selectedThread?.id?' active':'')+(isRunning(thread)?' running':'')+(archived?' archived':'')+(pinned?' pinned':'');
     // The CLI workspace's rows as they were: the project line only where asked (lists across projects), the tool's icon
     // before the title in a folder (toolIcon). The desktop workspace's rows always name the tool, project and machine.
     const cli=cliBridge(),withContext=!cli||showProject&&!thread.plain_chat&&!project?.plain_chat;
     name.className='thread-name';if(withContext){const context=document.createElement('span'),projectLabel=document.createElement('span'),devName=cli?'':threadMachineLabel(project,thread),projText=(thread.plain_chat||project?.plain_chat)?'普通会话':(project?.name||'');context.className='thread-project';projectLabel.className='thread-project-name';projectLabel.textContent=projText;context.append(providerBadge(project,thread),projectLabel);if(devName){const sep=document.createElement('span'),dev=document.createElement('span');sep.className='thread-device-sep';sep.textContent='·';dev.className='thread-device';dev.textContent=devName;context.append(sep,dev)}name.append(context)}const title=document.createElement('span');title.className='thread-title';title.textContent=archived?thread.title.slice(0,-archivedSuffix.length):thread.title;if(cli&&toolIcon)title.prepend(providerBadge(project,thread));name.append(title);
     const meta=document.createElement('span');meta.className='thread-meta';let state='';
+    if(pinned){const pin=document.createElement('span');pin.className='thread-pin-badge';pin.title='已置顶';pin.setAttribute('aria-hidden','true');pin.innerHTML=pinIconSvg;meta.append(pin)}
     if(time){const stamp=document.createElement('span');stamp.className='thread-time';stamp.dataset.time=String(time);stamp.textContent=relativeTime(time);meta.append(stamp)}
     if(archived){const tag=document.createElement('span');tag.className='thread-archived';tag.textContent='已归档';meta.append(tag)}
     const sourceLabel=({cli:'CLI',plugin:'插件',desktop:'桌面版',web:'CLI',editor:'编辑器'})[thread.session_origin||thread.gemini_origin]||
@@ -4117,7 +4137,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(approval||awaitingReply||isRunning(thread)){const label=document.createElement('span');label.className='task-label';label.textContent=approval?'等你批准':awaitingReply?'待回答':thread.runtime_phase==='waiting'?'等待执行':'运行中'+(thread.queued_count?' · '+thread.queued_count+' 待执行':'');meta.append(label);state='，'+label.textContent}
     if(meta.childNodes.length)name.append(meta);button.append(name);button.title=thread.title;
     if(formNews||(!isRunning(thread)&&isThreadUnread(thread.id,mId))){const dot=document.createElement('span');dot.className='done-dot';dot.textContent='1';dot.title=formNews?'有新消息':'任务已结束，尚未查看';button.append(dot);state='，'+dot.title}
-    button.setAttribute('aria-label',thread.title+(sourceLabel?'，'+sourceLabel:'')+state);
+    button.setAttribute('aria-label',thread.title+(pinned?'，已置顶':'')+(sourceLabel?'，'+sourceLabel:'')+state);
     let hoverTimer=null;
     button.addEventListener('pointerenter',()=>{if(!threadCache.has(thread.id))hoverTimer=setTimeout(()=>prefetchThread(thread.id),70)});
     button.addEventListener('pointerleave',()=>{if(hoverTimer){clearTimeout(hoverTimer);hoverTimer=null}});
@@ -4170,19 +4190,49 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
   // Archived groups wait in one collapsed group at the bottom. The set is the login's whole list, every machine's
   // archiveKey(); it already holds the user's changes on their way to the cloud, which pendingArchive keeps a refresh
   // from undoing meanwhile.
+  const pinIconSvg='<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
+  const pinOutlineSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
   let archivedProjects=new Set(),archivedProjectsOpen=false;const pendingArchive=new Map();
+  let pinnedThreads=new Set();const pendingPin=new Map();
+  function threadPinKey(thread,project){return thread?.id?archiveKey(thread.id,thread._machine??project?._machine??currentMachine):''}
+  function isThreadPinned(thread,project){const key=threadPinKey(thread,project);return Boolean(key&&pinnedThreads.has(key))}
   function applyArchived(list){
     if(!Array.isArray(list))return false;
     const next=new Set(list.filter(key=>!pendingArchive.has(key)));for(const [key,archived] of pendingArchive)if(archived)next.add(key);
     const changed=next.size!==archivedProjects.size||[...next].some(key=>!archivedProjects.has(key));archivedProjects=next;return changed;
   }
+  function applyPinned(list){
+    if(!Array.isArray(list))return false;
+    const next=new Set(list.filter(key=>!pendingPin.has(key)));for(const [key,pinned] of pendingPin)if(pinned)next.add(key);
+    const changed=next.size!==pinnedThreads.size||[...next].some(key=>!pinnedThreads.has(key));pinnedThreads=next;
+    if(changed)syncPinButton();
+    return changed;
+  }
+  function syncPinButton(){
+    const btn=$('pinThread');if(!btn)return;
+    if(!selectedThread){btn.hidden=true;return}
+    const pinned=isThreadPinned(selectedThread,selectedProject);
+    btn.hidden=false;btn.classList.toggle('pinned',pinned);btn.setAttribute('aria-pressed',pinned?'true':'false');
+    btn.title=pinned?'取消置顶':'置顶会话';btn.setAttribute('aria-label',btn.title);
+  }
   // A redraw outside loadProjects() leaves the list fingerprint behind, so the next list redraws as well.
-  function redrawArchive(){projectFingerprint='';renderSidebar()}
+  function redrawArchive(){projectFingerprint='';renderSidebar();syncPinButton()}
+  function projectThreadRow(project,thread,toolIcon=false){
+    const row=document.createElement('div'),button=threadButton(project,thread,false,toolIcon);
+    const key=threadPinKey(thread,project),pinned=Boolean(key&&pinnedThreads.has(key));
+    row.className='thread-item'+(pinned?' pinned':'');row.dataset.threadId=thread.id;if(key)row.dataset.pinKey=key;
+    const pinBtn=document.createElement('button');pinBtn.type='button';pinBtn.className='thread-pin-btn';
+    pinBtn.setAttribute('aria-pressed',pinned?'true':'false');
+    pinBtn.title=pinned?'取消置顶':'置顶会话';pinBtn.setAttribute('aria-label',(pinned?'取消置顶 ':'置顶会话 ')+thread.title);
+    pinBtn.innerHTML=pinned?pinIconSvg:pinOutlineSvg;
+    pinBtn.onclick=event=>{event.preventDefault();event.stopPropagation();if(key)void setPinned(key,!pinnedThreads.has(key))};
+    row.append(button,pinBtn);return row;
+  }
   function populateProjectGroup(group,project){
     if(group._populated)return;group._populated=true;
     // A folder group's cards open each session with its own project, and show the tool instead of the project name.
-    const card=thread=>project.owners?threadButton(project.owners.get(thread.id),thread,false,true):threadButton(project,thread);
-    const threads=project.threads.filter(thread=>!listedAbove(thread)).sort(byRecent);
+    const card=thread=>project.owners?projectThreadRow(project.owners.get(thread.id),thread,true):projectThreadRow(project,thread,false);
+    const threads=project.threads.filter(thread=>!listedAbove(thread)).sort((a,b)=>{const pa=isThreadPinned(a,project.owners?.get(a.id)||project)?1:0,pb=isThreadPinned(b,project.owners?.get(b.id)||project)?1:0;return pb-pa||byRecent(a,b)});
     const limit=expandedProjects.has(project.id)||threads.findIndex(thread=>thread.id===selectedThread?.id)>=groupPreview?threads.length:groupPreview;
     const frag=document.createDocumentFragment();
     if(!project.threads.length&&!$('manageProjects').classList.contains('hidden')){
@@ -4329,31 +4379,64 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(applyArchived(list)||undone)redrawArchive();
     persistArchived();
   }
+  let pinTurn=0;const pinTurns=new Map();
+  async function setPinned(key,pinned){
+    if(!key)return;
+    const previous=pinnedThreads.has(key),turn=++pinTurn;pinTurns.set(key,turn);pendingPin.set(key,pinned);
+    pinnedThreads[pinned?'add':'delete'](key);redrawArchive();
+    let list=null,undone=false;
+    try{list=(await api('/api/codex/pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({thread:key,pinned}),signal:AbortSignal.timeout?.(15000)})).pinned_threads}catch{}
+    if(pinTurns.get(key)===turn){
+      pinTurns.delete(key);pendingPin.delete(key);
+      if(!list){undone=pinnedThreads.has(key)!==previous;pinnedThreads[previous?'add':'delete'](key);showArchiveFailure(pinned?'置顶失败，请重试':'取消置顶失败，请重试')}
+    }
+    if(applyPinned(list)||undone)redrawArchive();
+    persistArchived();
+  }
+  $('pinThread').onclick=()=>{if(!selectedThread)return;const key=threadPinKey(selectedThread,selectedProject);if(key)void setPinned(key,!pinnedThreads.has(key))};
   const projectHead=key=>[...document.querySelectorAll('#projects details.project')].find(group=>group.dataset.projectId===key)?.querySelector('summary');
-  // Desktop: right-click a project row, or press the menu key or Shift+F10 on it. Chrome marks a keyboard menu with
+  const threadRowByPinKey=key=>[...document.querySelectorAll('#projects .thread')].find(btn=>btn.dataset.pinKey===key);
+  // Desktop: right-click a project row or thread row, or press the menu key or Shift+F10 on it. Chrome marks a keyboard menu with
   // button -1; other browsers are caught by the key itself.
   let projectMenu=null,menuKeyAt=0;
   const projectMenuOpen=()=>!$('projectMenu').classList.contains('hidden');
-  function openProjectMenu(head,event){
-    const menu=$('projectMenu'),group=head.parentElement.dataset.projectId,key=head.parentElement.dataset.archiveKey||archiveKey(group),keyboard=event.button!==2||Date.now()-menuKeyAt<1000;
-    projectMenu={group,key,archive:!archivedProjects.has(key)};$('projectMenuItem').textContent=projectMenu.archive?'归档项目':'取消归档';
+  function positionContextMenu(target,event){
+    const menu=$('projectMenu'),keyboard=event.button!==2||Date.now()-menuKeyAt<1000;
     menu.classList.remove('hidden');
-    const width=menu.offsetWidth,height=menu.offsetHeight,row=head.getBoundingClientRect();
+    const width=menu.offsetWidth,height=menu.offsetHeight,row=target.getBoundingClientRect();
     let x=keyboard?row.left+12:event.clientX,y=keyboard?row.bottom+4:event.clientY;
     if(x+width>innerWidth-8)x=Math.max(8,x-width);
     if(y+height>innerHeight-8)y=Math.max(8,(keyboard?row.top-4:y)-height);
     menu.style.left=x+'px';menu.style.top=y+'px';$('projectMenuItem').focus({preventScroll:true});
   }
+  function openProjectMenu(head,event){
+    const group=head.parentElement.dataset.projectId,key=head.parentElement.dataset.archiveKey||archiveKey(group);
+    projectMenu={kind:'project',group,key,archive:!archivedProjects.has(key)};$('projectMenuItem').textContent=projectMenu.archive?'归档项目':'取消归档';
+    positionContextMenu(head,event);
+  }
+  function openThreadMenu(btn,event){
+    const key=btn.dataset.pinKey;if(!key)return;
+    projectMenu={kind:'thread',key,pin:!pinnedThreads.has(key)};$('projectMenuItem').textContent=projectMenu.pin?'置顶会话':'取消置顶';
+    positionContextMenu(btn,event);
+  }
   function closeProjectMenu(focusRow){
     if(!projectMenuOpen())return;
-    $('projectMenu').classList.add('hidden');if(focusRow)projectHead(projectMenu.group)?.focus({preventScroll:true});
+    $('projectMenu').classList.add('hidden');
+    if(focusRow)(projectMenu?.kind==='thread'?threadRowByPinKey(projectMenu.key):projectHead(projectMenu.group))?.focus({preventScroll:true});
   }
-  $('projects').addEventListener('contextmenu',event=>{const head=event.target.closest('details.project>summary');if(!head)return;event.preventDefault();closeSwipe();openProjectMenu(head,event)});
+  $('projects').addEventListener('contextmenu',event=>{
+    const head=event.target.closest('details.project>summary');
+    if(head){event.preventDefault();closeSwipe();openProjectMenu(head,event);return}
+    const btn=event.target.closest('.project .thread-item > button.thread');
+    if(btn&&btn.dataset.pinKey){event.preventDefault();closeSwipe();openThreadMenu(btn,event)}
+  });
   $('projects').addEventListener('keydown',event=>{if(event.key==='ContextMenu'||event.key==='F10'&&event.shiftKey)menuKeyAt=Date.now()});
   $('projectMenuItem').onclick=()=>{
-    const {group,key,archive}=projectMenu;closeProjectMenu(false);void setArchived(key,archive);
+    const item=projectMenu;closeProjectMenu(false);
+    if(item?.kind==='thread'){void setPinned(item.key,item.pin);threadRowByPinKey(item.key)?.focus({preventScroll:true});return}
+    void setArchived(item.key,item.archive);
     // Keep focus on the row, or on the archived group when the row went into it collapsed.
-    const head=projectHead(group);(head?.getClientRects().length?head:$('archivedProjects')?.querySelector('summary'))?.focus({preventScroll:true});
+    const head=projectHead(item.group);(head?.getClientRects().length?head:$('archivedProjects')?.querySelector('summary'))?.focus({preventScroll:true});
   };
   $('projectMenu').addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeProjectMenu(true)}else if(event.key==='Tab')closeProjectMenu(false)});
   window.addEventListener('blur',()=>closeProjectMenu(false));
@@ -4371,24 +4454,42 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     };
     return button;
   }
-  // Phones: slide a project row left to uncover one button. Only touch counts; vertical moves stay the browser's scroll.
+  // Phones: slide a project row left to uncover 归档, or a thread row left to uncover 置顶. Only touch counts; vertical moves stay the browser's scroll.
   const swipeWidth=88;let swipe=null,swipeOpen=null,swipeEndedAt=0;
-  function swipeTo(head,offset,animate){
-    const group=head.parentElement;
-    if(!group.classList.contains('swiping')){
-      group.classList.add('swiping');const key=group.dataset.archiveKey||archiveKey(group.dataset.projectId),archive=!archivedProjects.has(key),button=document.createElement('button');
-      button.type='button';button.className='project-swipe';button.tabIndex=-1;button.textContent=archive?'归档':'取消归档';
-      button.onclick=event=>{event.preventDefault();closeSwipe();void setArchived(key,archive)};head.append(button);
+  function swipeTo(target,offset,animate){
+    const isThread=target.classList.contains('thread-item');
+    const container=isThread?target:target.parentElement;
+    const mover=isThread?target.querySelector('.thread'):target;
+    if(!container.classList.contains('swiping')){
+      container.classList.add('swiping');
+      const button=document.createElement('button');button.type='button';button.tabIndex=-1;
+      if(isThread){
+        const key=target.dataset.pinKey,pin=!pinnedThreads.has(key);
+        button.className='thread-swipe';button.textContent=pin?'置顶':'取消置顶';
+        button.onclick=event=>{event.preventDefault();event.stopPropagation();swipeEndedAt=0;closeSwipe();if(key)void setPinned(key,pin)};
+        target.append(button);
+      }else{
+        const key=container.dataset.archiveKey||archiveKey(container.dataset.projectId),archive=!archivedProjects.has(key);
+        button.className='project-swipe';button.textContent=archive?'归档':'取消归档';
+        button.onclick=event=>{event.preventDefault();swipeEndedAt=0;closeSwipe();void setArchived(key,archive)};target.append(button);
+      }
     }
-    head.style.transition=animate?'':'none';head.style.transform=offset?'translateX(-'+offset+'px)':'';
+    if(mover){mover.style.transition=animate?'':'none';mover.style.transform=offset?'translateX(-'+offset+'px)':''}
+    if(isThread){
+      const btn=target.querySelector('.thread-swipe');
+      if(btn){btn.style.transition=animate?'':'none';btn.style.setProperty('--swipe',offset+'px')}
+    }
   }
-  function closeSwipe(head=swipeOpen){
-    if(!head)return;if(head===swipeOpen)swipeOpen=null;swipeTo(head,0,true);
-    setTimeout(()=>{if(head!==swipeOpen&&!head.style.transform&&swipe?.head!==head){head.parentElement.classList.remove('swiping');head.querySelector('.project-swipe')?.remove()}},200);
+  function closeSwipe(target=swipeOpen){
+    if(!target)return;if(target===swipeOpen)swipeOpen=null;swipeTo(target,0,true);
+    const isThread=target.classList.contains('thread-item');
+    const container=isThread?target:target.parentElement;
+    const mover=isThread?target.querySelector('.thread'):target;
+    setTimeout(()=>{if(target!==swipeOpen&&!mover?.style.transform&&swipe?.head!==target){container.classList.remove('swiping');target.querySelector(isThread?'.thread-swipe':'.project-swipe')?.remove()}},200);
   }
   $('projects').addEventListener('pointerdown',event=>{
-    if(event.pointerType!=='touch'||event.target.closest('.project-swipe'))return;
-    const head=event.target.closest('details.project>summary');
+    if(event.pointerType!=='touch'||event.target.closest('.project-swipe,.thread-swipe,.thread-pin-btn'))return;
+    const head=event.target.closest('details.project>summary')||event.target.closest('.project .thread-item');
     swipe=head?{head,x:event.clientX,y:event.clientY,id:event.pointerId,base:head===swipeOpen?swipeWidth:0,offset:0,active:false}:null;
   });
   $('projects').addEventListener('pointermove',event=>{
@@ -4404,17 +4505,18 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     if(!swipe||event.pointerId!==swipe.id)return;
     const {head,active,offset}=swipe;swipe=null;if(!active)return;
     swipeEndedAt=Date.now();
-    if(type==='pointerup'&&offset>swipeWidth/2){swipeTo(head,swipeWidth,true);swipeOpen=head}else closeSwipe(head);
+    if(type==='pointerup'&&offset>swipeWidth/2){if(swipeOpen&&swipeOpen!==head)closeSwipe();swipeTo(head,swipeWidth,true);swipeOpen=head}else closeSwipe(head);
   });
   // A slide is not a tap, and a tap on the open row only closes it.
   $('projects').addEventListener('click',event=>{
-    const head=event.target.closest('details.project>summary');if(!head||event.target.closest('.project-swipe'))return;
-    if(head===swipeOpen){event.preventDefault();closeSwipe()}else if(Date.now()-swipeEndedAt<400)event.preventDefault();
-  });
+    const target=event.target.closest('details.project>summary')||event.target.closest('.project .thread-item');
+    if(!target||event.target.closest('.project-swipe,.thread-swipe,.thread-pin-btn'))return;
+    if(target===swipeOpen){event.preventDefault();event.stopPropagation();closeSwipe()}else if(Date.now()-swipeEndedAt<400){event.preventDefault();event.stopPropagation()}
+  },true);
   $('projects').addEventListener('scroll',()=>{closeProjectMenu(false);closeSwipe()},{passive:true});
   document.addEventListener('pointerdown',event=>{
     if(projectMenuOpen()&&!event.target.closest('#projectMenu'))closeProjectMenu(false);
-    if(swipeOpen&&!event.target.closest('.project-swipe')&&event.target.closest('summary')!==swipeOpen)closeSwipe();
+    if(swipeOpen&&!event.target.closest('.project-swipe,.thread-swipe')&&event.target.closest('summary,.thread-item')!==swipeOpen)closeSwipe();
   });
   $('sessionSearch').addEventListener('keydown',event=>{if(event.key==='Escape'&&$('sessionSearch').value){event.preventDefault();$('sessionSearch').value='';renderSidebar()}});
   function renderUsage(payload,provider=selectedThread?.provider||(workspaceProvider==='multi'?activeProvider:workspaceProvider)){
@@ -4560,7 +4662,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         const savedProj=JSON.parse(localStorage.getItem(machineKey('workanywhere-swr-projects',mId))||'null');
         if(Array.isArray(savedProj?.projects)){
           machinePayloads.set(mId,{data:savedProj,projects:tagMachineProjects(mId,savedProj),offline:false,cached:true});
-          applyArchived(savedProj.archived_projects);
+          applyArchived(savedProj.archived_projects);applyPinned(savedProj.pinned_threads);
           if(mId===currentMachine||!anyData)anyData=savedProj;
         }
       }
@@ -4837,12 +4939,12 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
         // adoptMachines moved to another machine: this answer is the old machine's, so it is dropped and the new one read.
         if(epoch!==machineEpoch){queueSync({projects:true});return}
         machinePayloads.set(currentMachine,{data,projects:next,offline:false,cached:false});configureWorkspace(data);
-        applyArchived(data.archived_projects);persistWorkspaceSnapshot(data);
+        applyArchived(data.archived_projects);applyPinned(data.pinned_threads);persistWorkspaceSnapshot(data);
         updateActivity(next);
         // The set of archived groups is part of the fingerprint: another device can archive a group, and a task can empty one.
         // The CLI workspace lists the picked tool's folders, so the fingerprint splits the same groups the sidebar shows.
         const scopedNext=cliMode()?next.filter(p=>p.provider===activeProvider):next;
-        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.session_origin,t.gemini_origin,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length]);
+        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.session_origin,t.gemini_origin,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length,[...pinnedThreads].sort()]);
         changed=fingerprint!==projectFingerprint;projects=next;projectFingerprint=fingerprint;const machineName=connectionLabel(data.device);setConnection(machineName?machineName+' 已连接':'电脑已连接','online');
       }else{
         let anyOk=false,primaryData=null,lastErr=null;
@@ -4852,14 +4954,14 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
             anyOk=true;
             const data=res.value.data;
             if(namesVersion===machineNamesVersion&&Array.isArray(data.machines))adoptMachines(data.machines,data.machine);
-            applyArchived(data.archived_projects);
+            applyArchived(data.archived_projects);applyPinned(data.pinned_threads);
             const tagged=tagMachineProjects(id,data);
             machinePayloads.set(id,{data,projects:tagged,offline:false,cached:false});
             updateActivity(tagged,id);
             const st=activityStateFor(id);
             machineNotes.set(id,{running:tagged.reduce((c,p)=>c+p.threads.filter(isRunning).length,0),unread:Object.keys(st.unread).length});
             try{
-              const payload=JSON.stringify({provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects]});
+              const payload=JSON.stringify({provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads]});
               if(payload.length<=131072)localStorage.setItem(machineKey('workanywhere-swr-projects',id),payload);
             }catch{}
             if(id===currentMachine||!primaryData)primaryData=data;
@@ -4870,7 +4972,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
             machineNotes.set(id,{offline:true});
             if(namesVersion===machineNamesVersion&&Array.isArray(res.reason?.data?.machines))adoptMachines(res.reason.data.machines,res.reason.status===404?null:res.reason.data.machine);
             // The cloud answers with the archive even while the computer is offline; drawn at once, as the CLI does.
-            if(applyArchived(res.reason?.data?.archived_projects)){persistArchived();if(projects.length)redrawArchive()}
+            if(applyArchived(res.reason?.data?.archived_projects)||applyPinned(res.reason?.data?.pinned_threads)){persistArchived();if(projects.length)redrawArchive()}
           }
         }
         const afterIds=activeMachineIds().filter(id=>!ids.includes(id));
@@ -4881,7 +4983,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
             if(res.status==='fulfilled'){
               anyOk=true;
               const data=res.value.data;
-              applyArchived(data.archived_projects);
+              applyArchived(data.archived_projects);applyPinned(data.pinned_threads);
               const tagged=tagMachineProjects(id,data);
               machinePayloads.set(id,{data,projects:tagged,offline:false,cached:false});
               updateActivity(tagged,id);
@@ -4905,7 +5007,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
           [...selectedProviders].sort(),
           projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.session_origin,t.gemini_origin,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
           splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>projectArchiveKey(p)).sort(),
-          projects.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0)
+          projects.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),
+          [...pinnedThreads].sort()
         ]);
         changed=fingerprint!==projectFingerprint;projectFingerprint=fingerprint;
         const machineName=connectionLabel(primaryData?.device||'');
@@ -4937,7 +5040,7 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
       // CLI workspace: a 404 from the machine still on screen (a relayed device just removed) is retried after a pause, like an offline one.
       // The cloud answers with the archive even while the computer is offline.
       if(error.data?.providers)configureWorkspace(error.data);
-      if(applyArchived(error.data?.archived_projects)&&projects.length){persistArchived();redrawArchive()}
+      if((applyArchived(error.data?.archived_projects)||applyPinned(error.data?.pinned_threads))&&projects.length){persistArchived();redrawArchive()}
       setConnection(offlineMachineText(),'offline');renderMachineSwitch();
       if(!background&&!projects.length)$('projects').textContent=cliMode()?'电脑未连接。':'打开装有 Codex 的电脑后点击刷新。';
       retrySync({projects:true})}
