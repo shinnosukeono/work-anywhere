@@ -81,6 +81,39 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       return {ctx, page, errors};
     }
 
+    // The list toggle stays beside the list or at the left edge, even when the chats swap.
+    async function checkList(page, expanded, leftPane=page) {
+      const toggle=page.locator('#sidebarToggle'), sidebar=page.locator('.sidebar');
+      assert.equal(await sidebar.isVisible(),expanded);
+      assert.equal(await toggle.getAttribute('aria-expanded'),String(expanded));
+      assert.equal(await toggle.getAttribute('aria-label'),expanded?'收起列表':'展开列表');
+      assert((await toggle.innerText()).includes(expanded?'收起':'展开'));
+      const edge=expanded?(await sidebar.boundingBox()).width:0;
+      const button=await toggle.boundingBox(), heading=await leftPane.locator('#primaryPane .chat-heading').boundingBox();
+      assert(button&&button.x>=edge&&button.x<=edge+16,'button beside list or viewport edge');
+      assert(button.x+button.width<=heading.x,'list toggle must not cover the left title');
+    }
+
+    // The collapsed state survives reload without hiding the phone's navigation.
+    {
+      const {ctx,page,errors}=await openPage({width:1280,height:800});
+      await checkList(page,true);
+      await page.click('#sidebarToggle');
+      await checkList(page,false);
+      await page.reload();
+      await page.waitForSelector('details.project',{state:'attached'});
+      await checkList(page,false);
+      await page.setViewportSize({width:390,height:844});
+      assert(await page.locator('.sidebar').isVisible());
+      assert(!await page.locator('#sidebarToggle').isVisible());
+      await page.setViewportSize({width:780,height:740});
+      await checkList(page,false);
+      await page.click('#sidebarToggle');
+      await checkList(page,true);
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+    }
+
     // 1. Desktop (1440x900): sidebar resize, collapse, split toggle, quick pick, send, drag split ratio, swap, promote, Alt+Click, context menu
     {
       const {ctx, page, errors} = await openPage({width: 1440, height: 900});
@@ -106,8 +139,14 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       assert(Math.abs(sideReset - sideBefore) <= 2, 'dblclick resets sidebar to default: ' + sideReset + ' vs ' + sideBefore);
 
       // Collapse sidebar via button and expand via Ctrl+B
+      await checkList(page,true);
+      if(process.env.SPLIT_SHOT_DIR){
+        fs.mkdirSync(process.env.SPLIT_SHOT_DIR, {recursive:true});
+        await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/list.png',clip:{x:0,y:0,width:1440,height:160}});
+      }
       await page.click('#sidebarToggle');
-      assert.equal(await page.locator('.sidebar').isVisible(), false, 'sidebar collapsed');
+      await checkList(page,false);
+      if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/collapsed.png',clip:{x:0,y:0,width:1440,height:160}});
       await page.keyboard.press('Control+b');
       assert.equal(await page.locator('.sidebar').isVisible(), true, 'Ctrl+B expands sidebar');
 
@@ -164,15 +203,26 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         await page.setViewportSize({width,height:768});
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
         if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/desktop-'+width+'.png',animations:'disabled'});
+        await checkList(page,true);
         for(const control of [page.locator('#send'),right.locator('#send'),right.locator('#splitClose')]){
           const rect=await control.boundingBox();
           assert(rect&&rect.x>=0&&rect.x+rect.width<=width,'control overflows '+width+': '+JSON.stringify(rect));
         }
       }
-      await page.setViewportSize({width:1440,height:900});
       await right.locator('#reply').fill('unsent secondary');
       await right.locator('#splitSwap').click();
       assert((await page.locator('#splitPane').boundingBox()).x<(await page.locator('#primaryPane').boundingBox()).x);
+      await checkList(page,true,right);
+      await right.locator('#reply').press('Control+b');
+      await checkList(page,false,right);
+      await right.locator('#reply').press('Meta+b');
+      await checkList(page,true,right);
+      await page.click('#sidebarToggle');
+      await checkList(page,false,right);
+      await page.click('#sidebarToggle');
+      await checkList(page,true,right);
+      assert.equal(await page.evaluate(()=>activePane),'split');
+      await page.setViewportSize({width:1440,height:900});
       assert.equal(await right.locator('#reply').inputValue(),'unsent secondary');
       assert.equal(await page.inputValue('#reply'),'unsent primary');
       await right.locator('#splitSwap').click();
@@ -283,7 +333,17 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     }
     // Even a phone with a wide landscape viewport has no split commands.
     {
-      const {ctx,page,errors}=await openPage({width:932,height:430},()=>localStorage.setItem('workanywhere-split-open','1'),false,true);
+      const {ctx,page,errors}=await openPage({width:932,height:430},()=>{
+        localStorage.setItem('workanywhere-split-open','1');
+        localStorage.setItem('workanywhere-sidebar-collapsed','1');
+      },false,true);
+      assert(await page.locator('.sidebar').isVisible());
+      await page.locator('details.project').first().locator('> summary').click();
+      await page.locator('details.project .thread[data-thread-id="'+tid(1)+'"]').first().click();
+      await page.waitForSelector('[data-message-id="p2"]');
+      assert(!await page.locator('#sidebarToggle').isVisible());
+      await page.click('#back');
+      assert(await page.locator('.sidebar').isVisible());
       assert(!await page.locator('#splitToggle').isVisible());
       assert(!await page.evaluate(()=>desktopSplit()));
       assert.equal(await page.locator('#splitWindow').count(),0);
