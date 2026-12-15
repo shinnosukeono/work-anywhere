@@ -12,6 +12,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'services/bridge'))
 import gemini_links as links
+import session_policy
 import native_sessions as native
 
 
@@ -54,10 +55,10 @@ class Links(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         return rows[0]
 
-    def test_auto_discovery_same_files_and_origin_on_refresh(self):
-        for _ in range(2):
-            self.assertTrue(links.expose(self.home, self.scan()))
+    def test_legacy_links_guard_the_same_cli_file_on_refresh(self):
         for path in (self.name, self.brain):
+            (self.editor / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.editor / path).symlink_to(self.cli / path)
             self.assertTrue((self.cli / path).samefile(self.editor / path))
         self.add(self.editor, links.EDITOR, 'CASCADE_RUN_STATUS_RUNNING')
         row = self.scan()
@@ -71,39 +72,74 @@ class Links(unittest.TestCase):
         self.assertFalse(self.scan()['external_active'])
         links.check_editor_idle(self.home, self.sid)
 
-    def test_cli_summary_mirrored_before_first_link(self):
-        self.add(self.editor, links.CLI)
-        self.assertTrue(links.expose(self.home, self.scan()))
-        self.assertEqual(self.scan()['gemini_origin'], 'cli')
+    def test_refresh_never_links_cli_into_the_editor_store(self):
+        from test_claude_bridge import BridgeTests
+        case = BridgeTests()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        bridge = case.bridge
+        bridge.MULTI = bridge.GEMINI = True
+        bridge.CONFIG['gemini_editor_sync'] = True
+        with patch.object(native, 'discover', return_value=[]):
+            bridge.refresh_native()
+            bridge.refresh_native()
+        self.assertIn(self.sid, bridge.STATE['threads'])
+        for path in (self.name, self.brain):
+            self.assertFalse((self.editor / path).is_symlink())
+            self.assertFalse((self.editor / path).exists())
 
-    def test_never_replace_existing_database_or_incomplete_editor_record(self):
-        db = self.editor / self.name
-        db.write_bytes(b'other conversation')
-        self.assertFalse(links.expose(self.home, self.scan()))
-        self.assertEqual(db.read_bytes(), b'other conversation')
-        db.unlink()
+    def test_plugin_metadata_without_generation_table(self):
         self.add(self.editor, links.EDITOR)
-        self.assertFalse(links.expose(self.home, self.scan()))
-        self.assertFalse((self.editor / self.brain).exists())
+        self.sql(self.cli, 'DELETE FROM conversation_summaries')
+        with closing(sqlite3.connect(self.editor / self.name)) as db:
+            db.execute('CREATE TABLE trajectory_meta (source INTEGER)')
+            db.execute('INSERT INTO trajectory_meta VALUES (22)')
+            db.commit()
+        self.assertEqual(links.origin(self.editor / self.name), 'plugin')
+        self.assertEqual(native.gemini_discover(), [])
+        self.assertEqual(links.origin(self.home / 'missing.db', 22), 'plugin')
 
-    def test_skip_busy_or_changed_since_scan_and_invalid_ids(self):
+    def test_windows_and_standalone_hide_persisted_plugins_and_skip_pending_jobs(self):
+        import gemini_provider
+        import gemini_standalone_bridge
         row = self.scan()
-        self.sql(self.cli, 'UPDATE conversation_summaries SET not_fully_idle=1')
-        self.assertFalse(links.expose(self.home, row))
-        self.sql(self.cli, 'UPDATE conversation_summaries SET not_fully_idle=0')
-        self.assertFalse(links.expose(self.home, dict(row, native_id='../escape')))
-        self.assertFalse(links.expose(self.home, dict(row, external_active=True)))
-        self.assertFalse((self.editor / self.name).exists())
+        for module, cls in [(gemini_provider, gemini_provider.GeminiProvider),
+                            (gemini_standalone_bridge, gemini_standalone_bridge.GeminiBridge)]:
+            path = self.home / (module.__name__ + '.json')
+            old = dict(row, imported=True, gemini_origin='plugin')
+            path.write_text(json.dumps({'threads': {self.sid: old},
+                                        'jobs': {'j': {'thread_id': self.sid, 'status': 'waiting'}}}))
+            cli = dict(row, id='allowed', native_id='allowed', workspace_less=False)
+            other = dict(old, id='other', native_id='other')
+            with patch.object(module, 'STATE_FILE', path), patch.object(gemini_provider, 'is_ready', return_value=True):
+                obj = cls()
+                self.assertNotIn(self.sid, obj.state['threads'])
+                self.assertIsNone(obj._claim_job())
+                with patch.object(obj, '_discover_native', return_value=[old, other, cli]):
+                    obj.refresh_native()
+                    obj.refresh_native()
+                self.assertEqual(set(obj.state['threads']), {'allowed'})
+                saved = json.loads(path.read_text())
+                self.assertNotIn('excluded_jobs', saved)
+                self.assertNotIn('excluded_threads', saved)
+                self.assertNotIn(self.sid, saved['threads'])
+                self.assertFalse(saved['jobs'])
+                self.assertIsNone(cls()._claim_job())
 
-    def test_unwritable_db_link_rolls_back_created_history_link(self):
-        create = Path.symlink_to
-        def conflict(path, src, **kwargs):
-            if path.suffix == '.db':
-                raise FileExistsError()
-            create(path, src, **kwargs)
-        with patch.object(Path, 'symlink_to', conflict):
-            self.assertFalse(links.expose(self.home, self.scan()))
-        self.assertFalse((self.editor / self.brain).is_symlink())
+    def test_upgrade_removes_archived_plugin_copy_and_queue_without_touching_source(self):
+        path = self.editor / self.name
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute('CREATE TABLE trajectory_meta (source INTEGER)')
+            db.execute('INSERT INTO trajectory_meta VALUES (22)')
+        before = path.read_bytes()
+        state = {'threads': {}, 'jobs': {},
+                 'excluded_threads': {'old': {'id': 'old', 'provider': 'gemini', 'imported': True,
+                                              'native_path': str(path), 'desktop_only': True, 'messages': ['old content']}},
+                 'excluded_jobs': {'job': {'thread_id': 'old', 'status': 'waiting', 'input_text': 'queued'}}}
+        self.assertEqual(session_policy.select_native(state)[1], {'old'})
+        self.assertEqual(state, {'threads': {}, 'jobs': {}})
+        self.assertEqual(session_policy.select_native(state)[1], set())
+        self.assertEqual(path.read_bytes(), before)
 
     def test_source_from_first_generation_even_after_switching(self):
         path = self.editor / self.name

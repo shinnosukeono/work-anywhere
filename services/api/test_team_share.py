@@ -181,7 +181,7 @@ class TeamShareTests(unittest.TestCase):
                             "provider": "claude",
                             "plain_chat": True,
                             "threads": [{"id": guest_tid, "title": "guest cc chat",
-                                         "can_queue_codex": True, "codex_local_state": "queued", "can_check_codex_settings": True,
+                                         "can_queue_codex": True, "codex_terminal": True, "codex_local_state": "queued", "can_check_codex_settings": True,
                                          "cli_resume": {"command": "cd /host/private && codex resume local-id"}}],
                         })
                     return self._send(200, {
@@ -268,7 +268,7 @@ class TeamShareTests(unittest.TestCase):
                     self.assertEqual(len(g_data2["projects"]), 1)
                     self.assertEqual([t["id"] for t in g_data2["projects"][0]["threads"]], [guest_tid])
                     self.assertNotIn("secret-host-repo", json.dumps(g_data2))
-                    for key in ("cli_resume", "can_queue_codex", "codex_local_state", "can_check_codex_settings"):
+                    for key in ("cli_resume", "can_queue_codex", "codex_terminal", "codex_local_state", "can_check_codex_settings"):
                         self.assertNotIn(key, g_data2["projects"][0]["threads"][0])
                     with self.assertRaises(urllib.error.HTTPError) as denied:
                         req_json("wanli", f"/api/codex/threads/{guest_tid}/turns?machine={share['machine_id']}",

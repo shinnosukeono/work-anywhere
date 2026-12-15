@@ -157,7 +157,7 @@
     .thread-meta{grid-column:2;display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.4;color:var(--muted);white-space:nowrap}
     .thread.active .thread-meta,.thread.active .thread-project,.thread.active .thread-provider{color:inherit}
     .thread.active .thread-title{font-weight:500}
-    .thread-archived,.thread-desktop{padding:0 7px;border-radius:999px;background:var(--surface-strong);color:var(--ink-2);font-size:11px;line-height:18px}
+    .thread-archived{padding:0 7px;border-radius:999px;background:var(--surface-strong);color:var(--ink-2);font-size:11px;line-height:18px}
     .thread.archived .thread-title{color:var(--muted)}
     .thread-project{grid-column:1/-1;display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;color:var(--muted);letter-spacing:.01em}
     .thread-provider{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--ink-2)}
@@ -168,7 +168,7 @@
     .thread-device-sep{flex:none;opacity:.65}
     .thread-device{flex:none;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .project-device{flex:none;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:400;color:var(--muted)}
-    .thread-project .thread-desktop{flex:none;line-height:16px}
+
     .thread.running .thread-title{font-weight:500}
     .task-label{display:inline-flex;align-items:center;gap:5px;padding:0 8px 0 7px;border-radius:999px;background:var(--ok-soft);font-size:11px;font-weight:600;line-height:20px;white-space:nowrap;flex:none;color:var(--ok)}
     .task-label:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok-dot);animation:stream-pulse 1.2s ease-in-out infinite}
@@ -1812,8 +1812,8 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     <div id="composerWrap" class="composer-wrap hidden">
 
       <div id="modelStatus" class="model-status hidden" role="status"></div>
-      <div id="handoffNote" class="handoff-note hidden" role="note"><span id="handoffText"></span><button id="openContinuation" class="hidden" type="button">打开接续的会话</button><button id="importFullContinuation" class="hidden" type="button">完整导入原会话并发送</button></div>
-      <div id="terminalNote" class="handoff-note hidden" role="note">这条会话正在电脑上的终端或编辑器里运行，等它结束后才能从网页续聊。输入框里的内容会保留。</div><div id="localNote" class="handoff-note hidden" role="note">这条会话在电脑上的终端或 VS Code 里也开着。在网页上继续聊没问题；回到电脑后请重新打开它，才能看到网页上的对话。</div>
+      <div id="handoffNote" class="handoff-note hidden" role="note"><span id="handoffText"></span><button id="openContinuation" class="hidden" type="button">打开接续的会话</button></div>
+      <div id="terminalNote" class="handoff-note hidden" role="note">这条会话正在终端里运行，等它结束后才能从网页续聊。输入框里的内容会保留。</div><div id="localNote" class="handoff-note hidden" role="note">其他窗口也打开了这条会话。网页会使用独立 CLI 继续执行，请避免同时发送。</div>
       <div id="composeError" class="compose-error hidden" role="alert"></div><div id="queuedInstructions" class="queued-instructions hidden" aria-label="排队中的指令" aria-live="polite"></div>
       <div id="compactStatus" class="model-status hidden" role="status">正在压缩上下文…</div>
       <div id="slashMenu" class="slash-menu hidden" role="listbox" aria-label="会话快捷指令"></div>
@@ -2511,6 +2511,11 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     const node=$('connection');node.hidden=false;node.className='status offline';node.textContent='登录已失效，正在打开登录页…';
     location.replace('/login');
   }
+  // Older bridges and saved workspace snapshots can still include extension threads.
+  function supportedThread(thread){
+    const origin=thread?.session_origin||thread?.gemini_origin;
+    return !thread?.desktop_only&&!thread?.gemini_original&&(!origin||origin==='cli'||origin==='web');
+  }
   async function api(path,options={}){
     if(authRedirecting)throw Object.assign(new Error('请重新登录'),{auth:true,status:401});
     // Bound read requests so a lost connection cannot leave a sync lane busy.
@@ -2528,7 +2533,11 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
       // Any 401 means the login is gone: our Nginx adds X-WorkAnywhere-Login-Page, the admin's answers with plain HTML.
       if(response.status===401){requireLogin();throw Object.assign(new Error('请重新登录'),{auth:true,status:401})}
       const data=await response.json(),dropped=stale();if(dropped)throw dropped;
-      if(!response.ok){const error=new Error(data.error||'请求失败');error.status=response.status;error.data=data;throw error}return data;
+      if(!response.ok){const error=new Error(data.error||'请求失败');error.status=response.status;error.data=data;throw error}
+      if(path==='/api/codex/projects'&&Array.isArray(data?.projects)){
+        for(const project of data.projects)if(Array.isArray(project.threads))project.threads=project.threads.filter(supportedThread);
+      }
+      return data;
     }catch(error){if(error.auth)throw error;if(controller?.suspended)throw Object.assign(new Error('页面恢复后重新读取'),{stale:true});if(error.stale)throw error;const dropped=stale();if(dropped)throw dropped;if(controller?.signal.aborted)throw new Error('请求超时，请检查网络后重试');throw error}
     finally{if(timeout!==null)clearTimeout(timeout);machineRequests.delete(controller);activeReadRequests.delete(controller)}
   }
@@ -4187,7 +4196,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     // Renaming follows the bridge's capability; older desktop bridges retain their existing controls.
     $('forkThread').hidden=cliBridge()?!(localCodex()&&canContinueCodex()):!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
     $('deleteThread').hidden=cliBridge()||!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
-    $('cliResumeButton').hidden=!(cliBridge()||selectedThread?.gemini_original||selectedThread?.cli_resume?.shared_command)||!selectedThread?.cli_resume?.command;
+    $('cliResumeButton').hidden=!(cliBridge()||selectedThread?.cli_resume?.shared_command)||!selectedThread?.cli_resume?.command;
     $('renameThread').hidden=!selectedThread||!(selectedThread.can_rename??(!cliBridge()&&['codex','gemini',undefined,null].includes(selectedThread.provider)));
     syncPinButton();
     renderQueuedInstructions();
@@ -4199,9 +4208,6 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     $('threadActivity').classList.toggle('hidden',!approval&&!awaiting&&!running&&!queued&&!gText);
     refreshComposerMode();scheduleFoldCommands();
   }
-  // agy cannot resume a conversation saved by the Antigravity desktop app, so the composer
-  // starts a new web session that carries it on instead of replying in place.
-  const desktopBusyReason='编辑器正在运行，等它结束后再在网页继续';
   // 运行中发送 (Settings, CLI workspaces): 排队 (the default) keeps a message sent while a turn runs until the turn ends;
   // 直接插入 puts it into that turn, as the official CLIs do. agy runs every message as a turn of its own, so Gemini always queues.
   const runningSendKey='workanywhere-running-send',sendModeKey='workanywhere-send-mode',fastDeliveryKey='workanywhere-fast-delivery';
@@ -4224,8 +4230,8 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     return Boolean(thread&&cliMode()&&!thread.desktop_only&&!thread.external_active&&(isRunning(thread)||thread.queued_count));
   }
   function localCodex(thread=selectedThread){
-    // A native bridge can serve either layout. Only the owner gets this capability.
-    return cliMode()&&thread?.provider==='codex'&&thread.can_queue_codex===true;
+    // Older bridges advertised a queue for any writer, including VS Code.
+    return cliMode()&&thread?.provider==='codex'&&thread.can_queue_codex===true&&thread.codex_terminal===true;
   }
   function canContinueCodex(){
     return cliBridge()&&selectedThread?.provider==='codex'&&selectedThread.can_fork_codex===true&&
@@ -4234,46 +4240,34 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
   function refreshComposerMode(){
     const local=localCodex(),localState=selectedThread?.codex_local_state;
     const codexHandoff=!local&&canContinueCodex();
-    const original=selectedThread?.gemini_original===true;
-    const handoff=Boolean(selectedThread?.desktop_only)&&!original,terminal=!handoff&&!local&&(original||cliMode())&&Boolean(selectedThread?.external_active);
-    // While the desktop app works on it, a web session would be a second agent in the same folder.
-    const desktopBusy=handoff&&cliBridge()&&Boolean(selectedThread.external_active),continuation=(handoff||codexHandoff||local)&&cliBridge()?latestContinuation(selectedThread.id):null;
-    const nativeImport=handoff&&cliBridge()&&selectedThread.native_import_available;
-    const legacyImport=nativeImport&&continuation&&!continuation.thread.native_import;
-    const app=selectedThread?.gemini_origin==='plugin'?'VS Code 插件':selectedThread?.gemini_origin==='desktop'?'桌面版':'编辑器';
-    const origin='这条会话来自 '+app+'。'+(nativeImport?'':'网页不能直接续接。');
-    $('handoffText').textContent=desktopBusy?desktopBusyReason+'。'+origin+'输入框里的内容会保留。':origin+(continuation?'它已有可在网页和 CLI 继续的会话，直接发送会接着已有会话；也可以先打开查看。':'写下要接着做的事，点「在网页继续」会在同一项目新开一个网页会话，并让 Gemini 先读这段对话的记录。');
-    if(nativeImport&&!desktopBusy)$('handoffText').textContent=continuation
-      ?(legacyImport?'直接发送会继续已有接续。若要从桌面原始完整历史重新开始，请输入下一步，再点「完整导入原会话并发送」；已有接续会保留。':'完整历史已导入，直接发送会继续已有网页 / CLI 会话。')
-      :'输入下一步，点「在网页继续」会完整导入原来的历史和工具记录，再继续执行。原记录会保留。';
+    const codexLocked=!local&&!codexHandoff&&selectedThread?.provider==='codex'&&selectedThread.local_open;
+    const terminal=!local&&cliMode()&&Boolean(selectedThread?.external_active);
+    const continuation=(codexHandoff||local)&&cliBridge()?latestContinuation(selectedThread.id):null;
+    $('handoffText').textContent='';
     if(codexHandoff)$('handoffText').textContent='原窗口仍开着。可以带着历史在新分支继续，后续消息各自独立。关闭原窗口后也能在原会话继续。';
     if(local||localState){
       const status={sending:'正在发送到本地',checking:'正在确认送达，请勿重复发送',queued:'已排队，等待本地处理',inProgress:'本地正在执行'};
-      $('handoffText').textContent=!local?'请在电脑上重新打开原会话，确认消息状态。':
+      $('handoffText').textContent=!local?'正在核对原终端的执行结果，请勿重复发送。':
         status[localState]||(selectedThread.external_active?'本地正在执行，新消息将排队':'');
     }
-    if(original&&!terminal)$('handoffText').textContent='直接续写编辑器原会话。请等本轮结束后，再在 VS Code 或桌面应用中重新打开。';
-    const showHandoff=(original&&!terminal)||handoff||codexHandoff||continuation||((local||localState)&&$('handoffText').textContent);
+    const showHandoff=codexHandoff||continuation||((local||localState)&&$('handoffText').textContent);
     $('handoffNote').classList.toggle('hidden',!showHandoff);
-    $('importFullContinuation').classList.toggle('hidden',!legacyImport||desktopBusy);
-    $('importFullContinuation').disabled=directBusy;
     $('openContinuation').classList.toggle('hidden',!continuation);
     $('terminalNote').classList.toggle('hidden',!terminal);
-    $('localNote').classList.toggle('hidden',local||localState||codexHandoff||handoff||terminal||!cliMode()||!selectedThread?.local_open);
-    $('localNote').textContent=selectedThread?.provider==='codex'?'这条 Codex 会话在电脑上的 VS Code 里开着，Codex 不允许两边同时打开同一个会话。请先在电脑上关掉它，再从网页继续。':'这条会话在电脑上的终端或 VS Code 里也开着。在网页上继续聊没问题；回到电脑后请重新打开它，才能看到网页上的对话。';
+    $('localNote').classList.toggle('hidden',local||localState||codexHandoff||terminal||!cliMode()||!selectedThread?.local_open);
+    $('localNote').textContent=selectedThread?.provider==='codex'?'其他程序正在使用这条 Codex 会话。请等任务结束并退出原会话，再从网页继续。':'其他窗口也打开了这条会话。网页会使用独立 CLI 继续执行，请避免同时发送。';
     // Like the official apps: while a web task runs, an empty box's button stops it; with text it sends into the turn (or
     // queues, see runningSend), and a small stop button stays beside it.
     // Only a confirmed current-turn target can send an interrupt; other running sessions explain their capability limit.
     // 停止.
     const desktopUi=document.documentElement.classList.contains('desktop-multi');
     const busy=composerBusy(),running=Boolean(selectedThread&&isRunning(selectedThread)&&selectedThread.runtime_phase!=='waiting'),canStop=running&&selectedThread?.can_stop_current===true&&Boolean(selectedThread.interrupt_control),stop=canStop&&!$('reply').value.trim()&&!composerAttachments().length;
-    $('send').disabled=terminal||desktopBusy||directBusy||(!local&&Boolean(localState))||((codexHandoff||local)&&forkBusy)||(!stop&&draftDiskLoads.get(imageDraftKey())==='loading')||composerAttachments().some(image=>!image.data)||(stop&&stopBusy);$('send').dataset.mode=stop?'stop':'';
-    $('send').title=desktopBusy?desktopBusyReason:'';
+    $('send').disabled=Boolean(codexLocked)||terminal||directBusy||(!local&&Boolean(localState))||((codexHandoff||local)&&forkBusy)||(!stop&&draftDiskLoads.get(imageDraftKey())==='loading')||composerAttachments().some(image=>!image.data)||(stop&&stopBusy);$('send').dataset.mode=stop?'stop':'';
     $('stop').classList.toggle('hidden',local||localState||!running||stop);$('stop').disabled=stopBusy;
     $('stop').title=canStop?'只停止当前轮次，保留排队消息和草稿':selectedThread?.stop_reason||'当前桥接无法确认中断目标，请同步状态或在原窗口停止';
     $('stop').setAttribute('aria-label',canStop?'停止当前轮次':$('stop').title);
-    $('send').textContent=local?(isRunning(selectedThread)?'排队发送':'发送'):codexHandoff?(forkBusy?'接续中…':'在网页接续'):handoff?(continuation?'继续会话':'在网页继续'):terminal?'终端运行中':stop?'■ 停止':busy&&!desktopUi&&!steersInto(selectedThread)?'排队发送':'发送';
-    $('reply').placeholder=handoff?'输入要接着做的事…':isCodexThread()?'输入下一步，或输入 / 查看指令':'输入下一步…';
+    $('send').textContent=local?(isRunning(selectedThread)?'排队发送':'发送'):codexHandoff?(forkBusy?'接续中…':'在网页接续'):terminal?'终端运行中':stop?'■ 停止':busy&&!desktopUi&&!steersInto(selectedThread)?'排队发送':'发送';
+    $('reply').placeholder=isCodexThread()?'输入下一步，或输入 / 查看指令':'输入下一步…';
     renderCompactStatus();
   }
   // In the CLI workspace, short of room in the composer's row, things give way in turn until the model name is whole: text first (the rings'
@@ -4334,20 +4328,11 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     if(pinned){const pin=document.createElement('span');pin.className='thread-pin-badge';pin.title='已置顶';pin.setAttribute('aria-hidden','true');pin.innerHTML=pinIconSvg;meta.append(pin)}
     if(time){const stamp=document.createElement('span');stamp.className='thread-time';stamp.dataset.time=String(time);stamp.textContent=relativeTime(time);meta.append(stamp)}
     if(archived){const tag=document.createElement('span');tag.className='thread-archived';tag.textContent='已归档';meta.append(tag)}
-    const sourceLabel=({cli:'CLI',plugin:'插件',desktop:'桌面版',web:'CLI',editor:'编辑器'})[thread.session_origin||thread.gemini_origin]||
-      (thread.desktop_only?'编辑器':'');
-    // A row that names its project has room on that line, which leaves the title its width.
-    if(sourceLabel){
-      const tag=document.createElement('span');
-      tag.className='thread-desktop';tag.textContent=sourceLabel;
-      tag.title=sourceLabel==='编辑器'?'无法区分插件和桌面版':'会话类型为 '+sourceLabel;
-      (withContext?name.firstChild:meta).append(tag);
-    }
     const mId=thread._machine??project?._machine??currentMachine,awaitingReply=awaitsAnswer(thread.id,mId),formNews=hasPendingForm(thread.id,mId),approval=thread.approvals_pending>0;
     if(approval||awaitingReply||isRunning(thread)){const label=document.createElement('span');label.className='task-label';label.textContent=approval?'等你批准':awaitingReply?'待回答':thread.runtime_phase==='waiting'?'等待执行':'运行中'+(thread.queued_count?' · '+thread.queued_count+' 待执行':'');meta.append(label);state='，'+label.textContent}
     if(meta.childNodes.length)name.append(meta);button.append(name);button.title=thread.title;
     if(formNews||(!isRunning(thread)&&isThreadUnread(thread.id,mId))){const dot=document.createElement('span');dot.className='done-dot';dot.textContent='1';dot.title=formNews?'有新消息':'任务已结束，尚未查看';button.append(dot);state='，'+dot.title}
-    button.setAttribute('aria-label',thread.title+(pinned?'，已置顶':'')+(sourceLabel?'，'+sourceLabel:'')+state);
+    button.setAttribute('aria-label',thread.title+(pinned?'，已置顶':'')+state);
     let hoverTimer=null;
     button.addEventListener('pointerenter',()=>{if(!threadCache.has(thread.id))hoverTimer=setTimeout(()=>prefetchThread(thread.id),70)});
     button.addEventListener('pointerleave',()=>{if(hoverTimer){clearTimeout(hoverTimer);hoverTimer=null}});
@@ -4868,7 +4853,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     const devLabel=knownSourceMachineLabel(sourceId,data?.device||'');
     return (data?.projects||[]).map(p=>{
       const prov=inheritProvider(p.provider,wsProv);
-      const threads=(p.threads||[]).map(t=>({...t,provider:inheritProvider(t.provider,prov),_machine:mId,_sourceMachine:sourceId,_machineLabel:devLabel}));
+      const threads=(p.threads||[]).filter(supportedThread).map(t=>({...t,provider:inheritProvider(t.provider,prov),_machine:mId,_sourceMachine:sourceId,_machineLabel:devLabel}));
       return {...p,provider:prov,_machine:mId,_sourceMachine:sourceId,_machineLabel:devLabel,_workspaceProvider:wsProv,_desktopUi:Boolean(data?.desktop_ui),_canManageProjects:Boolean(data?.can_manage_projects),threads};
     });
   }
@@ -4881,11 +4866,45 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     projects=merged;
     syncCurrentActivityRef();
   }
+  function readWorkspaceCache(machine){
+    const key=machineKey('workanywhere-swr-projects',machine);
+    const data=JSON.parse(localStorage.getItem(key)||'null'),removed=new Set();
+    for(const project of data?.projects||[]){
+      if(!Array.isArray(project.threads))continue;
+      project.threads=project.threads.filter(thread=>{
+        if(supportedThread(thread))return true;
+        removed.add(thread.id);return false;
+      });
+    }
+    const lastKey=machineKey('workanywhere-swr-thread',machine);
+    const last=JSON.parse(localStorage.getItem(lastKey)||'null');
+    if(last&&(!supportedThread(last.thread)||removed.has(last.id))){
+      removed.add(last.id);
+      localStorage.removeItem(lastKey);
+    }
+    if(removed.size){
+      const activeKey=machineKey('working996-thread',machine);
+      if(removed.has(paneSession.getItem(activeKey)))paneSession.removeItem(activeKey);
+      if(data){
+        if(Array.isArray(data.pinned_threads))data.pinned_threads=data.pinned_threads.filter(id=>!removed.has(id));
+        localStorage.setItem(key,JSON.stringify(data));
+      }
+      void threadDb().then(db=>{
+        if(!db)return;
+        const store=db.transaction('threads','readwrite').objectStore('threads');
+        for(const id of removed){
+          const request=store.get(id);
+          request.onsuccess=()=>{if(request.result?.cacheMachine===machine)store.delete(id)};
+        }
+      }).catch(()=>{});
+    }
+    return data;
+  }
   function hydrateFromCache(){
     try{
       let anyData=null;
       for(const mId of activeMachineIds()){
-        const savedProj=JSON.parse(localStorage.getItem(machineKey('workanywhere-swr-projects',mId))||'null');
+        const savedProj=readWorkspaceCache(mId);
         if(Array.isArray(savedProj?.projects)){
           machinePayloads.set(mId,{data:savedProj,projects:tagMachineProjects(mId,savedProj),offline:false,cached:true});
           applyArchived(savedProj.archived_projects);applyPinned(savedProj.pinned_threads);
@@ -4895,12 +4914,12 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
       rebuildMergedProjects();
       if(anyData)configureWorkspace(anyData);
       const savedThread=JSON.parse(localStorage.getItem(machineKey('workanywhere-swr-thread'))||'null');
-      if(savedThread?.schema===historyCacheSchema&&savedThread?.id&&Array.isArray(savedThread.messages)&&savedThread.cacheMachine===currentMachine&&savedThread.cacheUser===accountPreferencesUser){
+      if(savedThread?.schema===historyCacheSchema&&supportedThread(savedThread.thread)&&savedThread?.id&&Array.isArray(savedThread.messages)&&savedThread.cacheMachine===currentMachine&&savedThread.cacheUser===accountPreferencesUser){
         const partial=savedThread.partial!==false;
         threadCache.set(savedThread.id,{cacheMachine:currentMachine,cacheUser:accountPreferencesUser,messages:savedThread.messages,partial,rev:savedThread.rev||0,nextCursor:partial?null:savedThread.nextCursor||null});
       }
       const remembered=!paneHost&&paneSession.getItem(machineKey('working996-thread'));
-      if(remembered&&savedThread?.id===remembered&&savedThread.thread?.id===remembered&&savedThread.project?.id&&!findThread(remembered)){
+      if(remembered&&savedThread?.id===remembered&&supportedThread(savedThread.thread)&&savedThread.thread?.id===remembered&&savedThread.project?.id&&!findThread(remembered)){
         const t={...savedThread.thread,_machine:currentMachine,_machineLabel:machineLabel(currentMachine)||projectDeviceLabel};
         const p=projects.find(item=>item.id===savedThread.project.id&&(item._machine??currentMachine)===currentMachine);
         if(p)p.threads.push(t);
@@ -5037,7 +5056,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     saveSelectedMachines();
     if(!machinePayloads.has(id)){
       try{
-        const saved=JSON.parse(localStorage.getItem(machineKey('workanywhere-swr-projects',id))||'null');
+        const saved=readWorkspaceCache(id);
         if(Array.isArray(saved?.projects))machinePayloads.set(id,{data:saved,projects:tagMachineProjects(id,saved),offline:false,cached:true});
       }catch{}
     }
@@ -5174,7 +5193,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
         // The set of archived groups is part of the fingerprint: another device can archive a group, and a task can empty one.
         // The CLI workspace lists the picked tool's folders, so the fingerprint splits the same groups the sidebar shows.
         const scopedNext=cliMode()?next.filter(p=>p.provider===activeProvider):next;
-        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.session_origin,t.gemini_origin,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length,[...pinnedThreads].sort()]);
+        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length,[...pinnedThreads].sort()]);
         changed=fingerprint!==projectFingerprint;projects=next;projectFingerprint=fingerprint;const machineName=connectionLabel(data.device);setConnection(machineName?machineName+' 已连接':'电脑已连接','online');
       }else{
         let anyOk=false,primaryData=null,lastErr=null;
@@ -5235,7 +5254,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
         const fingerprint=JSON.stringify([
           activeMachineIds(),
           [...selectedProviders].sort(),
-          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.session_origin,t.gemini_origin,t.gemini_original,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
+          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
           splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>projectArchiveKey(p)).sort(),
           projects.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),
           [...pinnedThreads].sort()
@@ -6677,7 +6696,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
   $('modelMenuTitle').after(connectTerminal);
   connectTerminal.onclick=()=>{closeModelMenu(false);$('cliResumeButton').click()};
   $('cliResumeButton').onclick=()=>{
-    const info=selectedThread?.cli_resume;if(!info?.command||(!cliBridge()&&!selectedThread?.gemini_original&&!info.shared_command))return;
+    const info=selectedThread?.cli_resume;if(!info?.command||(!cliBridge()&&!info.shared_command))return;
     const machine=multiMachine()?machineLabel():connectionState==='online'?$('connection').textContent.replace(/ 已连接$/, ''):'当前电脑';
     $('cliResumeMachine').textContent='在 '+machine+' 的终端执行，继续「'+selectedThread.title+'」。';
     const sharedButton=$('cliResumeShared');
@@ -6698,16 +6717,9 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     try{await copyReply($('cliResumeCommand').value);$('cliResumeCopy').textContent='已复制';$('cliResumeStatus').textContent='请在上面标明的电脑上执行。'}
     catch{$('cliResumeStatus').textContent='复制失败，请选中上面的命令手动复制。'}
   };
-  $('importFullContinuation').onclick=()=>{
-    if(!cliBridge()||!selectedThread?.native_import_available||selectedThread.gemini_original||selectedThread.external_active)return;
-    if(!$('reply').value.trim()&&!composerAttachments().length){composeError('请先在输入框写下要继续做的事。');$('reply').focus();return}
-    cancelRewrite();pending={kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,
-      continueFrom:selectedThread.id,nativeImport:true,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value};
-    void submitDirect($('importFullContinuation'),composeError,'immediate');
-  };
   $('openContinuation').onclick=()=>{const found=selectedThread&&latestContinuation(selectedThread.id);if(found)void openThread(found.project,found.thread)};
   $('send').onclick=()=>{cancelRewrite();if(isCodexThread()&&handleSlashSubmit())return;
-    if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!isCodexThread()&&!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending=selectedThread.desktop_only&&!selectedThread.gemini_original?{kind:'new',projectId:selectedProject.id,projectName:selectedProject.name,title:selectedThread.title,continueFrom:selectedThread.id,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]}:{kind:'reply',geminiOriginal:selectedThread.gemini_original===true,localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};
+    if(!localCodex()&&canContinueCodex()){openForkDialog(true);return}if($('send').dataset.mode==='stop'){void stopTask();return}if(draftDiskLoads.get(imageDraftKey())==='loading'){composeError('附件草稿仍在恢复，请稍候再发送');return}if(!isCodexThread()&&!composerAttachments().length&&handleSlashSubmit())return;if(!selectedThread||(!$('reply').value.trim()&&!composerAttachments().length)){if(cliMode()){$('reply').focus();return}alert('请先输入任务');return}pending={kind:'reply',localCodex:localCodex(),threadId:selectedThread.id,projectName:selectedProject.name,title:selectedThread.title,text:$('reply').value,images:composerImages().map(snapshotComposerAttachment),files:composerFiles().map(snapshotComposerAttachment),imageKey:imageDraftKey(),model:$('modelSelect').value,mentions:[...attachedMentions]};
     if(pending.localCodex&&!hasSharedSettings()&&nextWebModel()){
       showConfirmation();
       const chosen=$('modelSelect').selectedOptions[0]?.textContent||pending.model;
@@ -6725,7 +6737,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
   function showConfirmation(){
     pending.reviewed={owner:accountPreferencesUser,machine:currentMachine,epoch:machineEpoch,thread:selectedThread?.id};
     cancelRewrite();rewriteError('');
-    $('confirmTarget').textContent=pending.kind==='new'?(pending.continueFrom?'新会话 · 接续「'+pending.title+'」':'新会话 · '+pending.projectName):'当前会话 · '+pending.title;
+    $('confirmTarget').textContent=pending.kind==='new'?'新会话 · '+pending.projectName:'当前会话 · '+pending.title;
     $('confirmText').value=pending.text;$('confirmText').setCustomValidity('');
     const reply=pending.kind==='reply',claude=reply&&claudeCliReply(),direct=$('confirmDirectDelivery');
     $('deliveryModes').classList.toggle('hidden',!reply||pending.localCodex);
@@ -6738,7 +6750,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
   }
   $('confirmText').oninput=()=>{cancelRewrite();rewriteError('');
     $('confirmText').setCustomValidity('');
-    if(pending&&confirmationCurrent()){pending.text=$('confirmText').value;$(pending.kind==='new'&&!pending.continueFrom?'newTask':'reply').value=pending.text}
+    if(pending&&confirmationCurrent()){pending.text=$('confirmText').value;$(pending.kind==='new'?'newTask':'reply').value=pending.text}
   };
   $('confirmDialog').addEventListener('cancel',event=>{if($('confirmSend').disabled)event.preventDefault()});
   $('confirmDialog').addEventListener('close',()=>{cancelRewrite();rewriteError('')});
@@ -6759,8 +6771,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
       ...(local?{}:request.speedChoice??speedPayload(target?.provider,request.model||target?.model,request.source?.machine)),
       ...(!local&&request.model?{model:request.model}:{}),
       ...(request.mentions?.length?{mentions:request.mentions}:{}),
-      ...(request.continueFrom?{continue_from:request.continueFrom}:{}),
-      ...(request.geminiOriginal?{gemini_original:true}:{}),...(request.nativeImport?{native_import:true}:{})});
+    });
   }
   // Shows an accepted submission in the conversation and starts tracking its job.
   // Desktop and Codex keep waiting replies at the composer until dispatch.
@@ -6773,7 +6784,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     if(request.preserveDraft)return;
     try{clearSentImages(request)}catch{}
     if(!submissionCurrent(request))return;
-    const field=$(request.source?.editor||(request.kind==='new'&&!request.continueFrom?'newTask':'reply'));
+    const field=$(request.source?.editor||(request.kind==='new'?'newTask':'reply'));
     const original=request.source?.editorText??request.text;
     request._draftReplaced=!!field&&field.value!==original&&!(request._draftClearedOnSubmit&&field.value==='');
     if(field&&field.value===original){field.value='';if(field.id==='reply'){resizeReply();clearAttachedMentions()}}
@@ -6807,12 +6818,6 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     if(!submissionCurrent(request)){followInBackground(data,request);return}
     if(data.status==='steered'){afterSteer(data,request);return}
     consumeAcceptedDraft(request);
-    // Repeated handoffs return the existing thread, including requests from an older page.
-    if(request.continueFrom){const existing=findThread(data.thread_id);if(existing){
-      request={...request,kind:'reply',threadId:data.thread_id};
-      await openThread(existing.project,existing.thread);
-      if((request.source&&(request.source.machine!==currentMachine||request.source.epoch!==machineEpoch))||selectedThread?.id!==data.thread_id){followInBackground(data,request);return}
-    }}
     const inQueue=data.status==='waiting'&&(!cliBridge()||usesComposerQueue(request.threadId));
     jobId=data.job_id;jobCursor=0;jobIsNew=request.kind==='new';
     jobThreadId=data.thread_id||request.threadId||null;jobProjectId=request.projectId||selectedProject?.id;
@@ -6822,7 +6827,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     paneSession.setItem('working996-job-thread',jobThreadId||'');paneSession.setItem('working996-job-project',jobProjectId||'');
     if(jobIsNew){
       selectedThread=null;paneSession.removeItem(machineKey('working996-thread'));
-      $('threadTitle').textContent=request.continueFrom?'正在接续会话…':'新任务执行中';$('threadProject').textContent=request.projectName;
+      $('threadTitle').textContent='新任务执行中';$('threadProject').textContent=request.projectName;
       $('empty').classList.add('hidden');$('composerWrap').classList.add('hidden');$('messages').replaceChildren();$('shell').classList.add('chat-open');
     }else $('send').disabled=true;
     const live=$('live');live.replaceChildren();stickToBottom=true;
@@ -6842,7 +6847,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
   async function submitDirect(button,showError,mode,onAccepted=()=>{}){
     const request=pending,owner=accountPreferencesUser;pending=null;
     if(directBusy||!request)return;directBusy=true;showError('');button.disabled=true;
-    const source=request.threadId||request.continueFrom||null,movedAway=()=>!submissionCurrent(request);
+    const source=request.threadId||null,movedAway=()=>!submissionCurrent(request);
     try{const data=await submitTurn(request,mode);if(movedAway()){clearSentImages(request);followInBackground(data,request)}else{if(data.status!=='steered'&&!request._draftReplaced)onAccepted();await afterSubmit(data,request)}}
     catch(error){
       if(request.accepted){acceptedViewFailure(request,showError);return}
@@ -6854,7 +6859,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
   }
   // A bridge from before 运行中发送 turns 'steer' down as an unknown mode without taking the message: it is sent again to queue.
   async function submitTurn(request,mode){
-    if(!request.source){const editor=request.kind==='new'&&!request.continueFrom?'newTask':'reply';
+    if(!request.source){const editor=request.kind==='new'?'newTask':'reply';
       request.source={machine:currentMachine,epoch:machineEpoch,thread:selectedThread?.id||null,
         projectId:request.projectId||selectedProject?.id,editor,editorText:$(editor)?.value??request.text};}
 
@@ -6895,7 +6900,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     recordAcceptedSubmission(data,request);
     // Clearing a successfully submitted editor must not depend on a background
     // refresh changing machineEpoch. Preserve any draft typed while awaiting acceptance.
-    const editor=$(request.source?.editor||(request.kind==='new'&&!request.continueFrom?'newTask':'reply'));
+    const editor=$(request.source?.editor||(request.kind==='new'?'newTask':'reply'));
     const sameThread=(request.source?.thread||null)===(selectedThread?.id||null);
     const sameMachine=(request.source?.machine||machines[0]?.id||'')===(currentMachine||machines[0]?.id||'');
     if(!request.preserveDraft&&sameThread&&sameMachine&&editor&&editor.value===(request.source?.editorText??request.text)){

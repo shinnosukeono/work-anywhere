@@ -31,8 +31,7 @@ import codex_native
 import claude_plugins
 import claude_commands
 import gemini_links
-import gemini_shared
-import gemini_import
+import session_policy
 from claude_account import ClaudeAccount, CodexAccount, GeminiAccount, gemini_signed_out
 import relays
 from account_details import AccountDetails, read_codex, read_claude, read_gemini
@@ -52,9 +51,12 @@ MULTI = CONFIG.get('multi_provider', False)
 GEMINI = CONFIG.get('gemini_enabled', False)
 LOCK = threading.Condition(threading.RLock())
 STATE = json.loads(STATE_FILE.read_text(encoding='utf-8')) if STATE_FILE.exists() else {'threads': {}, 'jobs': {}, 'revision': 0}
+session_policy.select_native(STATE)
 for _item in STATE['threads'].values():
     _item.setdefault('provider', 'claude')
     _item.setdefault('cwd', str(ROOT))
+    # Never reuse a previous process's determination of who holds the native lock.
+    _item.pop('codex_terminal', None)
     # A web-created Codex thread has no native id until thread/start succeeds.
     if _item['provider'] != 'codex' or _item.get('imported'):
         _item.setdefault('native_id', _item['id'])
@@ -71,7 +73,7 @@ ACCOUNT_DETAILS = AccountDetails({
 })
 CLAUDE_COMMANDS = claude_commands.Catalog()
 MAX_WORKERS = max(1, min(8, int(CONFIG.get('max_workers', 4))))
-CODEX_OPEN_ELSEWHERE = '这条 Codex 会话在电脑上的 VS Code 里开着，Codex 不允许两边同时打开同一个会话。请先在电脑上关掉它，再从网页继续。'
+CODEX_OPEN_ELSEWHERE = '其他程序正在使用这条 Codex 会话。请等任务结束并退出原会话，再从网页继续。'
 GEMINI_SIGN_IN = 'Gemini 未登录，请在这台电脑上运行 agy 登录后重试'
 GEMINI_LOGIN_HINT = re.compile(r"run 'agy' to log in|please sign in", re.I)
 STOP_GRACE = 10  # seconds a stopped task gets to exit before it is killed
@@ -429,17 +431,10 @@ def codex_cli_resume(item):
     return info
 
 
-def gemini_shared_command(binary, sid):
-    return [sys.executable, str(Path(gemini_shared.__file__).resolve()), '--agy', binary, '--conversation', sid]
-
-
 def gemini_cli_resume(item):
     """Use the actual agy id, not the web thread id; quote the machine's paths for a shell."""
     native_id = item.get('native_id')
     binary = CONFIG.get('gemini')
-    if binary and item.get('cwd') and gemini_shared.supported(item, native_sessions.HOME):
-        return {'session_id': native_id, 'command': 'cd -- ' + shlex.quote(item['cwd']) + ' && ' +
-                shlex.join(gemini_shared_command(binary, native_id))}
     if (item.get('provider') != 'gemini' or item.get('desktop_only') or not item.get('resumable')
             or not binary or not isinstance(native_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', native_id)):
         return None
@@ -450,48 +445,14 @@ def gemini_cli_resume(item):
             'command': 'cd -- ' + shlex.quote(cwd) + ' && ' + shlex.quote(binary) + ' --conversation ' + shlex.quote(native_id)}
 
 
-def recover_gemini_continuations():
-    """Recover pre-continued_from links from our generated handoff, never from a title guess. Called under LOCK."""
-    sources = {str(native_sessions.antigravity_transcript_path(item)): item
-               for item in STATE['threads'].values()
-               if item.get('provider') == 'gemini' and item.get('desktop_only') and item.get('native_path')}
-    prompts = {}
-    for job in STATE['jobs'].values():
-        prompts.setdefault(job['thread_id'], []).append(job.get('input_text', ''))
-    changed = set()
-    goals_by_thread = codex_native.read_goals_sqlite() if MULTI else {}
-    for item in STATE['threads'].values():
-        if item.get('provider') != 'gemini' or item.get('desktop_only') or item.get('continued_from'):
-            continue
-        candidates = set()
-        texts = prompts.get(item['id'], []) + [m.get('text', '') for m in item.get('messages', []) if m.get('role') == 'user']
-        for text in texts:
-            if not text.startswith('【接续说明】这是从 Antigravity（VS Code）会话「') or native_sessions.HANDOFF_SEPARATOR not in text:
-                continue
-            header = text.split(native_sessions.HANDOFF_SEPARATOR, 1)[0]
-            match = re.search(r'^原会话的完整记录在本机文件 (.+?)（JSONL', header, re.M)
-            source = sources.get(match.group(1)) if match else None
-            if source and source.get('cwd') == item.get('cwd'):
-                candidates.add(source['id'])
-        if len(candidates) == 1:
-            item['continued_from'] = candidates.pop()
-            changed.add(item['id'])
-    return changed
-
-
-def latest_gemini_continuation(source, native_only=False):
-    pending = {job['thread_id'] for job in STATE['jobs'].values() if job['status'] in ('running', 'waiting')}
-    candidates = [item for item in STATE['threads'].values()
-                  if item.get('continued_from') == source['id'] and item.get('provider') == 'gemini'
-                  and not item.get('desktop_only') and item.get('cwd') == source.get('cwd') and not thread_gone(item)
-                  and (not native_only or item.get('native_import_source') or item.get('gemini_import'))
-                  and (not item.get('gemini_import') or item['id'] in pending or Path(item.get('native_path', '')).is_file())
-                  and (item.get('resumable') or item['id'] in pending or item.get('native_import_source'))]
-    return max(candidates, key=lambda item: item.get('updated_at', 0), default=None)
+def codex_terminal_open(native_id):
+    return (native_sessions.codex_thread_open(native_id)
+            and native_id in native_sessions.codex_terminal_writers([native_id], codex_shared.socket_path()))
 
 
 def can_queue_codex(item, jobs):
-    return bool(item.get('local_open') and item.get('codex_queue_available') and not item.get('archived')
+    return bool(item.get('local_open') and item.get('codex_terminal')
+                and item.get('codex_queue_available') and not item.get('archived')
                 and codex_session_id(item) and item.get('native_path') and all(j.get('codex_local') for j in jobs))
 
 
@@ -511,13 +472,7 @@ def snapshot():
         waiting = any(j['status'] == 'waiting' for j in jobs)
         active = running or waiting
         thread = {k: item[k] for k in ('id', 'title', 'updated_at', 'model')}
-        # A new web thread (including an explicit fork) uses the CLI store.
-        # Resuming an imported editor thread must not change its original client.
-        origin = item.get('session_origin') or item.get('gemini_origin')
-        if not item.get('imported') or item.get('continued_from') or origin == 'web':
-            origin = 'cli'
-        if origin:
-            thread['session_origin'] = origin
+        thread['session_origin'] = 'cli'
         thread.update(can_rename=True, can_cancel_queued=True, can_edit_queued=True)
         thread.update(interrupt_status(item['id'], jobs))
         last_message = max(item.get('last_message_at', 0), item.get('native_last_message_at', 0))
@@ -526,22 +481,12 @@ def snapshot():
         if item.get('archived'):
             thread['title'] += ' · 已归档'
             thread['archived'] = True
-        if item.get('desktop_only'):
-            thread['desktop_only'] = True
-            if provider == 'gemini':
-                thread['native_import_available'] = True
         if item.get('continued_from'):
-            thread['continued_from'] = item['continued_from']  # the desktop-app conversation this web session carries on
+            thread['continued_from'] = item['continued_from']
         resume_info = None
         if provider == 'gemini':
             thread['history_rev'] = native_sessions.GEMINI_HISTORY_REV
-            if item.get('native_import_source') or item.get('gemini_import'):
-                thread['native_import'] = True
-            if item.get('gemini_origin'):
-                thread['gemini_origin'] = item['gemini_origin']
             resume_info = gemini_cli_resume(item)
-            if resume_info and item.get('desktop_only'):
-                thread['gemini_original'] = True
         elif provider == 'codex':
             thread['can_compact_codex'] = bool(codex_session_id(item) and not item.get('archived'))
             if any(j.get('codex_compact') for j in jobs):
@@ -553,6 +498,7 @@ def snapshot():
                 thread['codex_local_state'] = local_job.get('codex_local_state', 'sending')
             if can_queue_codex(item, jobs):
                 thread['can_queue_codex'] = True
+                thread['codex_terminal'] = True
                 if shared_settings:
                     thread['can_check_codex_settings'] = True
             if not active or (local_job and not item.get('local_open')):
@@ -606,20 +552,19 @@ def refresh_native():
     found = native_sessions.discover()
     # Probing the installed app-server can spawn a process. Never do it under LOCK.
     local_codex = [r for r in found if r['provider'] == 'codex' and r.get('local_open')]
-    if local_codex:
-        supported = native_sessions.codex_queue_available()
-        for row in local_codex:
-            row['codex_queue_available'] = supported
+    terminals = native_sessions.codex_terminal_writers(
+        (row['native_id'] for row in local_codex), codex_shared.socket_path())
+    supported = bool(terminals) and native_sessions.codex_queue_available()
+    for row in found:
+        if row['provider'] == 'codex':
+            row['codex_terminal'] = row['native_id'] in terminals
+            if row['codex_terminal']:
+                row['codex_queue_available'] = supported
     if GEMINI:
-        gemini = native_sessions.gemini_discover()
-        for row in gemini:
-            if CONFIG.get('gemini_editor_sync', True) and row.get('editor_link_ready'):
-                gemini_links.expose(native_sessions.HOME, row)
-            row.pop('editor_link_ready', None)
-        found += gemini
+        found += native_sessions.gemini_discover()
     with LOCK:
+        found, changed_threads = session_policy.select_native(STATE, found)
         by_native = {(item.get('provider', 'claude'), item.get('native_id', item['id'])): item for item in STATE['threads'].values()}
-        changed_threads = set()
         for source in found:
             key = (source['provider'], source['native_id'])
             item = by_native.get(key)
@@ -649,6 +594,7 @@ def refresh_native():
                                  and not item.get('continued_from') else [])
                               + (['local_open'] if 'local_open' in source else [])
                               + (['codex_queue_available'] if 'codex_queue_available' in source else [])
+                              + (['codex_terminal'] if 'codex_terminal' in source else [])
                               + (['native_last_message_at'] if source.get('native_last_message_at') else [])
                               + (['updated_at', 'title'] if item.get('imported') and not active else [])
                               + (['model'] if item.get('imported') and not active and not waiting
@@ -685,7 +631,6 @@ def refresh_native():
                 changed_threads.add(thread_id)
                 if item.get('native_path'):
                     dropped_paths.append(item['native_path'])
-        changed_threads.update(recover_gemini_continuations())
         if changed_threads:
             save({'projects': True, 'history': True}, thread_ids=changed_threads)
     # Outside LOCK: closing waits for any read of that session in progress.
@@ -918,21 +863,18 @@ def submit(thread_id, payload, project=None, *, delivery=None):
     if provider == 'gemini':
         permission = 'full'
     item = STATE['threads'].get(thread_id, {})
-    original = payload.get('gemini_original') is True
-    if original:
-        if not gemini_shared.supported(item, native_sessions.HOME) or not CONFIG.get('gemini'):
-            raise RuntimeError('无法确认原会话，未发送消息，请刷新后重试')
-    elif item.get('desktop_only'):
-        raise RuntimeError('请确认在原会话发送，或用「在网页继续」创建独立会话')
+    if (item.get('desktop_only') or payload.get('gemini_original') or payload.get('native_import')
+            or payload.get('continue_from') is not None):
+        raise ValueError('仅支持 CLI 会话，请刷新后重试')
     jobs = [j for j in STATE['jobs'].values() if j['thread_id'] == thread_id and j['status'] in ('running', 'waiting')]
     busy = bool(jobs)
     local = payload.get('codex_local') is True
     if local:
         # Only clients showing the local settings notice may hand off. A stale
         # page must never silently switch which process or permissions apply.
-        if (not can_queue_codex(item, jobs) or not native_sessions.codex_thread_open(item['native_id'])
+        if (not can_queue_codex(item, jobs) or not codex_terminal_open(item['native_id'])
                 or thread_id in _CODEX_FORKS):
-            raise RuntimeError('本地会话状态已变化，请刷新后在原会话发送')
+            raise RuntimeError('原终端已释放会话或被其他程序占用，消息未发送。请刷新后重试')
         if (delivery or model != 'default' or speed or thinking or payload.get('permission')
                 or payload.get('goal_mode') or mode != 'queue'):
             raise ValueError('原窗口接收排队消息，模型、权限和审批跟随本地 Codex')
@@ -968,28 +910,12 @@ def submit(thread_id, payload, project=None, *, delivery=None):
     if thread_id is None:
         cwd = (project or {}).get('root', str(ROOT))
         title = original_text.strip().splitlines()[0][:80] if original_text.strip() else '附件消息'
-        source_id = payload.get('continue_from')
-        if source_id is not None:
-            # A desktop-app conversation goes on in a new CLI session that is told where its record is.
-            source = STATE['threads'].get(source_id) if isinstance(source_id, str) else None
-            if not source or not source.get('desktop_only') or source.get('provider') != provider or source.get('cwd') != cwd:
-                raise ValueError('要接续的会话不存在或不属于这个项目')
-            if source.get('external_active'):
-                raise RuntimeError('桌面端正在运行，等它结束后再在网页继续')  # two agents in one folder at once
-            recover_gemini_continuations()
-            continuation = latest_gemini_continuation(source, native_only=payload.get('native_import') is True)
-            if continuation:
-                # Old pages and simultaneous requests also reuse the established native session.
-                return submit(continuation['id'], {**payload, 'mode': 'queue'})
-            # Import in the worker, outside the HTTP/bridge lock. Never replace full context with a summary.
-            title = ('接续：' + (source.get('title') or 'Gemini 会话'))[:80]
         if not Path(cwd).is_dir():
             raise ValueError('项目目录已不存在，只能查看历史')
         thread_id = str(uuid.uuid4())
         STATE['threads'][thread_id] = {'id': thread_id, 'title': title, 'session_origin': 'cli',
                                      'updated_at': time.time(), 'model': model, 'resumable': False, 'messages': [], 'provider': provider, 'cwd': cwd,
-                                     'permission': permission,
-                                     **({'continued_from': source_id, 'native_import_source': source_id} if source_id is not None else {})}
+                                     'permission': permission}
     if STATE['threads'][thread_id].pop('untitled', False):
         STATE['threads'][thread_id]['title'] = original_text.strip().splitlines()[0][:80] if original_text.strip() else '附件消息'  # a new session left unnamed: its first message names it
     job_id = delivery['id'] if delivery else uuid.uuid4().hex
@@ -997,7 +923,6 @@ def submit(thread_id, payload, project=None, *, delivery=None):
     sent_at = STATE['threads'][thread_id]['last_message_at'] = time.time()
     STATE['jobs'][job_id] = {'id': job_id, 'thread_id': thread_id, 'status': 'waiting',
                              'input_text': text, 'image_paths': image_paths, 'attachments': attachments, 'attachment_schema': 1, 'model': model, 'created_at': sent_at, 'permission': permission,
-                             **({'gemini_original_id': item['native_id']} if original else {}),
                              **({'codex_local': True} if local else {}),
                              **({'speed': speed} if speed else {}),
                              **({'thinking': thinking} if thinking else {}),
@@ -1018,8 +943,8 @@ def create_thread(payload, project):
     title = payload.get('title')
     if not isinstance(title, str) or len(title.strip()) > 80 or re.search(r'[\x00-\x1f\x7f]', title):
         raise ValueError('会话名称最多 80 字，且只能一行')
-    if 'continue_from' in payload:
-        raise ValueError('接续会话需要第一条消息')
+    if 'continue_from' in payload or payload.get('native_import') or payload.get('gemini_original'):
+        raise ValueError('仅支持 CLI 会话，请刷新后重试')
     provider = project.get('provider', 'claude')
     model = payload.get('model') or 'default'
     if model not in {m['id'] for m in model_catalog() if m['provider'] == provider}:
@@ -1297,9 +1222,9 @@ def dispatch_codex_local(job):
         item = STATE['threads'][tid]
         native_id = codex_session_id(item) if not item.get('archived') else None
         job.update(status='running', started_at=time.time())
-    if not native_id or not native_sessions.codex_queue_available() or not native_sessions.codex_thread_open(native_id):
+    if not native_id or not native_sessions.codex_queue_available() or not codex_terminal_open(native_id):
         with LOCK:
-            job.update(status='failed', error='原窗口已释放会话或不支持本地排队，消息未发送。请刷新原会话后重试')
+            job.update(status='failed', error='无法确认原终端仍在使用这条会话，消息未发送。请刷新后重试')
             save({'projects': True, 'history': True, 'jobs': True}, thread_ids={tid})
         return
     if job.get('edit_version') and job.get('attachments'):
@@ -1423,11 +1348,9 @@ def execute(job):
         if compact_id and (not resume or compact_id != codex_session_id(item) or item.get('archived')
                            or item.get('external_active') or native_sessions.codex_thread_open(compact_id)):
             raise RuntimeError('会话状态已变化，未压缩，请刷新后重试')
-        original_id = job.get('gemini_original_id')
-        if original_id or item.get('desktop_only'):
-            if (not original_id or original_id != native_id or item.get('external_active')
-                    or not gemini_shared.supported(item, native_sessions.HOME)):
-                raise RuntimeError('Gemini 原会话已变化，未新建会话，请刷新后重试')
+        if job.get('gemini_original_id') or item.get('desktop_only') or (
+                item.get('native_import_source') and not item.get('gemini_import')):
+            raise RuntimeError('仅支持 CLI 会话，未发送旧版接续请求')
         if job.get('edit_version') and job.get('attachments'):
             store = asset_store()
             store.bind(job['attachments'],thread_id,job['id'],job['id']+':user',text=user_text(job))
@@ -1436,42 +1359,15 @@ def execute(job):
             stopped = job.get('cancel_requested')
         if stopped:
             raise RuntimeError('已停止')  # stopped before the CLI started: start nothing
-        if provider == 'gemini' and item.get('native_import_source') and not item.get('gemini_import'):
-            with LOCK:
-                source = dict(STATE['threads'].get(item['native_import_source']) or {})
-                item['messages'].append({'id': job['id'] + ':import', 'role': 'system', 'phase': None,
-                                         'text': '正在完整导入桌面会话的历史和工具记录…'})
-                save({'history': True}, thread_ids={thread_id})
-            def importing(process):
-                handle = {'process': process, 'interrupt': None, 'steer': None}
-                with LOCK:
-                    RUNNING[job['id']] = handle
-                    stopped = job.get('cancel_requested')
-                if stopped:
-                    interrupt_job(handle)
-            with gemini_import.prepare(CONFIG['gemini'], source, native_sessions.HOME, thread_id,
-                                       cancelled=lambda: bool(job.get('cancel_requested')), on_process=importing) as prepared:
-                with LOCK:
-                    if job.get('cancel_requested'):
-                        raise RuntimeError('已停止导入')
-                    item.update(prepared.publish(native_sessions.HOME / '.gemini' / native_sessions.GEMINI_CLI_STORE))
-                    native_id, resume = item['native_id'], True
-                    item['messages'].append({'id': job['id'] + ':imported', 'role': 'system', 'phase': None,
-                                             'text': '已完整导入原会话的 %d 个历史步骤，正在继续。' % prepared.steps})
-                    save({'projects': True, 'history': True}, thread_ids={thread_id})
-            with LOCK:
-                RUNNING.pop(job['id'], None)
         if provider == 'gemini' and item.get('gemini_import') and (not resume or not (
                 native_sessions.HOME / '.gemini' / native_sessions.GEMINI_CLI_STORE / 'conversations' / (native_id + '.db')).is_file()):
-            raise RuntimeError('已导入的 Gemini 原生记录缺失，请回到桌面原会话重新发送以完整导入')
+            raise RuntimeError('Gemini CLI 会话记录缺失，消息未发送')
         if job.get('cancel_requested'):
             raise RuntimeError('已停止')
         if provider == 'codex':
             if job.get('speed') and not native_sessions.codex_turn_speed_available():
                 raise RuntimeError('本机 Codex 版本不支持选择速度，请升级后重试')
             command = [native_sessions.codex_binary(), 'app-server', '--stdio']
-        elif original_id:
-            command = gemini_shared_command(CONFIG['gemini'], original_id) + ['--bridge', '--model', job['model']]
         elif provider == 'gemini':
             if resume:
                 gemini_links.check_editor_idle(native_sessions.HOME, native_id)
@@ -3133,7 +3029,7 @@ class Handler(BaseHTTPRequestHandler):
             native_id = codex_session_id(item)
             jobs = [j for j in STATE['jobs'].values() if j['thread_id'] == tid and j['status'] in ('running', 'waiting')]
             eligible = MULTI and can_queue_codex(item, jobs)
-        if not native_id or not eligible or not native_sessions.codex_thread_open(native_id):
+        if not native_id or not eligible or not codex_terminal_open(native_id):
             return self.send_json(409, {'error': '原会话已释放或未连接共享终端'})
         try:
             payload = None
@@ -3307,7 +3203,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, page)
         if url.path == '/capabilities':
             force = parse_qs(url.query).get('refresh', [''])[0] == '1'
-            cbin = native_sessions.codex_binary() if MULTI else None
+            try:
+                cbin = native_sessions.codex_binary() if MULTI else None
+            except codex_native.CodexRpcError:
+                cbin = None
             return self.send_json(200, codex_native.probe_capabilities(cbin, force=force))
         settings = re.fullmatch(r'/threads/([0-9a-f-]{36})/settings', url.path)
         if settings:

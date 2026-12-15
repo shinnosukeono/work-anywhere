@@ -151,13 +151,25 @@ class WindowsAdapterTests(unittest.TestCase):
         with sqlite3.connect(home/'state_5.sqlite') as db:
             db.execute('CREATE TABLE threads(id,cwd,name,preview,title,updated_at,model,archived,creator_account_id,source)')
             db.executemany('INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?,?)',[
-                ('mine',str(self.root),'Mine','','Old',100,'default',0,'account-a','appServer'),
-                ('other',str(self.root),'Other','','Other',100,'default',0,'account-b','appServer'),
+                ('mine',str(self.root),'Mine','','Old',100,'default',0,'account-a','cli'),
+                ('other',str(self.root),'Other','','Other',100,'default',0,'account-b','cli'),
                 ('legacy',str(self.root),'Legacy','','Legacy',100,'default',0,None,'cli'),
                 ('archived',str(self.root),'Archived','','Archived',100,'default',1,'account-a','cli')])
+            db.execute('ALTER TABLE threads ADD COLUMN originator')
+            db.executemany('INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?,?,?)', [
+                (name,str(self.root),name,'','',100,'default',0,'account-a','vscode',client)
+                for name,client in [('extension','codex_vscode'),('unknown',None),('desktop','Codex Desktop')]])
         with patch.object(desktop,'CODEX_HOME',home),patch.object(desktop,'project_roots',return_value=[{'id':'p','name':'P','root':str(self.root)}]),patch.object(desktop,'gemini_ready',return_value=False),patch.object(desktop,'rpc',side_effect=AssertionError('metadata must not hydrate app-server')),patch.object(desktop.subprocess,'run',return_value=SimpleNamespace(stdout=b'{"threads":[]}')):
             result=desktop.threads_snapshot()
             self.assertEqual({t['id'] for p in result['projects'] for t in p['threads']},{'mine','legacy'})
+            with patch.object(desktop, 'THREAD_METADATA_READER', None), patch.object(desktop, 'rpc', return_value={
+                    'data': [{'id': name, 'cwd': str(self.root), 'source': 'vscode'}
+                             for name in ('extension', 'desktop', 'unknown')]}):
+                listing = desktop.threads_snapshot()
+                self.assertEqual({t['id'] for p in listing['projects'] for t in p['threads']},
+                                 {'mine','other','legacy'})
+                self.assertNotIn('extension', desktop.THREAD_CACHE)
+                self.assertIsNone(desktop.visible_thread('extension'))
             (home/'auth.json').write_text('{}')
             with self.assertRaises(RuntimeError):self.adapter.cached_account_threads()
 

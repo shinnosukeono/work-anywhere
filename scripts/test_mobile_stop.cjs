@@ -86,10 +86,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await open(page,vscode);
  assert.equal(await sendText(page),'发送');
  assert.equal(await page.locator('#localNote').isVisible(),true);
- assert.match(await page.locator('#localNote').innerText(),/回到电脑后请重新打开/);
+ assert.match(await page.locator('#localNote').innerText(),/请避免同时发送/);
  // Codex will not open a thread another window holds, so its note says to close it there first.
  await open(page,codexOpen);
- assert.match(await page.locator('#localNote').innerText(),/Codex 不允许两边同时打开/);
+ assert.match(await page.locator('#localNote').innerText(),/其他程序正在使用这条 Codex 会话/);
+ assert(await page.isDisabled('#send'));
  await page.close();
 
  // The Windows Codex desktop workspace exposes only an explanatory control, not a remote interrupt.

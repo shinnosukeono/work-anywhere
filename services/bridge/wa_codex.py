@@ -5,7 +5,6 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import shutil
 import stat
 import subprocess
 import sys
@@ -89,9 +88,10 @@ def main(args):
         return settings(args[1:])
     if any(arg.split('=')[0] in ('--remote', '--remote-auth-token-env') for arg in args):
         raise SystemExit('wa-codex 仅连接当前用户的本机服务')
-    binary = shutil.which('codex') or native_sessions.codex_binary()
-    if not binary:
-        raise SystemExit('找不到 Codex CLI')
+    try:
+        binary = native_sessions.codex_binary()
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from None
     path = ensure_server(binary)
     # Remote Codex otherwise inherits the server's cwd instead of this terminal's.
     if not any(arg == 'resume' or arg == '-C' or arg.split('=')[0] == '--cd' for arg in args):

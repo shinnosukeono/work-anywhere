@@ -12,7 +12,7 @@
 - 重启桥接：`~/.local/share/workanywhere/restart-bridge.sh`（结束桥接进程，3 秒内自动重启）。只在没有运行或排队的网页任务时执行。和 systemd 的 `KillMode=control-group` 不同，它不会结束桥接启动的 AI 进程。
 - Python：uv 安装的 3.12，`~/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12`。
 - 桥接文件取自 main `05e3361`（与 217 当前一致），只监听 `127.0.0.1:18998`。配置、令牌、会话记录在 `~/.config/workanywhere/`（0700）；令牌是新生成的。
-- Claude：`~/.local/bin/claude`（2.1.302，原生安装，机器上没有 node）。Codex：VS Code 扩展附带的 CLI。Gemini：`~/.gemini/bin/agy`，**未登录**，需要在 130 的终端里运行一次 `~/.gemini/bin/agy` 登录，然后重启桥接。
+- Claude：`~/.local/bin/claude`（2.1.302，原生安装，机器上没有 node）。Codex 升级前需按[独立 CLI 安装说明](CODEX-SHARED-SETTINGS.md)准备 Linux x64 包，这台机器可以直接运行包中的二进制文件。Gemini：`~/.gemini/bin/agy`，**未登录**，需要在 130 的终端里运行一次 `~/.gemini/bin/agy` 登录，然后重启桥接。
 - 默认项目：主目录 `/home/jianguo`，设备名 `130`。
 
 ## 已验证（2026-12-07）

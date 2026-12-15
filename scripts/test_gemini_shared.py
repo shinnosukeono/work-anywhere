@@ -36,9 +36,18 @@ class EditorSession(unittest.TestCase):
         self.conn = sqlite3.connect(self.db)
         self.addCleanup(self.conn.close)
         self.conn.execute('PRAGMA journal_mode=WAL')
+        self.conn.execute('CREATE TABLE gen_metadata (idx INTEGER, data BLOB)')
+        self.conn.execute('INSERT INTO gen_metadata VALUES (0, ?)', (b'CORTEX_TRAJECTORY_SOURCE_GEMINI_APP',))
         self.conn.execute('CREATE TABLE steps (id)')
         self.conn.execute('INSERT INTO steps VALUES (1)')
         self.conn.commit()
+
+    def test_saved_command_cannot_open_a_plugin_session(self):
+        self.conn.execute('UPDATE gen_metadata SET data=?', (b'CORTEX_TRAJECTORY_SOURCE_VSCODE',))
+        self.conn.commit()
+        with patch.object(shared.subprocess, 'Popen') as launch, self.assertRaisesRegex(RuntimeError, 'VS Code'):
+            shared.turn('agy', self.home, self.sid, self.home, 'hello', 'default', print)
+        launch.assert_not_called()
 
     def test_live_data_and_backup_include_wal_and_lease_released(self):
         with shared.view(self.home, self.sid, self.home) as (root, version, before):

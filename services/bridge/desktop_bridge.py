@@ -282,6 +282,12 @@ def queue_worker(thread_id):
                     if state in (None, 'notLoaded') and signature:
                         state = recorded_runtime(signature[1], signature[2])
                     if state in ('idle', 'notLoaded'):
+                        # Pending files may predate the current session policy.
+                        with JOBS_LOCK:
+                            if job['status'] != 'waiting':
+                                continue
+                        if not visible_thread(thread_id):
+                            return  # Keep an unavailable target's pending file off the send path.
                         if claim_queued_job(job['id'], 'run'):
                             send_claimed_job(job['id'])
                         previous_signature = None
@@ -294,11 +300,36 @@ def queue_worker(thread_id):
                 QUEUE_WORKERS.discard(thread_id)
 
 
+def _plugin_queue_targets():
+    # Inspect only the same account index used for listing, without sending
+    # anything to a native window. An unavailable index never authorizes deletion.
+    try:
+        if THREAD_METADATA_READER is not None:
+            rows = THREAD_METADATA_READER()
+        else:
+            path = (CODEX_HOME / 'state_5.sqlite').resolve()
+            with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
+                db.row_factory = sqlite3.Row
+                columns = {col[1] for col in db.execute('PRAGMA table_info(threads)')}
+                optional = ''.join(',' + key for key in ('rollout_path', 'originator') if key in columns)
+                rows = [dict(r) for r in db.execute(f'SELECT id,source{optional} FROM threads')]
+        return {r['id'] for r in rows if codex_native.session_origin(
+            r['id'], r.get('source'), r.get('path') or r.get('rollout_path'), r.get('originator')) == 'plugin'}
+    except (OSError, ValueError, RuntimeError, sqlite3.Error):
+        return set()
+
+
 def restore_queue():
     QUEUE_DIR.mkdir(parents=True, exist_ok=True)
-    for path in QUEUE_DIR.glob('*.json'):
+    pending = list(QUEUE_DIR.glob('*.json'))
+    plugins = _plugin_queue_targets() if pending else set()
+    for path in pending:
         try:
             job = json.loads(path.read_text(encoding='utf-8'))
+            if job.get('thread_id') in plugins:
+                if path.name in (job['id'] + '.json', job['id'] + '.sending.json'):
+                    path.unlink(missing_ok=True)
+                continue
             if path.name.endswith('.sending.json'):
                 job.update(status='failed', error='上次投递状态不确定，请查看电脑会话后再决定是否重发')
             JOBS[job['id']] = job
@@ -563,6 +594,49 @@ def apply_recorded_runtime(projects: list[dict], private_threads: dict) -> None:
                 private_threads[entry['id']].update(entry)
 
 
+def _codex_thread_metadata():
+    if THREAD_METADATA_READER is not None:
+        # An account-scoped reader is authoritative. Never supplement it with
+        # unscoped rows from this profile's local database.
+        yield from THREAD_METADATA_READER()
+        return
+    # The CLI and desktop app can both report source=vscode. Merge the creator
+    # information first so a second index cannot add a filtered record back.
+    index = {}
+    try:
+        with closing(sqlite3.connect((CODEX_HOME / 'state_5.sqlite').resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
+            db.row_factory = sqlite3.Row
+            columns = {col[1] for col in db.execute("PRAGMA table_info(threads)")}
+            optional = ''.join(',' + key for key in ('rollout_path', 'originator') if key in columns)
+            rows = db.execute(f"SELECT id,name,title,cwd,updated_at,model,source{optional} FROM threads "
+                              "WHERE archived=0 AND source IN ('cli','vscode','exec','appServer') "
+                              "ORDER BY updated_at DESC")
+            index = {row['id']: dict(row) for row in rows}
+    except sqlite3.OperationalError:
+        pass  # Older profiles can rely on thread/list alone.
+    cursor = None
+    for _ in range(10):
+        params = {"limit": 100, "archived": False, "currentAccountOnly": False,
+                  "sourceKinds": ["cli", "vscode", "exec", "appServer"],
+                  "sortKey": "updated_at", "sortDirection": "desc"}
+        if cursor:
+            params["cursor"] = cursor
+        result = rpc("thread/list", params)
+        for thread in result.get("data", []):
+            meta = index.pop(thread['id'], {})
+            yield {**thread, 'path': thread.get('path') or meta.get('rollout_path'),
+                   'originator': thread.get('originator') or meta.get('originator'),
+                   'source': thread.get('source') or meta.get('source')}
+        cursor = result.get("nextCursor")
+        if not cursor:
+            break
+    # Include newly created desktop chats not yet returned by thread/list.
+    for row in index.values():
+        yield {'id': row['id'], 'name': row['name'], 'preview': row['title'], 'cwd': row['cwd'],
+               'updatedAt': row['updated_at'], 'model': row['model'], 'status': {'type': 'notLoaded'},
+               'source': row['source'], 'path': row.get('rollout_path'), 'originator': row.get('originator')}
+
+
 def threads_snapshot(include_cwd: bool = False) -> dict:
     global THREAD_CACHE, THREAD_CACHE_AT
     with PROJECTS_SNAPSHOT_LOCK:
@@ -572,75 +646,31 @@ def threads_snapshot(include_cwd: bool = False) -> dict:
     by_id = {p["id"]: p for p in public}
     private_threads = {}
     cwd_cache: dict[str, dict | None] = {}
-    cursor = None
-    for _ in range(10):
-        # The owner authorized exposing this Windows profile's existing chats,
-        # including chats created before switching ChatGPT accounts.
-        params = {"limit": 100, "archived": False, "currentAccountOnly": False,
-                  "sourceKinds": ["cli", "vscode", "exec", "appServer"],
-                  "sortKey": "updated_at", "sortDirection": "desc"}
-        if cursor:
-            params["cursor"] = cursor
-        result = {"data": THREAD_METADATA_READER()} if THREAD_METADATA_READER else rpc("thread/list", params)
-        for thread in result.get("data", []):
-            cwd = thread.get("cwd") or ""
-            if cwd not in cwd_cache:
-                cwd_cache[cwd] = match_project(cwd, projects)
-            project = cwd_cache[cwd]
-            if not project:
-                continue
-            title = thread.get("name") or thread.get("preview") or "未命名任务"
-            if not thread.get("name") and "## My request:" in title:
-                title = title.split("## My request:")[-1].strip()
-            entry = {
-                "id": thread["id"], "title": title.strip() if thread.get("name") else title.strip()[:140],
-                "updated_at": thread.get("updatedAt"), "status": thread.get("status"),
-                "can_accept_input": thread.get("canAcceptDirectInput", True),
-                "model": thread.get("model"), "provider": "codex",
-            }
-            origin = codex_native.session_origin(thread['id'], thread.get('source'), thread.get('path'),
-                                                 thread.get('originator'))
-            if origin:
-                entry['session_origin'] = origin
-            if include_cwd:
-                entry["cwd"] = thread.get("cwd")
-            by_id[project["id"]]["threads"].append(entry)
-            private_threads[thread["id"]] = {**entry, "cwd": thread.get("cwd")}
-        cursor = result.get("nextCursor")
-        if not cursor:
-            break
-    # Newly created desktop chats can be absent from thread/list until indexed.
-    # Supplement only explicit user-facing, unarchived local records in known roots.
-    if THREAD_METADATA_READER is None:
-        try:
-            with closing(sqlite3.connect((CODEX_HOME / 'state_5.sqlite').resolve().as_uri() + '?mode=ro', uri=True, timeout=5)) as db:
-                columns = {col[1] for col in db.execute("PRAGMA table_info(threads)")}
-                path_column = "rollout_path" if "rollout_path" in columns else "NULL"
-                rows = db.execute(f"SELECT id,name,title,cwd,updated_at,model,source,{path_column} FROM threads "
-                                  "WHERE archived=0 AND source IN ('cli','vscode','exec','appServer') "
-                                  "ORDER BY updated_at DESC").fetchall()
-        except sqlite3.OperationalError:
-            rows = []  # Older profiles can rely on thread/list before the local index exists.
-    else:
-        rows = []  # The configured reader already supplied its complete authorized index.
-    for tid, name, title, cwd, updated, model, source, rollout in rows:
-        if tid in private_threads:
-            continue
+    for thread in _codex_thread_metadata():
+        cwd = thread.get("cwd") or ""
         if cwd not in cwd_cache:
-            cwd_cache[cwd] = match_project(cwd or '', projects)
+            cwd_cache[cwd] = match_project(cwd, projects)
         project = cwd_cache[cwd]
         if not project:
             continue
-        entry = {'id': tid, 'title': (name or title or '未命名任务').strip()[:140],
-                 'updated_at': updated, 'status': {'type': 'notLoaded'},
-                 'can_accept_input': True, 'model': model, 'provider': 'codex'}
-        origin = codex_native.session_origin(tid, source, rollout)
-        if origin:
-            entry['session_origin'] = origin
+        title = thread.get("name") or thread.get("preview") or "未命名任务"
+        if not thread.get("name") and "## My request:" in title:
+            title = title.split("## My request:")[-1].strip()
+        entry = {
+            "id": thread["id"], "title": title.strip() if thread.get("name") else title.strip()[:140],
+            "updated_at": thread.get("updatedAt"), "status": thread.get("status"),
+            "can_accept_input": thread.get("canAcceptDirectInput", True),
+            "model": thread.get("model"), "provider": "codex",
+        }
+        origin = codex_native.session_origin(thread['id'], thread.get('source'), thread.get('path'),
+                                             thread.get('originator'))
+        if origin != 'cli':
+            continue
+        entry['session_origin'] = origin
         if include_cwd:
-            entry['cwd'] = cwd
-        by_id[project['id']]['threads'].append(entry)
-        private_threads[tid] = {**entry, 'cwd': cwd}
+            entry["cwd"] = thread.get("cwd")
+        by_id[project["id"]]["threads"].append(entry)
+        private_threads[thread["id"]] = {**entry, "cwd": thread.get("cwd")}
     # A separate app-server sees every desktop thread as notLoaded. Ask the owning
     # desktop for runtime state so active work is not mistaken for completion.
     if private_threads:

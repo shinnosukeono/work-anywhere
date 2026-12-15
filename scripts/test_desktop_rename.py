@@ -79,7 +79,7 @@ class RenameTests(unittest.TestCase):
         title = 'custom ## My request: ' + 'x' * 179
         with patch.object(bridge, 'project_roots', return_value=[project]), \
              patch.object(bridge, 'match_project', return_value=project), \
-             patch.object(bridge, 'rpc', return_value={'data': [{'id': THREAD, 'cwd': self.tmp.name, 'name': title}]}), \
+             patch.object(bridge, 'rpc', return_value={'data': [{'id': THREAD, 'cwd': self.tmp.name, 'name': title, 'source': 'cli'}]}), \
              patch.object(bridge.subprocess, 'run', return_value=SimpleNamespace(stdout=b'{"threads":[]}')), \
              patch.object(bridge, 'apply_recorded_runtime'), \
              patch.object(bridge, 'THREAD_CACHE', {}), patch.object(bridge, 'THREAD_CACHE_AT', 0), \

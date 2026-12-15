@@ -32,11 +32,15 @@ def cached_account_threads():
         raise RuntimeError('Cannot determine current Codex account for project listing')
     with closing(sqlite3.connect((codex.CODEX_HOME / 'state_5.sqlite').resolve().as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
         db.row_factory = sqlite3.Row
-        rows = db.execute("""SELECT id,cwd,name,preview,title,updated_at,model FROM threads
+        columns = {col[1] for col in db.execute("PRAGMA table_info(threads)")}
+        optional = ''.join(',' + key for key in ('rollout_path', 'originator') if key in columns)
+        rows = db.execute(f"""SELECT id,cwd,name,preview,title,updated_at,model,source{optional} FROM threads
             WHERE archived=0 AND (creator_account_id=? OR creator_account_id IS NULL)
             AND source IN ('cli','vscode','exec','appServer')
             ORDER BY updated_at DESC,id DESC LIMIT 1000""", (account_id,)).fetchall()
     return [{'id':row['id'],'cwd':row['cwd'],'name':row['name'] or row['title'],
+             'source':row['source'], 'path':row['rollout_path'] if 'rollout_path' in columns else None,
+             'originator':row['originator'] if 'originator' in columns else None,
              'preview':row['preview'] or '', 'updatedAt':row['updated_at'],'model':row['model'],
              'status':{'type':'notLoaded'},'canAcceptDirectInput':True} for row in rows]
 

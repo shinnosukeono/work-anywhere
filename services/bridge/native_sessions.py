@@ -491,6 +491,58 @@ def _codex_sqlite_status(thread_id, client_id, turn_id=None):
     return ('queued' if queued else 'missing'), None
 
 
+def _is_codex_terminal(pid, shared_socket):
+    # An editor can also start an independently installed binary. Only allow
+    # ordinary terminal clients and the exact app-server launched by wa-codex.
+    proc = Path('/proc') / str(pid)
+    try:
+        exe = (proc / 'exe').resolve(strict=True)
+        if proc.stat().st_uid != os.getuid() or _extension_binary(exe):
+            return False
+        if exe.name != 'codex' and not exe.name.startswith('codex-'):
+            return False
+        command = (proc / 'cmdline').read_bytes()
+        if not command:
+            return False
+        args = command.rstrip(b'\0').split(b'\0')[1:]
+        if b'app-server' in args:
+            return args == [b'app-server', b'--listen', os.fsencode('unix://' + str(shared_socket))]
+        return b'--stdio' not in args
+    except (OSError, RuntimeError):
+        return False
+
+
+def codex_terminal_writers(thread_ids, shared_socket):
+    """Identify the current Linux lock holder, independently of who created the history."""
+    if os.name != 'posix':
+        return set()
+    targets = {}
+    for tid in thread_ids:
+        if not isinstance(tid, str) or not re.fullmatch(r'[0-9a-f-]{36}', tid):
+            continue
+        try:
+            lock = (HOME / '.codex/thread-writer-locks' / (tid + '.lock')).lstat()
+            targets[(os.major(lock.st_dev), os.minor(lock.st_dev), lock.st_ino)] = tid
+        except OSError:
+            continue
+    if not targets:
+        return set()
+    allowed = set()
+    try:
+        with open('/proc/locks', encoding='ascii') as locks:
+            for line in locks:
+                fields = line.split()
+                if len(fields) != 8 or fields[1:4] != ['FLOCK', 'ADVISORY', 'WRITE']:
+                    continue
+                major, minor, inode = fields[5].split(':')
+                tid = targets.get((int(major, 16), int(minor, 16), int(inode)))
+                if tid and _is_codex_terminal(int(fields[4]), shared_socket):
+                    allowed.add(tid)
+    except (OSError, ValueError):
+        return set()
+    return allowed
+
+
 def codex_thread_open(thread_id):
     """Probe an existing OS writer lock; the native RPC remains authoritative.
 
@@ -688,7 +740,7 @@ def last_transcript_message(path, provider):
 
 PASTED = re.compile(r'</?pasted_content[^>]*>')
 CLAUDE_ORIGINS = {
-    'claude-vscode': 'plugin', 'vscode': 'plugin', 'claude-jetbrains': 'plugin',
+    'claude-vscode': 'plugin', 'vscode': 'plugin', 'claude-jetbrains': 'jetbrains',
     'cli': 'cli', 'sdk-cli': 'cli',
     'desktop': 'desktop', 'claude-desktop': 'desktop', 'claude-code-desktop': 'desktop',
 }
@@ -823,9 +875,10 @@ def discover():
         try:
             with closing(sqlite3.connect(state.as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
                 db.row_factory = sqlite3.Row
-                named = 'name' in {column[1] for column in db.execute('PRAGMA table_info(threads)')}
+                columns = {column[1] for column in db.execute('PRAGMA table_info(threads)')}
+                optional = ''.join(',' + key for key in ('name', 'originator') if key in columns)
                 for row in db.execute('SELECT id,cwd,title,updated_at,model,archived,source,rollout_path'
-                                      + (',name' if named else '') + ' FROM threads'):
+                                      + optional + ' FROM threads'):
                     cwd = project_root(row['cwd'])
                     # Hide spawned helper threads; include all user conversations, including archived ones.
                     if not cwd or 'subagent' in (row['source'] or ''):
@@ -837,12 +890,13 @@ def discover():
                             updated = max(updated, Path(rollout_path).stat().st_mtime)
                         except OSError:
                             pass
-                    # The name the VS Code sidebar shows when there is one, else the first prompt; one line either way.
-                    name = ((named and row['name']) or indexed_names.get(row['id']) or '').strip()
+                    name = (('name' in columns and row['name']) or indexed_names.get(row['id']) or '').strip()
+                    origin = codex_native.session_origin(row['id'], row['source'], rollout_path,
+                                                         row['originator'] if 'originator' in columns else None)
                     title = name or codex_user_text(row['title'] or '').strip()
                     found.append({'id': row['id'], 'native_id': row['id'], 'provider': 'codex', 'cwd': cwd,
                                   'title': title.splitlines()[0][:200 if name else 100] if title else 'Codex 会话',
-                                  'session_origin': codex_native.session_origin(row['id'], row['source'], rollout_path),
+                                  'session_origin': origin,
                                   'codex_named': bool(name), 'updated_at': updated,
                                   'model': row['model'] or 'default', 'resumable': True, 'archived': bool(row['archived']),
                                   'native_path': rollout_path, 'external_active': False,
@@ -1590,15 +1644,22 @@ def models():
         return [{'id': 'default', 'name': 'Codex 默认', 'provider': 'codex'}]
 
 
+def _extension_binary(path):
+    return any(part.lower().startswith('openai.chatgpt-') for part in path.parts)
+
+
 def codex_binary():
-    binaries = list(HOME.glob('.vscode-server/extensions/openai.chatgpt-*/bin/linux-x86_64/codex'))
-    if not binaries:
-        from shutil import which
-        binary = which('codex')
-        if binary:
-            return binary
-        raise RuntimeError('未找到 Codex CLI')
-    return str(max(binaries, key=lambda p: p.stat().st_mtime))
+    """Find the standalone CLI even for bridge services with a minimal PATH."""
+    for folder in [*os.get_exec_path(), HOME / '.local/bin']:
+        candidate = Path(folder) / 'codex'
+        if not candidate.is_absolute() or not candidate.is_file() or not os.access(candidate, os.X_OK):
+            continue
+        try:
+            if not _extension_binary(candidate) and not _extension_binary(candidate.resolve(strict=True)):
+                return str(candidate)
+        except (OSError, RuntimeError):
+            continue
+    raise codex_native.CodexRpcError('未找到独立的 Codex CLI，请在服务器安装 codex 并加入 PATH 或 ~/.local/bin')
 
 
 GEMINI_CLI_STORE = 'antigravity-cli'
@@ -1650,8 +1711,9 @@ def gemini_discover():
                     updated = timestamp(row['last_modified_time'])
                     # Ignore the editor's mirrored summary for a shared CLI file, but
                     # retain its latest activity so the web cannot race an editor turn.
-                    if directory == 'antigravity' and gemini_links.alias_target(native):
-                        aliases[row['conversation_id']] = (updated, row['status'], row['title'])
+                    if directory != GEMINI_CLI_STORE:
+                        if gemini_links.alias_target(native):
+                            aliases[row['conversation_id']] = (updated, row['status'])
                         continue
                     transcript = base / 'brain' / row['conversation_id'] / '.system_generated' / 'logs' / 'transcript.jsonl'
                     try:
@@ -1670,14 +1732,11 @@ def gemini_discover():
                              'native_last_message_at': max(last_transcript_message(transcript, 'gemini'),
                                                            timestamp(row['last_user_input_time']) if 'last_user_input_time' in row.keys() else 0),
                              'gemini_origin': gemini_links.origin(native, row['source'] if 'source' in row.keys() else ''),
-                             'editor_link_ready': row['status'] == 'CASCADE_RUN_STATUS_IDLE' and
-                                                  'not_fully_idle' in row.keys() and row['not_fully_idle'] == 0,
-                             'desktop_only': directory != GEMINI_CLI_STORE,
+                             'desktop_only': False,
                              'external_active': running}
                     alias = aliases.get(value['id'])
                     if alias and alias[0] >= timestamp(row['last_modified_time']):
                         value['updated_at'] = max(updated, alias[0])
-                        value['title'] = alias[2] or value['title']
                         value['external_active'] = running or (
                             alias[1] in ('CASCADE_RUN_STATUS_RUNNING', 'CASCADE_RUN_STATUS_PENDING')
                             and time.time() - value['updated_at'] < CODEX_TURN_SILENCE_LIMIT)
@@ -1928,28 +1987,6 @@ def gemini_pending_question(native_id):
         if questions:
             return {k: v for k, v in questions[-1].items() if not k.startswith('_')}
     return None
-
-
-def gemini_handoff_context(item):
-    """Opening note for a new CLI session that carries on a desktop-app conversation."""
-    title = item.get('title') or 'Gemini 会话'
-    lines = [f'【接续说明】这是从 Antigravity（VS Code）会话「{title}」接续的新会话，原会话无法在这里直接续接。']
-    transcript = antigravity_transcript_path(item)
-    if transcript is not None and transcript.is_file():
-        lines.append(f'原会话的完整记录在本机文件 {transcript}（JSONL，每行一步，越往后越新）。文件可能很大，'
-                     '请先只读末尾（例如 tail -n 80）弄清之前的目标、进展和结论，需要更早的细节时再查。')
-    try:
-        # Only the desktop conversation itself: the bridge's own failed attempts are not part of it.
-        records = [m for m in gemini_history({**item, 'messages': []}) if m['role'] in ('user', 'assistant')]
-    except (OSError, ValueError, sqlite3.Error):
-        records = []
-    last_user = next((m['text'] for m in reversed(records) if m['role'] == 'user'), '')
-    last_reply = next((m['text'] for m in reversed(records) if m['role'] == 'assistant'), '')
-    if last_user:
-        lines += ['', '原会话最后一条用户消息：', last_user[:1500]]
-    if last_reply:
-        lines += ['', '原会话最后的回复' + ('（已截断）' if len(last_reply) > 6000 else '') + '：', last_reply[:6000]]
-    return '\n'.join(lines)
 
 
 def _sqlite_stamp(dbpath):

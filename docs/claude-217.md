@@ -18,9 +18,9 @@
 
 手机侧按 Codex、Gemini、Claude 图标切换，各自显示对应项目和会话。管理员也显示工具入口，尚未接入的工具禁用。
 
-Claude 通过原有 JSONL 读取历史并使用 `--resume` 续聊。Codex 从本机数据库导入会话、从 rollout 读取历史，通过扩展附带 CLI 的 `exec resume` 续聊；扩展升级后自动寻找最新可执行文件。归档的 Codex 主会话也展示，并标注已归档。
+Claude 通过原有 JSONL 读取历史并使用 `--resume` 续聊。Codex 从本机数据库导入会话、从 rollout 读取历史，升级后通过[独立 CLI](CODEX-SHARED-SETTINGS.md) 的 `thread/resume` 续聊。归档的 Codex 主会话也展示，并标注已归档。
 
-Gemini 沿用已登录的 `/home/jghuang/.gemini/bin/agy`（Antigravity CLI），使用 `--output-format stream-json` 和 `--conversation`。同时读取 Antigravity 桌面及 CLI 的会话索引，按原始 ID 去重。历史仅提取搜索索引中按字节偏移定位的用户和助手文本；桥接新执行的轮次另行持久保存。模型列表来自该设备实际返回的 Gemini 模型。配置中的 `gemini_enabled` 控制入口是否启用。
+Gemini 沿用已登录的 `/home/jghuang/.gemini/bin/agy`（Antigravity CLI），使用 `--output-format stream-json` 和 `--conversation`。只接入 CLI 的会话，旧版共享文件仍检查占用状态。历史仅提取搜索索引中按字节偏移定位的用户和助手文本；桥接新执行的轮次另行持久保存。模型列表来自该设备实际返回的 Gemini 模型。配置中的 `gemini_enabled` 控制入口是否启用。
 
 正在本机工具中运行的会话需完成后再续聊，避免两个进程同时写同一会话。此接入不提供对 IDE 正在执行的轮次实时插入指令。
 

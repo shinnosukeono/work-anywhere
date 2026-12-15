@@ -31,6 +31,71 @@ class NativeTests(unittest.TestCase):
             items = native.history({'provider': 'claude', 'native_path': str(path)})
         self.assertEqual([(r['role'], r['text']) for r in items], [('user', '/context'), ('assistant', '## Context Usage\n73k tokens'), ('user', 'continue'), ('assistant', 'next answer')])
 
+    @unittest.skipUnless(os.name == 'posix', 'Linux server CLI lookup')
+    def test_codex_binary_requires_standalone_cli_even_if_path_points_at_extension(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(native, 'HOME', Path(tmp)):
+            root = Path(tmp)
+            ext = root / '.vscode-server/extensions/openai.chatgpt-1/bin/linux-x86_64/codex'
+            alias = root / 'bin/codex'
+            local = root / '.local/bin/codex'
+            for path in (ext, alias, local):
+                path.parent.mkdir(parents=True)
+            ext.touch(mode=0o700)
+            alias.symlink_to(ext)
+            with patch.dict(os.environ, PATH=os.pathsep.join(map(str, (ext.parent, alias.parent)))):
+                with self.assertRaisesRegex(RuntimeError, '独立'):
+                    native.codex_binary()
+                local.touch(mode=0o700)
+                self.assertEqual(native.codex_binary(), str(local))
+                alias.unlink()
+                alias.touch(mode=0o700)
+                self.assertEqual(native.codex_binary(), str(alias))
+
+    def test_codex_sqlite_creator_disambiguates_vscode_source_without_rollout(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(native, 'HOME', Path(tmp)):
+            root = Path(tmp)
+            (root / '.codex').mkdir()
+            (root / 'proj').mkdir()
+            with closing(sqlite3.connect(root / '.codex/state_5.sqlite')) as c:
+                c.execute('CREATE TABLE threads(id,cwd,title,updated_at,model,archived,source,rollout_path,originator)')
+                for origin in ['codex_vscode', 'workanywhere', 'codex_cli_rs']:
+                    c.execute("INSERT INTO threads VALUES (?,?,?,1,'gpt',0,'vscode',NULL,?)",
+                              (origin, str(root / 'proj'), 'example', origin))
+                c.commit()
+            self.assertEqual({t['id']: t['session_origin'] for t in native.discover()},
+                             {'codex_vscode': 'plugin', 'workanywhere': 'cli', 'codex_cli_rs': 'cli'})
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'uses Linux writer locks')
+    def test_codex_terminal_requires_current_writer_and_rejects_plugin_or_unknown_server(self):
+        import fcntl
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp, patch.object(native, 'HOME', Path(tmp)):
+            root = Path(tmp)
+            tid = '11111111-1111-4111-8111-111111111111'
+            lock = root / '.codex/thread-writer-locks' / (tid + '.lock')
+            lock.parent.mkdir(parents=True)
+            lock.touch()
+            sock = root / 'cli.sock'
+            cli, ext = root / 'codex', root / 'openai.chatgpt-1/codex'
+            ext.parent.mkdir()
+            for binary in (cli, ext):
+                shutil.copy(sys.executable, binary)
+            program = "import fcntl,sys; f=open(sys.argv[1]); fcntl.flock(f,fcntl.LOCK_EX); print('ok',flush=True); input()"
+            writers = lambda: native.codex_terminal_writers([tid], sock)
+            self.assertFalse(writers())
+            for exe, args, expected in [(cli, ['resume', tid], True), (ext, ['resume', tid], False),
+                                        (cli, ['app-server', '--stdio'], False),
+                                        (cli, ['app-server', '--listen', 'unix:///unrelated.sock'], False)]:
+                with self.subTest(exe=exe, args=args), subprocess.Popen(
+                        [str(exe), '-c', program, str(lock), *args], stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE, text=True) as proc:
+                    try:
+                        self.assertEqual(proc.stdout.readline().strip(), 'ok')
+                        self.assertEqual(writers(), {tid} if expected else set())
+                    finally:
+                        proc.communicate('\n', timeout=5)
+            self.assertFalse(writers())
+
     def test_codex_cli_model_catalog_precedes_cache_and_recovers_offline(self):
         import codex_native
         with tempfile.TemporaryDirectory() as tmp, patch.object(native, 'HOME', Path(tmp)), \
@@ -1063,7 +1128,8 @@ class NativeTests(unittest.TestCase):
 
     def test_claude_creation_client_survives_a_different_resume_client(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
-            for name, expected in [('claude-vscode','plugin'), ('claude-desktop','desktop'),
+            for name, expected in [('claude-vscode','plugin'), ('vscode','plugin'), ('claude-jetbrains','jetbrains'),
+                                   ('claude-desktop','desktop'),
                                    ('cli','cli'), ('sdk-cli','cli'), ('unknown',None)]:
                 path = Path(directory) / (name + '.jsonl')
                 def record(entry, **extra):
@@ -1077,7 +1143,7 @@ class NativeTests(unittest.TestCase):
 
     def test_codex_client_metadata_takes_precedence_over_sqlite_source(self):
         with tempfile.TemporaryDirectory() as directory:
-            for client, expected in [('codex_vscode','plugin'), ('Codex Desktop','desktop'),
+            for client, expected in [('codex_vscode','plugin'), ('VS Code','plugin'), ('Codex Desktop','desktop'),
                                      ('codex_cli_rs','cli'), ('codex_exec','cli'), ('workanywhere','cli')]:
                 path = Path(directory) / (client + '.jsonl')
                 path.write_text(json.dumps({'type':'session_meta','payload':{'id':'id','originator':client}}) + '\n')
@@ -1125,7 +1191,7 @@ class NativeTests(unittest.TestCase):
         self.assertTrue(found['quiet']['external_active'])
         self.assertFalse(found['dead']['external_active'])
 
-    def test_gemini_discover_marks_desktop_app_conversations(self):
+    def test_gemini_discover_only_lists_cli_store(self):
         import sqlite3
         with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
             project = Path(directory) / '项目 空格'
@@ -1140,7 +1206,7 @@ class NativeTests(unittest.TestCase):
                                (conv, conv, json.dumps([project.as_uri()]), 'CASCADE_RUN_STATUS_IDLE', '2026-12-05T02:56:12Z', '', 0))
             found = {item['id']: item for item in native.gemini_discover()}
             # The agy CLI cannot resume conversations saved by the Antigravity desktop app.
-            self.assertTrue(found['desk-1']['desktop_only'])
+            self.assertNotIn('desk-1', found)
             self.assertFalse(found['cli-1']['desktop_only'])
 
     def test_gemini_discover_stops_showing_a_long_quiet_conversation_as_running(self):
@@ -1245,33 +1311,6 @@ class NativeTests(unittest.TestCase):
                                (conv, conv, json.dumps([root.as_uri()]), 'CASCADE_RUN_STATUS_IDLE', '2026-12-05T02:56:12Z', '', 0))
             found = [item['id'] for item in native.gemini_discover()]
         self.assertEqual(found, ['gem-kept'])
-
-    def test_gemini_handoff_context_summarizes_the_desktop_conversation(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory) / 'antigravity'
-            (base / 'conversations').mkdir(parents=True)
-            native_path = base / 'conversations' / 'desk-1.db'
-            native_path.write_text('')
-            log_dir = base / 'brain' / 'desk-1' / '.system_generated' / 'logs'
-            log_dir.mkdir(parents=True)
-            rows = [
-                {'step_index': 0, 'type': 'USER_INPUT', 'content': '<USER_REQUEST>\n先跑一遍基准\n</USER_REQUEST>'},
-                {'step_index': 1, 'type': 'PLANNER_RESPONSE', 'content': '旧的结论'},
-                {'step_index': 2, 'type': 'USER_INPUT', 'content': '<USER_REQUEST>\n结果怎么样\n</USER_REQUEST>'},
-                {'step_index': 3, 'type': 'PLANNER_RESPONSE', 'tool_calls': [{'name': 'run_command', 'args': {'CommandLine': 'cat RESULTS.md'}}]},
-                {'step_index': 4, 'type': 'PLANNER_RESPONSE', 'content': 'MatTools 准确率 61%'},
-            ]
-            (log_dir / 'transcript.jsonl').write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in rows) + '\n', encoding='utf-8')
-            item = {'id': 'desk-1', 'native_id': 'desk-1', 'provider': 'gemini', 'title': 'MATARIA-GYM', 'native_path': str(native_path),
-                    'messages': [{'id': 'j:user', 'role': 'user', 'text': '网页里失败的消息'},
-                                 {'id': 'j:failed', 'role': 'system', 'text': 'AI 执行未成功', 'phase': 'turn_failed'}]}
-            context = native.gemini_handoff_context(item)
-            self.assertIn('MATARIA-GYM', context)
-            self.assertIn(str(log_dir / 'transcript.jsonl'), context)
-            self.assertIn('结果怎么样', context)
-            self.assertIn('MatTools 准确率 61%', context)
-            self.assertNotIn('旧的结论', context, 'only the latest turn is quoted; the file holds the rest')
-            self.assertNotIn('网页里失败的消息', context, "the bridge's failed attempts are not part of the desktop conversation")
 
     def test_tail_native_claude_codex_and_gemini_incrementally(self):
         with tempfile.TemporaryDirectory() as directory:
