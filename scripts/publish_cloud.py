@@ -79,11 +79,20 @@ def validate_backup(manifest_path, baseline, paths):
         if hashlib.sha256(archive.read_bytes()).hexdigest() != manifest['sha256']:
             raise ValueError('backup archive digest mismatch')
         with zipfile.ZipFile(archive) as bundle:
-            recorded = json.loads(bundle.read('BACKUP-MANIFEST.json'))['files']
+            inventory = json.loads(bundle.read('BACKUP-MANIFEST.json'))
+            recorded = inventory['files']
+            # A new module has no previous bytes. Require explicit evidence of
+            # absence in both the reviewed server inventory and the backup.
+            absent = inventory.get('absent_before_deploy', [])
+            if not isinstance(absent, list) or any(not isinstance(p, str) or p in recorded or p in bundle.namelist() for p in absent):
+                raise ValueError('conflicting backup inventory')
             for name, item in recorded.items():
                 if hashlib.sha256(bundle.read(name)).hexdigest() != item['sha256']:
                     raise ValueError('backup member digest mismatch')
-            if any(name not in recorded or recorded[name]['sha256'] != baseline.get(name) for name in paths):
+            if any(name not in baseline or
+                   (name not in absent if baseline[name] is None else
+                    name not in recorded or recorded[name]['sha256'] != baseline[name])
+                   for name in paths):
                 raise ValueError('backup does not cover the reviewed online baseline')
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         raise SystemExit('Verified product backup required before publishing: ' + str(error)) from error

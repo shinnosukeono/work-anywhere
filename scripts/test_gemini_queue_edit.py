@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 import urllib.error
 import urllib.request
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import test_desktop_queue as fixture
 import gemini_provider as gemini
 
@@ -46,6 +46,75 @@ class GeminiQueueEditTests(unittest.TestCase):
             response = error
         with response:
             return response.status, json.load(response)
+
+    def thread_post(self, action, **payload):
+        req = urllib.request.Request(
+            'http://127.0.0.1:%d/threads/%s/%s' % (self.fixture.server.server_port, fixture.THREAD, action),
+            data=json.dumps(payload).encode(),
+            headers={'Content-Type': 'application/json', 'X-Voiceide-Bridge-Token': 'test-token'})
+        try:
+            response = urllib.request.urlopen(req, timeout=5)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            return response.status, json.load(response)
+
+    def test_delete_survives_restart_and_native_refresh(self):
+        native = '22222222-2222-2222-2222-222222222222'
+        self.provider.state['threads'][fixture.THREAD]['native_id'] = native
+        with self.provider.lock:
+            claimed = self.provider._claim_job()
+        self.assertEqual(self.thread_post('delete')[0], 200)
+        with patch.object(gemini.subprocess, 'Popen') as launch:
+            self.provider._execute(claimed)
+            launch.assert_not_called()
+        loaded = gemini.GeminiProvider()
+        with patch.object(gemini, 'is_ready', return_value=True), patch.object(
+                loaded, '_discover_native', return_value=[{'id': native, 'native_id': native}]):
+            loaded.refresh_native()
+        self.assertFalse(loaded.state['threads'])
+        self.assertEqual(set(loaded.state['deleted_threads']), {fixture.THREAD, native})
+        self.assertEqual({job['status'] for job in loaded.state['jobs'].values()}, {'cancelled'})
+
+    def test_delete_save_failure_preserves_thread_and_queue(self):
+        with patch.object(self.provider, '_save', side_effect=OSError('disk full')):
+            self.assertEqual(self.thread_post('delete')[0], 503)
+        self.assertEqual(self.provider.state, gemini.GeminiProvider().state)
+
+    def test_external_stop_does_not_release_busy_thread(self):
+        with self.provider.lock:
+            self.provider.state['threads'][fixture.THREAD]['external_active'] = True
+            self.provider._save()
+        status, result = self.thread_post('stop')
+        self.assertEqual(status, 409)
+        self.assertFalse(result['stopped'])
+        self.assertIn('原窗口', result['error'])
+        self.assertTrue(self.provider.state['threads'][fixture.THREAD]['external_active'])
+        self.assertEqual(self.provider.state, gemini.GeminiProvider().state)
+        with self.provider.lock:
+            self.assertIsNone(self.provider._claim_job())
+
+    def test_stop_owned_process_preserves_waiting_job(self):
+        with self.provider.lock:
+            self.provider._claim_job()
+        proc = self.provider.processes[fixture.THREAD] = Mock()
+        proc.poll.return_value = None
+        self.assertEqual(self.thread_post('stop'), (200, {'stopped': True}))
+        proc.terminate.assert_called_once()
+        jobs = gemini.GeminiProvider().state['jobs']
+        self.assertTrue(jobs[JOB]['cancel_requested'])
+        self.assertEqual(jobs['f' * 32]['status'], 'waiting')
+
+    def test_immediate_during_queued_start_requires_explicit_queue(self):
+        self.provider.state['jobs'].clear()
+        with patch.object(self.provider, 'models', return_value=[{'id': 'default'}]):
+            def send(mode):
+                return self.thread_post('turns', confirmed=True, text='hello', mode=mode)
+            self.assertEqual(send('immediate')[1]['status'], 'queued')
+            self.assertEqual(send('immediate')[0], 409)
+            self.assertEqual(len(gemini.GeminiProvider().state['jobs']), 1)
+            self.assertEqual(send('queue')[1]['status'], 'waiting')
+            self.assertEqual(len(gemini.GeminiProvider().state['jobs']), 2)
 
     def payload(self, text='new Gemini draft', version=0):
         return {'thread_id': fixture.THREAD, 'text': text, 'version': version}

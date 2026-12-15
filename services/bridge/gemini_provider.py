@@ -612,11 +612,6 @@ class GeminiProvider:
                 item = self.state["threads"][thread_id]
                 if item.get("external_active"):
                     raise RuntimeError("这条会话正在本机 Antigravity 中运行，请等待完成后再续聊")
-                if mode == "immediate" and any(
-                    j.get("thread_id") == thread_id and j.get("status") in ("running", "waiting")
-                    for j in self.state["jobs"].values()
-                ):
-                    raise RuntimeError("这条会话正在执行，请选择排队执行")
             else:
                 if not Path(cwd).is_dir():
                     raise ValueError("项目目录不存在")
@@ -636,6 +631,8 @@ class GeminiProvider:
                 j.get("thread_id") == thread_id and j.get("status") in ("running", "waiting", "queued")
                 for j in self.state["jobs"].values()
             )
+            if mode == "immediate" and is_busy:
+                raise RuntimeError("这条会话正在执行，请选择排队执行")
             initial_status = "waiting" if is_busy else "queued"
             job_id = delivery["id"] if delivery else uuid.uuid4().hex
             self.state["jobs"][job_id] = {
@@ -794,45 +791,45 @@ class GeminiProvider:
 
     def stop_thread(self, thread_id: str) -> bool:
         with self.lock:
-            proc = self.processes.get(thread_id)
-            stopped = False
-            if proc and proc.poll() is None:
-                try:
-                    proc.terminate()
-                    stopped = True
-                except OSError:
-                    pass
-            item = self.state["threads"].get(thread_id)
-            if item and item.get("external_active"):
-                item["external_active"] = False
-                self._save(force=True)
-                stopped = True
-            return stopped
+            # Only the native window can stop its own task. Keep its busy flag
+            # until the native monitor observes completion.
+            control = self.interrupt_status(thread_id)["interrupt_control"]
+            if not control:
+                return False
+            result = self.interrupt_current_turn(thread_id, control)
+            return result["status"] == "interrupt_requested"
 
     def delete_thread(self, thread_id: str) -> dict:
         with self.lock:
             item = self.state["threads"].get(thread_id)
             if not item:
                 raise KeyError("会话不存在")
+            # Stage deletion before terminating anything. Keep live objects for
+            # unrelated workers and detach cancelled jobs from late completions.
+            previous = self.state
+            jobs = previous["jobs"].copy()
+            now = time.time()
+            for jid, job in jobs.items():
+                if job.get("thread_id") == thread_id and job.get("status") in ("waiting", "queued", "running"):
+                    jobs[jid] = dict(job, status="cancelled", finished_at=now)
+            deleted = list(previous.get("deleted_threads", []))
+            for key in (thread_id, item.get("native_id")):
+                if key and key not in deleted:
+                    deleted.append(key)
+            threads = previous["threads"].copy()
+            del threads[thread_id]
+            self.state = dict(previous, jobs=jobs, threads=threads, deleted_threads=deleted[-500:])
+            try:
+                self._save()
+            except Exception:
+                self.state = previous
+                raise
             proc = self.processes.pop(thread_id, None)
             if proc and proc.poll() is None:
                 try:
                     proc.terminate()
                 except OSError:
                     pass
-            now = time.time()
-            for j in self.state["jobs"].values():
-                if j.get("thread_id") == thread_id and j.get("status") in ("waiting", "queued", "running"):
-                    j["status"] = "cancelled"
-                    j["finished_at"] = now
-            deleted = self.state.setdefault("deleted_threads", [])
-            for key in (thread_id, item.get("native_id")):
-                if key and key not in deleted:
-                    deleted.append(key)
-            if len(deleted) > 500:
-                del deleted[:-500]
-            self.state["threads"].pop(thread_id, None)
-            self._save(force=True)
             return {"deleted": True, "thread_id": thread_id}
 
     def forward_delivery_receipt(self, ident, intent):
@@ -888,6 +885,8 @@ class GeminiProvider:
     def _execute(self, job: dict) -> None:
         thread_id = job["thread_id"]
         with self.lock:
+            if thread_id not in self.state["threads"]:
+                return  # deleted between claim and execution
             item = self.state["threads"][thread_id]
             item["updated_at"] = time.time()
             item["model"] = job["model"]
@@ -953,7 +952,10 @@ class GeminiProvider:
             stderr_worker = threading.Thread(target=drain_stderr, daemon=True)
             stderr_worker.start()
             with self.lock:
-                self.processes[thread_id] = process
+                if thread_id not in self.state["threads"]:
+                    process.terminate()
+                else:
+                    self.processes[thread_id] = process
 
             timed_out = False
             stop_watchdog = threading.Event()

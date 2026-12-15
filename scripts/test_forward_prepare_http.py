@@ -28,6 +28,37 @@ class ForwardPrepareHTTPTests(unittest.TestCase):
         return self.call('/api/inbox/prepare', {'request_id': operation or uuid.uuid4().hex,
             'source_machine_id': 'host/device', 'source_thread_id': self.tid, 'message_ids': ids, **extra})
 
+    def test_legacy_text_preview_across_pages_keeps_source_order_and_reaches_inbox_once(self):
+        messages = self.b.STATE['threads'][self.tid]['messages']
+        messages.append({'id': 'first', 'role': 'user', 'text': '  第一条原文  '})
+        messages.extend({'id': str(i), 'role': 'assistant', 'text': 'middle'} for i in range(205))
+        messages.append({'id': 'last', 'role': 'assistant', 'text': '最后一条\n第二行'})
+        # A pre-export bridge has the real history endpoint but no POST /forward.
+        with patch.object(self.b.forward_export, 'handle', return_value=False):
+            code, draft, _ = self.prepare(['last', 'first'])
+        self.assertEqual(code, 200, draft)
+        expected = [('first', '  第一条原文  '), ('last', '最后一条\n第二行')]
+        self.assertEqual([(m['id'], m['text']) for m in draft['package']['messages']], expected)
+        body = {'to': 'bob', 'request_id': uuid.uuid4().hex, 'draft_id': draft['id']}
+        code, sent, _ = self.call('/api/inbox/send', body)
+        self.assertEqual(code, 200, sent)
+        self.assertEqual(self.call('/api/inbox/send', body)[1]['id'], sent['id'])
+        inbox = self.call('/api/inbox', user='bob')[1]['messages']
+        self.assertEqual([m['id'] for m in inbox], [sent['id']])
+        self.assertEqual([(m['id'], m['text']) for m in inbox[0]['forward_package']['messages']], expected)
+
+    def test_legacy_text_preview_never_drops_files_or_substitutes_a_missing_message(self):
+        messages = self.b.STATE['threads'][self.tid]['messages']
+        messages.append({'id': 'file', 'role': 'assistant', 'text': '[报告](./report.pdf)'})
+        messages.append({'id': 'windows', 'role': 'assistant', 'text': r'附件C:\report.pdf'})
+        messages.append({'id': 'url', 'role': 'user', 'text': '详情 https://example.org/results'})
+        with patch.object(self.b.forward_export, 'handle', return_value=False):
+            self.assertEqual(self.prepare(['url'])[0], 200)
+            self.assertEqual(self.prepare(['file'])[0], 501)
+            self.assertEqual(self.prepare(['windows'])[0], 501)
+            self.assertEqual(self.prepare(['missing'])[0], 409)
+        self.assertFalse(self.call('/api/inbox', user='bob')[1]['messages'])
+
     def test_actual_source_order_private_preview_offline_copy_and_recipient_ownership(self):
         user, assistant, source = self.seed(); operation = uuid.uuid4().hex
         status, draft, _ = self.prepare([assistant, user], operation)

@@ -67,7 +67,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await failure.isVisible(),false,'the notice is gone once its session was opened');
  // And sending it again works.
  await thread(idle).click();
- assert.equal(await page.inputValue('#reply'),'','the text comes back once, not on every visit');
+ assert.equal(await page.inputValue('#reply'),'手机上写的回复','the unsent draft persists until edited or accepted');
  assert.equal(await page.locator('#composeError').isVisible(),false);
 
  // Opening the session from the list instead of the notice also brings the text back.
@@ -105,6 +105,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.inputValue('#reply'),'给空闲会话的');
  assert.equal(await page.locator('#composeError').innerText(),'发送失败：任务内容为空或过长');
 
+ await page.click('#back');
+ release=await sendAndGoBack(idle,'之前的文字','稍后重试');
+ await thread(idle).click();await page.fill('#reply','之后新写的草稿');
+ release();await page.waitForFunction(()=>!directBusy);
+ assert.equal(await page.inputValue('#reply'),'之后新写的草稿');
  assert.deepEqual(dialogs,[],'no browser dialogs');
  assert.deepEqual(errors,[]);
  console.log('PASS: a send that fails after going back to the list is reported there, and its session gets the text back');

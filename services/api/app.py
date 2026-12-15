@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from machine_names import MachineNames
 from project_archive import ArchiveFull, ArchiveStore
+from thread_pins import PinFull, PinStore
 from user_preferences import PreferenceMixin, PreferenceStore
 from push import Notifier, PushMixin, PushStore
 from web_auth import LOGOUT_HTML, WebAuthMixin
@@ -222,6 +223,7 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
     session_store = SessionStore(os.environ.get("VOICEIDE_SESSIONS", "/var/lib/voiceide/auth-sessions.sqlite3"))
     allowed_origin = ALLOWED_ORIGIN
     archive_store = ArchiveStore(PREFERENCES)
+    pin_store = PinStore(PREFERENCES / "pinned-threads")
     preference_store = PreferenceStore(PREFERENCES / "settings")
     machine_names = MachineNames(PREFERENCES)
     team_store = TeamShareStore(os.environ.get("VOICEIDE_TEAM_SHARES", str(PREFERENCES / "team-shares.sqlite3")))
@@ -934,6 +936,7 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                 elif machine:
                     data = self._filter_host_projects(user, machine["id"], data)
                 data["archived_projects"] = self.archive_store.get(user)
+                data["pinned_threads"] = self.pin_store.get(user)
                 if user != "jontyhuang":
                     data["desktop_ui"] = True
                     orig_provider = data.get("provider") or "codex"
@@ -1266,6 +1269,8 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             return self.rename_machine()
         if path == "/api/codex/archive":
             return self.archive_project()
+        if path == "/api/codex/pin":
+            return self.pin_thread()
         if path == "/api/codex/projects":
             m_chk, _, m_err = self.machine_target()
             if m_err:
@@ -1691,6 +1696,32 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
         except OSError:
             return self.send_json(503, {"error": "归档暂时无法保存"})
         return self.send_json(200, {"archived_projects": keys})
+
+    def pin_thread(self) -> None:
+        if self.headers.get("Origin") not in (None, ALLOWED_ORIGIN):
+            return self.send_json(403, {"error": "Invalid origin"})
+        if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+            return self.send_json(415, {"error": "JSON required"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 1 <= length <= 2048:
+                raise ValueError("Invalid length")
+            payload = json.loads(self.rfile.read(length))
+            key, pinned = payload["thread"], payload["pinned"]
+            if not isinstance(key, str) or not 1 <= len(key) <= 512 or not key.strip() or type(pinned) is not bool:
+                raise ValueError("Invalid thread")
+        except (ValueError, TypeError, KeyError):
+            return self.send_json(400, {"error": "Invalid request"})
+        error = self.machine_target()[2]
+        if error and error[0] == 404:
+            return self.send_json(*error)
+        try:
+            keys = self.pin_store.set(self.workspace()[0], key, pinned)
+        except PinFull:
+            return self.send_json(409, {"error": "置顶的会话太多"})
+        except OSError:
+            return self.send_json(503, {"error": "置顶暂时无法保存"})
+        return self.send_json(200, {"pinned_threads": keys})
 
 
 class ApiHTTPServer(ThreadingHTTPServer):

@@ -98,6 +98,17 @@ class DeployTest(unittest.TestCase):
                 z.writestr('BACKUP-MANIFEST.json', json.dumps({'files': {name: {'sha256': digest}}}))
             manifest.write_text(json.dumps({'path': str(archive), 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest()}))
             publish_cloud.validate_backup(manifest, {name: digest}, [name])
+            new = 'services/api/new_module.py'
+            with self.assertRaisesRegex(SystemExit, 'reviewed online baseline'):
+                publish_cloud.validate_backup(manifest, {new: None}, [new])
+            with zipfile.ZipFile(archive, 'w') as z:
+                z.writestr(name, body)
+                z.writestr('BACKUP-MANIFEST.json', json.dumps({'files': {name: {'sha256': digest}}, 'absent_before_deploy': [new]}))
+            manifest.write_text(json.dumps({'path': str(archive), 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest()}))
+            publish_cloud.validate_backup(manifest, {name: digest, new: None}, [name, new])
+            for invalid in [{}, {new: 'appeared'}, {name: None}]:
+                with self.assertRaisesRegex(SystemExit, 'reviewed online baseline'):
+                    publish_cloud.validate_backup(manifest, invalid, [name if name in invalid else new])
             with self.assertRaisesRegex(SystemExit, 'reviewed online baseline'):
                 publish_cloud.validate_backup(manifest, {name: 'changed'}, [name])
             archive.write_bytes(b'corrupted')

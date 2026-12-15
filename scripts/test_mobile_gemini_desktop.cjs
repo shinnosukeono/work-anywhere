@@ -70,7 +70,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await visible('#openContinuation'),true,'a conversation continued before offers its continuation');
  assert.equal(await page.locator('#openContinuation').innerText(),'打开接续的会话');
  assert.equal(await page.locator('#send').innerText(),'继续会话','sending reuses the existing continuation');
- await frames();await page.locator('.composer-wrap').screenshot({path:shots+'/continued-desktop.png'});
+ await frames();await page.locator('#composerWrap').screenshot({path:shots+'/continued-desktop.png'});
  await page.click('#openContinuation');await page.waitForSelector('[data-message-id="m-'+newer+'"]');
  assert.equal(await page.evaluate(()=>selectedThread.id),newer,'the newest continuation opens');
  assert.equal(await page.locator('#threadTitle').innerText(),'接续：Creating MATARIA-GYM Environment Ideas');
@@ -121,7 +121,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.press('#reply','Enter');await page.waitForTimeout(100);
  assert.equal(posts.length,1,'nothing was sent');
  assert.equal(await page.inputValue('#reply'),'接着跑下一批','what was typed stays');
- await frames();await page.locator('.composer-wrap').screenshot({path:shots+'/running-desktop.png'});
+ await frames();await page.locator('#composerWrap').screenshot({path:shots+'/running-desktop.png'});
 
  // Once the app finishes, the next refresh turns the button back on.
  listing.projects[0].threads[0]={...listing.projects[0].threads[0],status:{type:'idle'},external_active:false};

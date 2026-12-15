@@ -62,6 +62,9 @@ async function openCodex(browser, width=1280, desktop=false, touch=false) {
   await page.waitForFunction(() => projects.length);
   await page.evaluate(id => {const found = findThread(id); return openThread(found.project, found.thread);}, tid);
   await page.locator('[data-message-id="answer"]').waitFor();
+  // A visible cached answer can precede the first history refresh. A second
+  // automatic refresh is intentionally skipped while that read is in flight.
+  await page.waitForFunction(()=>historyBusy===0);
   return { page, state, messages, text, errors };
 }
 
@@ -152,7 +155,7 @@ async function checkPointerRefresh(browser,width){
 async function checkImagePointer(browser,width){
  const {page,state,messages}=await openCodex(browser,width,true);let releaseImage;
  try{
-  await page.locator('.chat').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
+  await page.locator('#primaryPane').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
   state.imageHold=new Promise(resolve=>releaseImage=resolve);
   messages[0].attachments=[{id:'c'.repeat(32),kind:'image',name:'synthetic.png',mime_type:'image/png',size:syntheticImage.length,sha256:'0'.repeat(64)}];
   await page.evaluate(()=>loadHistory(false,true));
@@ -206,7 +209,10 @@ async function checkTouchInputs(browser){
  const {page,messages}=await openCodex(browser,390,true,true);
  try{
   messages.splice(1,0,...Array.from({length:20},(_,i)=>({id:'touch-'+i,role:'user',text:'Touch scroll '+i+'\n'+('Context line\n'.repeat(4))})));
-  await page.evaluate(()=>loadHistory(false,true));
+  // We inserted older rows before the existing answer. Render that whole page
+  // so the gesture starts on the last row, with room to scroll backwards.
+  await page.evaluate(()=>loadHistory());
+  await page.locator('[data-message-id="touch-0"]').waitFor({state:'attached'});
   const button=page.locator('[data-message-id="answer"] .forward-message');
   await button.tap();assert.equal(await page.locator('.forward-select:checked').count(),1,'touch tap activates selection');
   await page.locator('#forwardSelectionCancel').click();
