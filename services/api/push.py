@@ -372,7 +372,7 @@ class Notifier:
 
 SERVICE_WORKER = r"""// Work Anywhere: cache static assets, never an authenticated application document.
 // An old shell can retain obsolete login/reconnection code indefinitely on a slow link.
-const SHELL_CACHE='wa-assets-v2';
+const SHELL_CACHE='wa-assets-v3';
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
@@ -388,28 +388,17 @@ self.addEventListener('fetch',event=>{
   if(req.method!=='GET')return;
   const url=new URL(req.url);
   if(url.origin!==self.location.origin)return;
-  const isShellDoc=url.pathname==='/'||url.pathname==='/index.html'||url.pathname==='/app';
-  const isAsset=url.pathname.startsWith('/assets/');
-  if(!isShellDoc&&!isAsset)return;
+  // Navigation stays browser-owned: stream HTML immediately and preserve native
+  // redirect/login behavior. Never buffer or deadline the whole application page.
+  if(req.mode==='navigate'||!url.pathname.startsWith('/assets/'))return;
   event.respondWith((async()=>{
     let cache;
-    if(isAsset){
-      try{cache=await caches.open(SHELL_CACHE);const cached=await cache.match(req);if(cached)return cached}catch(_){}
+    try{cache=await caches.open(SHELL_CACHE);const cached=await cache.match(req);if(cached)return cached}catch(_){}
+    const response=await fetch(req,{cache:'no-cache'});
+    if(response.ok&&response.type==='basic'&&!response.redirected&&cache){
+      event.waitUntil(cache.put(req,response.clone()).catch(()=>{}));
     }
-    const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),12000);
-    try{
-      const response=await fetch(req,{cache:isShellDoc?'no-store':'no-cache',signal:controller.signal});
-      // Include the body in the deadline; headers can arrive before a connection stalls.
-      if(response.ok&&response.type==='basic'&&!response.redirected){
-        await response.clone().arrayBuffer();
-        if(isAsset&&cache)try{await cache.put(req,response.clone())}catch(_){}
-      }
-      return response;
-    }catch(_){
-      return new Response(isShellDoc?'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Work Anywhere</title><main style="font:18px system-ui;padding:32px"><h1>暂时无法连接网站</h1><p>请检查网络，然后重试。</p><a href="/">重新连接</a> · <a href="/login">重新登录</a></main>':'资源暂时无法加载',
-        {status:503,headers:{'Content-Type':isShellDoc?'text/html; charset=utf-8':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
-    }finally{clearTimeout(timeout)}
+    return response;
   })());
 });
 self.addEventListener('push',event=>event.waitUntil((async()=>{

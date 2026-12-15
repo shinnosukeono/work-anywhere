@@ -31,7 +31,30 @@ async function push({ visible, notices }) {
   return shown;
 }
 
+async function navigationAndAssets() {
+  const handlers = {}, fetches = [], stored = [], pending = [];
+  const response = {ok:true, type:'basic', redirected:false, clone(){return this},
+    arrayBuffer(){throw new Error('must not buffer the response body')}};
+  const cache = {match:async()=>null, put:async(req,res)=>stored.push([req.url,res])};
+  const context = {URL, self:{location:{origin:'https://996.oridock.com'},
+    addEventListener:(type,fn)=>handlers[type]=fn},
+    caches:{open:async()=>cache}, fetch:async(req)=>{fetches.push(req.url);return response}};
+  vm.createContext(context); vm.runInContext(source,context);
+  for (const pathname of ['/', '/index.html', '/app', '/login']) {
+    handlers.fetch({request:{method:'GET',url:'https://996.oridock.com'+pathname,mode:'navigate'},
+      respondWith(){throw new Error('browser owns navigation')}});
+  }
+  assert.strictEqual(fetches.length,0);
+  let result;
+  handlers.fetch({request:{method:'GET',url:'https://996.oridock.com/assets/a.js',mode:'cors'},
+    respondWith(p){result=p},waitUntil(p){pending.push(p)}});
+  assert.strictEqual(await result,response);
+  await Promise.all(pending);
+  assert.strictEqual(fetches.length,1); assert.strictEqual(stored.length,1);
+}
+
 (async () => {
+  await navigationAndAssets();
   const notice = { id: 'a1', title: '需要你批准', body: '217 · Claude · x', thread: 't1', machine: '217' };
   let shown = await push({ visible: true, notices: [notice] });
   assert.deepStrictEqual(shown.map((n) => [n.title, n.tag, n.silent, n.renotify]), [['需要你批准', 'a1', true, false]],
