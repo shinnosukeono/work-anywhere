@@ -1630,6 +1630,36 @@ html.chat-window.sidebar-adjacent #primaryPane .chat-head{padding-left:86px}
 html.chat-window #primaryPane .chat-heading{flex:1;min-width:0}
 html.chat-window #splitControls{display:flex;gap:2px;align-items:center}
 html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height:32px}
+#splitControls [hidden]{display:none}
+#splitControls #splitLayout{width:auto;gap:5px;padding:0 10px;background:var(--surface);font-size:13px;white-space:nowrap}
+#splitControls #splitLayout:hover{color:var(--accent);background:var(--accent-soft)}
+@media(max-width:390px){
+  html.chat-window #splitControls #splitLayout{width:30px;padding:0}
+  html.chat-window #splitLayoutLabel{display:none}
+}
+.split-stacked :is(#splitToggle,#splitLayout,#splitSwap) svg{transform:rotate(90deg)}
+/* Keep the sidebar full height. Grid order still controls which chat comes first. */
+@media(min-width:901px) and (any-pointer:fine){
+  #shell.split-open.split-stacked{
+    --row-min:min(270px,calc(50dvh - 3px));
+    grid-template-columns:clamp(220px,var(--sidebar-w,300px),min(440px,32vw)) minmax(0,1fr);
+    grid-template-rows:minmax(var(--row-min),var(--split-top,50fr)) 6px minmax(var(--row-min),var(--split-bottom,50fr))
+  }
+  #shell.split-open.split-stacked.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}
+  .split-stacked>.sidebar{grid-column:1;grid-row:1/-1}
+  .split-stacked #splitResizer{width:auto;height:6px;cursor:row-resize}
+  .split-stacked #splitResizer:before,.split-stacked #splitResizer:after{inset:50% 0 auto;transform:translateY(-50%);width:100%;height:1px;transition:background .15s}
+  .split-stacked #splitResizer:after{height:3px}
+  .split-stacked:has(>#splitResizer.dragging),.split-stacked:has(>#splitResizer.dragging) *{cursor:row-resize!important}
+}
+.split-stacked #primaryPane{container-type:size;overflow:auto}
+.split-stacked #primaryPane .chat-head{min-height:56px}
+.split-stacked #primaryPane .history{padding:10px 16px;min-height:68px;gap:12px}
+.split-stacked #primaryPane .composer-wrap{padding:4px 12px 8px}
+.split-stacked #primaryPane .hint{display:none}
+.split-stacked #reply{max-height:clamp(44px,calc(100cqh - 248px),132px)}
+.split-stacked #modelMenu{max-height:clamp(110px,calc(100cqh - 136px),440px)}
+.split-stacked #splitEmpty{padding:8px 16px;gap:6px}
 </style>
 </head>
 <body>
@@ -1792,6 +1822,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     <header class="chat-head">
       <strong>第二个会话</strong>
       <div id="splitControls" class="chat-head-right">
+        <button id="splitLayout" type="button" class="pane-icon-btn" title="切换为上下分屏" aria-label="切换为上下分屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/></svg><span id="splitLayoutLabel">上下分屏</span></button>
         <button id="splitSwap" class="pane-icon-btn" type="button" hidden title="交换主屏与分屏会话" aria-label="交换主屏与分屏会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7H4m0 0 4-4M4 7l4 4M8 17h12m0 0-4 4m4-4-4-4"/></svg></button>
         <button id="splitPromote" class="pane-icon-btn" type="button" hidden title="在主屏打开并关闭分屏" aria-label="在主屏打开并关闭分屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
         <button id="splitClose" class="pane-icon-btn" type="button" title="关闭分屏" aria-label="关闭分屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
@@ -9488,6 +9519,8 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
   const SPLIT_MIN=25,SPLIT_MAX=75,SPLIT_DEFAULT=50;
   var splitOpen=false,splitThread=null,splitMachine='',activePane='primary';
   let splitClient=null,splitGeneration=0,splitTimer;
+  let splitStacked=false;
+  const splitRatios={columns:SPLIT_DEFAULT,rows:SPLIT_DEFAULT};
 
   function applySidebarWidth(px,save=true){
     if(px==null){
@@ -9520,13 +9553,38 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     setSidebarCollapsed(!$('shell').classList.contains('sidebar-collapsed'));
   }
   function applySplitRatio(pct,save=true){
-    const left=Math.max(SPLIT_MIN,Math.min(SPLIT_MAX,Math.round((Number(pct)||SPLIT_DEFAULT)*10)/10));
-    const right=Math.round((100-left)*10)/10;
-    $('shell').style.setProperty('--split-left',left+'fr');
-    $('shell').style.setProperty('--split-right',right+'fr');
-    $('splitResizer')?.setAttribute('aria-valuenow',String(Math.round(left)));
-    if(save)try{localStorage.setItem('workanywhere-split-ratio',String(left))}catch{}
+    const first=Math.max(SPLIT_MIN,Math.min(SPLIT_MAX,Math.round((Number(pct)||SPLIT_DEFAULT)*10)/10));
+    const second=Math.round((100-first)*10)/10,style=$('shell').style;
+    style.setProperty(splitStacked?'--split-top':'--split-left',first+'fr');
+    style.setProperty(splitStacked?'--split-bottom':'--split-right',second+'fr');
+    $('splitResizer').setAttribute('aria-valuenow',String(Math.round(first)));
+    if(save){
+      splitRatios[splitStacked?'rows':'columns']=first;
+      try{localStorage.setItem(splitStacked?'workanywhere-split-row-ratio':'workanywhere-split-ratio',String(first))}catch{}
+    }
     refitComposerRow();
+  }
+  function renderSplitLayout(stacked){
+    $('shell').classList.toggle('split-stacked',stacked);
+    const label=stacked?'左右分屏':'上下分屏',btn=$('splitLayout');
+    $('splitLayoutLabel').textContent=label;
+    btn.title='切换为'+label;btn.setAttribute('aria-label',btn.title);
+    refitComposerRow();
+  }
+  function syncSplitDirection(){
+    renderSplitLayout(splitOpen&&splitStacked);
+    splitClient?.renderSplitLayout(splitStacked);
+    const bar=$('splitResizer');
+    bar.setAttribute('aria-orientation',splitStacked?'horizontal':'vertical');
+    bar.setAttribute('aria-label',splitStacked?'调整上下分屏比例':'调整左右分屏比例');
+    bar.setAttribute('aria-valuemin',String(SPLIT_MIN));bar.setAttribute('aria-valuemax',String(SPLIT_MAX));
+    applySplitRatio(splitRatios[splitStacked?'rows':'columns'],false);
+  }
+  function toggleSplitDirection(){
+    if(!splitOpen||$('shell').classList.contains('resizing'))return;
+    splitStacked=!splitStacked;
+    try{localStorage.setItem('workanywhere-split-layout',splitStacked?'rows':'columns')}catch{}
+    syncSplitDirection();
   }
   function setActivePane(pane){
     activePane=splitOpen&&pane==='split'?'split':'primary';
@@ -9609,6 +9667,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     frame.waPane={
       target:()=>splitThread,
       drafts:closedThreadDrafts,
+      toggleSplitDirection,
       activate:()=>setActivePane('split'),
       toggleSidebar,
       close:()=>setSplitOpen(false),
@@ -9617,7 +9676,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
       remember:target=>{if(splitOpen&&splitClient&&frame.isConnected)rememberSplitTarget(target)},
       connect(client){
         if(frame!==$('splitWindow')||!splitOpen)return;
-        clearTimeout(splitTimer);splitClient=client;void navigateSplit();
+        clearTimeout(splitTimer);splitClient=client;client.renderSplitLayout(splitStacked);void navigateSplit();
       }
     };
     splitTimer=setTimeout(()=>{if(frame.isConnected&&!splitClient)showSplitProblem('加载时间过长，请检查连接后重试')},20000);
@@ -9643,6 +9702,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     if(!next&&splitOpen&&save&&splitClient&&!splitClient.canLeave())return;
     splitOpen=next;
     $('shell').classList.toggle('split-open',next);
+    syncSplitDirection();
     $('splitResizer').classList.toggle('hidden',!next);
     $('splitPane').classList.toggle('hidden',!next);
     const btn=$('splitToggle');
@@ -9688,12 +9748,14 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     const controls=$('splitControls');
     $('splitToggle').replaceWith(controls);
     $('splitSwap').hidden=$('splitPromote').hidden=false;
+    $('splitLayout').onclick=paneHost.toggleSplitDirection;
     $('splitClose').onclick=paneHost.close;
     $('splitSwap').onclick=()=>document.documentElement.classList.toggle('sidebar-adjacent',paneHost.swap());
     $('splitPromote').onclick=paneHost.promote;
     document.addEventListener('pointerdown',paneHost.activate,true);
     document.addEventListener('focusin',paneHost.activate);
     paneHost.connect({
+      renderSplitLayout,
       read:()=>({target:selectedThread&&paneTarget(selectedProject,selectedThread),text:$('reply').value,
         sending:directBusy||$('confirmSend').disabled}),
       warn:composeError,
@@ -9754,10 +9816,13 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     try{
       const savedW=localStorage.getItem('workanywhere-sidebar-w');if(savedW)applySidebarWidth(savedW,false);
       if(localStorage.getItem('workanywhere-sidebar-collapsed')==='1')setSidebarCollapsed(true,false);
-      const savedRatio=localStorage.getItem('workanywhere-split-ratio');if(savedRatio)applySplitRatio(savedRatio,false);
+      splitStacked=localStorage.getItem('workanywhere-split-layout')==='rows';
+      splitRatios.columns=Number(localStorage.getItem('workanywhere-split-ratio'))||SPLIT_DEFAULT;
+      splitRatios.rows=Number(localStorage.getItem('workanywhere-split-row-ratio'))||SPLIT_DEFAULT;
     }catch{}
     $('sidebarToggle').addEventListener('click',toggleSidebar);
     $('splitToggle')?.addEventListener('click',()=>setSplitOpen(!splitOpen));
+    $('splitLayout').onclick=toggleSplitDirection;
     $('splitClose').onclick=()=>setSplitOpen(false);
     $('splitRetry').onclick=()=>{
       if(!splitThread)return;
@@ -9792,20 +9857,36 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
     }
     const splitDrag=$('splitResizer');
     if(splitDrag){
-      let dragging=false,leftEdge=0,totalW=1;
+      // Measure the physical first pane so swapping chats never inverts dragging.
+      function geometry(){
+        const a=$('primaryPane').getBoundingClientRect(),b=$('splitPane').getBoundingClientRect();
+        const start=splitStacked?'top':'left',size=splitStacked?'height':'width';
+        const first=a[start]<b[start]?a:b,total=a[size]+b[size];
+        return {total,pct:first[size]*100/Math.max(1,total)};
+      }
+      let drag=null;
+      const pointer=e=>splitStacked?e.clientY:e.clientX;
       splitDrag.addEventListener('pointerdown',e=>{
-        if(e.button!==0||!splitOpen)return;
-        const pRect=$('primaryPane').getBoundingClientRect(),sRect=$('splitPane').getBoundingClientRect();
-        leftEdge=Math.min(pRect.left,sRect.left);totalW=pRect.width+sRect.width+6;
-        dragging=true;splitDrag.classList.add('dragging');$('shell').classList.add('resizing');
-        splitDrag.setPointerCapture?.(e.pointerId);e.preventDefault();
+        if(e.button!==0||!splitOpen||drag)return;
+        const {total,pct}=geometry();
+        drag={id:e.pointerId,total,pct,origin:pointer(e)};
+        splitDrag.classList.add('dragging');$('shell').classList.add('resizing');
+        splitDrag.setPointerCapture(e.pointerId);e.preventDefault();
       });
-      splitDrag.addEventListener('pointermove',e=>{if(!dragging)return;applySplitRatio(((e.clientX-leftEdge)/totalW)*100,false)});
-      const stopSplit=e=>{if(!dragging)return;dragging=false;splitDrag.classList.remove('dragging');$('shell').classList.remove('resizing');const pRect=$('primaryPane').getBoundingClientRect(),sRect=$('splitPane').getBoundingClientRect();applySplitRatio((pRect.left<sRect.left?pRect.width:sRect.width)/Math.max(1,pRect.width+sRect.width)*100,true);try{splitDrag.releasePointerCapture?.(e.pointerId)}catch{}};
-      splitDrag.addEventListener('pointerup',stopSplit);splitDrag.addEventListener('pointercancel',stopSplit);
-      splitDrag.addEventListener('dblclick',()=>applySplitRatio(SPLIT_DEFAULT,true));
+      splitDrag.addEventListener('pointermove',e=>{
+        if(drag?.id===e.pointerId&&drag.total)applySplitRatio(drag.pct+100*(pointer(e)-drag.origin)/drag.total,false);
+      });
+      function stopSplit(e){
+        if(drag?.id!==e.pointerId)return;
+        drag=null;splitDrag.classList.remove('dragging');$('shell').classList.remove('resizing');
+        if(splitOpen&&desktopSplit())applySplitRatio(geometry().pct);
+      }
+      for(const event of ['pointerup','pointercancel','lostpointercapture'])splitDrag.addEventListener(event,stopSplit);
+      splitDrag.addEventListener('dblclick',()=>applySplitRatio(SPLIT_DEFAULT));
       splitDrag.addEventListener('keydown',e=>{
-        if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const cur=parseFloat(getComputedStyle($('shell')).getPropertyValue('--split-left'))||SPLIT_DEFAULT;applySplitRatio(cur+(e.key==='ArrowRight'?3:-3),true)}
+        const decrease=splitStacked?'ArrowUp':'ArrowLeft',increase=splitStacked?'ArrowDown':'ArrowRight';
+        if(e.key!==decrease&&e.key!==increase)return;
+        e.preventDefault();applySplitRatio(geometry().pct+(e.key===increase?3:-3));
       });
     }
   })();

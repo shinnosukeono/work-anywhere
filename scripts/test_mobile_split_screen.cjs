@@ -258,6 +258,10 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await right.locator('#send').click();
       await content().waitForFunction(()=>directBusy);
       await right.locator('#reply').fill('new draft');
+      const sendingFrame=content();
+      await right.locator('#splitLayout').click();
+      assert(!sendingFrame.isDetached());
+      assert.equal(await page.locator('#splitResizer').getAttribute('aria-orientation'),'horizontal');
       await page.setViewportSize({width:850,height:800});
       await page.waitForFunction(()=>!desktopSplit());
       assert.equal(await page.locator('#splitWindow').count(),1,'pending send must not be aborted');
@@ -274,6 +278,84 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await right.locator('#splitClose').click();
       await page.locator('#splitWindow').waitFor({state:'detached'});
       assert.deepEqual(errors, [], 'zero pageerrors on desktop');
+      await ctx.close();
+    }
+
+    // Both split directions use the same live iframe. The measured first region
+    // remains at the top or left when panes swap, including while collapsed.
+    {
+      const {ctx,page,errors}=await openPage({width:1440,height:900});
+      const group=page.locator('#projects details.project').first();
+      await group.locator('> summary').click();
+      await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
+      await page.waitForSelector('[data-message-id="p2"]');
+      const main=page.locator('#primaryPane'),other=page.locator('#splitPane'),bar=page.locator('#splitResizer');
+      const child=page.frameLocator('#splitWindow'),layout=child.locator('#splitLayout');
+      const ready=()=>child.locator('#messages [data-message-id="s2"]').waitFor();
+      const checkRows=async (reversed=false)=>{
+        const top=await (reversed?other:main).boundingBox(),bottom=await (reversed?main:other).boundingBox();
+        const sep=await bar.boundingBox();
+        assert.equal(await bar.getAttribute('aria-orientation'),'horizontal');
+        assert.equal(top.x,bottom.x);
+        assert.equal(top.width,bottom.width);
+        assert.equal(top.y,0);
+        assert.equal(sep.y,top.height);
+        assert.equal(sep.width,top.width);
+        assert.equal(bottom.y,sep.y+sep.height);
+        assert(Math.abs(bottom.y+bottom.height-page.viewportSize().height)<0.1);
+        if(await page.locator('.sidebar').isVisible())assert(Math.abs((await page.locator('.sidebar').boundingBox()).height-page.viewportSize().height)<0.1);
+        return top.height;
+      };
+      await page.click('#splitToggle');
+      await page.getByRole('button',{name:'切换为上下分屏'}).click();
+      const half=await checkRows();
+      await page.locator('#splitEmptyPicks .split-pick',{hasText:'Secondary thread'}).click();
+      await ready();
+      const frame=await (await page.locator('#splitWindow').elementHandle()).contentFrame();
+      await page.fill('#reply','top draft');
+      await child.locator('#reply').fill('bottom draft');
+      assert.equal(await layout.getAttribute('aria-label'),'切换为左右分屏');
+      const rect=await bar.boundingBox();
+      await page.mouse.move(rect.x+130,rect.y+3);
+      await page.mouse.down();await page.mouse.move(rect.x+130,rect.y+83,{steps:4});await page.mouse.up();
+      const enlarged=await checkRows();
+      assert(Math.abs(enlarged-half-80)<2);
+      await layout.click();
+      assert.equal(await bar.getAttribute('aria-orientation'),'vertical');
+      assert(Math.abs((await main.boundingBox()).width-(await other.boundingBox()).width)<2);
+      await bar.press('ArrowLeft');
+      assert((await main.boundingBox()).width<(await other.boundingBox()).width);
+      await layout.click();
+      assert(Math.abs(await checkRows()-enlarged)<2);
+      await child.locator('#splitSwap').click();
+      await checkRows(true);
+      await page.click('#sidebarToggle');
+      await checkList(page,false,child);
+      assert(Math.abs(await checkRows(true)-enlarged)<2);
+      await bar.press('ArrowUp');assert(await checkRows(true)<enlarged-15);
+      await bar.dblclick();assert(Math.abs(await checkRows(true)-half)<2);
+      await page.click('#sidebarToggle');
+      await page.setViewportSize({width:915,height:680});
+      await checkRows(true);
+      await checkList(page,true,child);
+      for(const [owner,pane] of [[page,main],[child,other]]){
+        const bounds=await pane.boundingBox(),send=await owner.locator('#send').boundingBox();
+        assert(send&&send.y>=bounds.y&&send.y+send.height<=bounds.y+bounds.height);
+        assert(send.x>=bounds.x&&send.x+send.width<=bounds.x+bounds.width);
+        assert((await owner.locator('#history').boundingBox()).height>60);
+      }
+      assert(!frame.isDetached());
+      assert.equal(await page.inputValue('#reply'),'top draft');
+      assert.equal(await child.locator('#reply').inputValue(),'bottom draft');
+      await page.setViewportSize({width:1440,height:900});
+      await bar.press('ArrowDown');const saved=await checkRows(true);
+      await page.reload();await ready();
+      assert(Math.abs(await checkRows()-saved)<2);
+      await child.locator('#splitClose').click();
+      assert.equal((await main.boundingBox()).height,900);
+      await page.click('#splitToggle');await ready();
+      assert(Math.abs(await checkRows()-saved)<2);
+      assert.deepEqual(errors,[]);
       await ctx.close();
     }
 
