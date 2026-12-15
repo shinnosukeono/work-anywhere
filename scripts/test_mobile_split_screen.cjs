@@ -17,7 +17,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       [tid(3)]: [{id: 't1', role: 'user', text: '第三会话'}, {id: 't2', role: 'assistant', text: '第三会话内容'}],
     };
 
-    async function openPage(viewport, initFn, multi=false, touch=false) {
+    async function openPage(viewport, initFn, multi=false, touch=false, sendMode='fast') {
       const ctx = await browser.newContext({viewport,hasTouch:touch,isMobile:touch});
       const page = await ctx.newPage();
       page.setDefaultTimeout(6500);
@@ -37,7 +37,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         if (path === '/') return route.fulfill({contentType: 'text/html', body: html});
         if (path === '/assets/markdown-it.min.js') return route.fulfill({contentType: 'application/javascript', body: md});
         if (path === '/api/health') return route.fulfill({json: {ok: true, user: 'alice'}});
-        if (path === '/api/preferences') return route.fulfill({json: {user: 'alice', revision: 1, settings: {theme: 'gemini-light', sendMode: 'fast', runningSend: 'queued', fastDelivery: 'queue'}}});
+        if (path === '/api/preferences') return route.fulfill({json: {user: 'alice', revision: 1, settings: {theme: 'gemini-light', sendMode, runningSend: 'queued', fastDelivery: 'queue'}}});
         if (path === '/api/machines') return route.fulfill({json: {machines: [{id: '217', label: 'dev-217'}]}});
         if (path === '/api/codex/projects') {
           return route.fulfill({json: {
@@ -274,6 +274,106 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await right.locator('#splitClose').click();
       await page.locator('#splitWindow').waitFor({state:'detached'});
       assert.deepEqual(errors, [], 'zero pageerrors on desktop');
+      await ctx.close();
+    }
+
+    // Recent activity and notifications must focus the existing conversation.
+    // Drafts move with a session across panes, including after promotion.
+    {
+      const {ctx,page,errors}=await openPage({width:1320,height:830});
+      const group=page.locator('#projects details.project').first();
+      await group.locator('> summary').click();
+      const pick=n=>group.locator('.thread[data-thread-id="'+tid(n)+'"]');
+      const right=page.frameLocator('#splitWindow');
+      await pick(1).click();
+      await page.fill('#reply','draft A');
+      await pick(2).click({modifiers:['Alt']});
+      await right.locator('#reply').fill('draft B');
+      await page.click('#runningSummary');
+      await page.locator('#activityItems .thread[data-thread-id="'+tid(2)+'"]').click();
+      await page.evaluate(id=>openFromNotification(id,''),tid(2));
+      assert.equal(await page.locator('#threadTitle').innerText(),'Primary thread');
+      assert.equal(await page.inputValue('#reply'),'draft A');
+      assert.equal(await page.evaluate(()=>activePane),'split');
+      await right.locator('#splitClose').click();
+      await pick(2).click();
+      assert.equal(await page.inputValue('#reply'),'draft B');
+      await page.fill('#reply','new B');
+      await pick(3).click();
+      await pick(2).click({modifiers:['Alt']});
+      await right.locator('#messages [data-message-id="s2"]').waitFor();
+      assert.equal(await right.locator('#reply').inputValue(),'new B');
+      await right.locator('#splitPromote').click();
+      await page.waitForFunction(()=>!splitOpen);
+      assert.equal(await page.inputValue('#reply'),'new B');
+      await page.click('#splitToggle');
+      await pick(1).click();
+      await right.locator('#messages [data-message-id="p2"]').waitFor();
+      assert.equal(await right.locator('#reply').inputValue(),'draft A');
+      assert.equal(await page.inputValue('#reply'),'new B');
+      assert.deepEqual(errors,[]);
+      await ctx.close();
+    }
+
+    // A modal in an iframe does not make the host page inert. A host navigation
+    // must not rebind a confirmation or discard an in-flight request.
+    for(const mode of ['confirm','fast']){
+      const {ctx,page,errors}=await openPage({width:1360,height:830},null,true,false,mode);
+      const group=page.locator('#projects details.project').first();
+      const pick=async n=>{
+        if(!await group.evaluate(e=>e.open))await group.locator('> summary').click();
+        await group.locator('.thread[data-thread-id="'+tid(n)+'"]').click({modifiers:['Alt']});
+      };
+      const switchTo=async id=>{
+        await page.click('#machineSwitch [data-machine="'+id+'"]');
+        await page.waitForFunction(id=>currentMachine===id&&!projectBusy&&!!projects.length,id);
+      };
+      const right=page.frameLocator('#splitWindow');
+      await page.waitForFunction(()=>currentMachine==='217'&&!projectBusy);
+      await group.locator('> summary').click();
+      await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
+      await page.fill('#reply','draft on 217');
+      await pick(2);
+      await right.locator('#reply').fill('send only to B on 217');
+      const frame=await (await page.locator('#splitWindow').elementHandle()).contentFrame();
+      const start=turnsPosted.length;
+      let resume;
+      pauseSend=new Promise(r=>{resume=r});
+      try{
+        const posted=page.waitForRequest(req=>req.method()==='POST'&&req.url().includes('/turns'));
+        await right.locator('#send').click();
+        if(mode==='confirm')await right.locator('#confirmDialog').waitFor();
+        else await frame.waitForFunction(()=>directBusy);
+        await switchTo('218');
+        await pick(3);
+        assert.equal(await page.evaluate(()=>splitMachine),'217');
+        assert.equal(await page.evaluate(()=>splitThread.id),tid(2));
+        assert(await page.locator('#splitWindow').isVisible());
+        assert(!await page.locator('#splitRetry').isVisible());
+        if(mode==='confirm'){
+          assert.equal(turnsPosted.length,start);
+          assert.match(await right.locator('#rewriteError').innerText(),/确认/);
+          await right.locator('#confirmText').fill('reviewed B');
+          await right.locator('#confirmSend').click();
+        }
+        await posted;
+        await page.click('#splitToggle');
+        assert(!frame.isDetached());
+        assert.equal(turnsPosted.length,start+1);
+        const sent=turnsPosted.at(-1);
+        assert.deepEqual([sent.machine,sent.threadId,sent.body.text],['217',tid(2),mode==='confirm'?'reviewed B':'send only to B on 217']);
+      }finally{resume();pauseSend=null}
+      await frame.waitForFunction(()=>!directBusy&&!document.getElementById('confirmSend').disabled);
+      await pick(3);
+      await right.locator('#messages [data-message-id="t2"]').waitFor();
+      assert.equal(await frame.evaluate(()=>currentMachine),'218');
+      await switchTo('217');
+      await page.locator('#primaryPane').click({position:{x:10,y:150}});
+      if(!await group.evaluate(e=>e.open))await group.locator('> summary').click();
+      await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
+      assert.equal(await page.inputValue('#reply'),'draft on 217');
+      assert.equal(turnsPosted.length,start+1);
+      assert.deepEqual(errors,[]);
       await ctx.close();
     }
 
