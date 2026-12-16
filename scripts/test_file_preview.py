@@ -13,6 +13,10 @@ class PreviewTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
+        # Never inherit a developer's real per-device preview grants.
+        home = patch('file_preview.Path.home', return_value=Path(self.temp.name))
+        home.start()
+        self.addCleanup(home.stop)
         self.root = Path(self.temp.name) / 'project'
         self.root.mkdir()
         self.file = self.root / '笔记.md'

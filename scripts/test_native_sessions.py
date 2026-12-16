@@ -574,6 +574,17 @@ class NativeTests(unittest.TestCase):
             self.assertTrue(updated['codex_named'])
             self.assertEqual(updated['title'], '改' * 200)
 
+    def test_existing_linux_environment_roots_remain_scoped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / 'home'
+            granted = Path(directory) / 'granted'
+            with patch.object(native, 'HOME', home), patch.object(native, 'CONFIGURED_PROJECT_ROOTS', ()), patch.dict(os.environ, {'WORKANYWHERE_ALLOWED_ROOTS': str(granted) + os.pathsep + 'relative'}):
+                self.assertEqual(native.allowed_root(str(granted / 'project')), str(granted / 'project'))
+                self.assertIsNone(native.allowed_root(str(Path(directory) / 'granted-other')))
+                self.assertIsNone(native.allowed_root(str(Path(directory) / 'relative')))
+            with patch.object(native, 'allowed_root', side_effect=PermissionError('unavailable')):
+                self.assertIsNone(native.project_root(str(granted)))
+
     def test_home_scope(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
             self.assertIsNone(native.allowed_root('/tmp/unrelated'))

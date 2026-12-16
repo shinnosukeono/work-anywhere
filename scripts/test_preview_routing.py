@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +20,9 @@ class PreviewRoutingTests(unittest.TestCase):
         self.fixture = MachineRoutingTests()
         self.fixture.setUp()
         self.addCleanup(self.fixture.tearDown)
+        home = patch('file_preview.Path.home', return_value=Path(self.fixture.tmp.name))
+        home.start()
+        self.addCleanup(home.stop)
         self.machines = {}
         for name in ('217', '218'):
             root = Path(self.fixture.tmp.name) / name / 'project 中文'

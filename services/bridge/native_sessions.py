@@ -295,15 +295,20 @@ def allowed_root(value):
     if not value:
         return None
     root = Path(value).resolve()
-    # Keep the home boundary and the connected device's explicitly configured projects.
-    roots = [HOME.resolve(), *(Path(value).resolve() for value in CONFIGURED_PROJECT_ROOTS if Path(value).is_absolute())]
+    # Retain existing Linux installations' explicit grants as well as configured projects.
+    configured = [*CONFIGURED_PROJECT_ROOTS, *os.environ.get('WORKANYWHERE_ALLOWED_ROOTS', '').split(os.pathsep)]
+    roots = [HOME.resolve(), *(Path(value).resolve() for value in configured if value and Path(value).is_absolute())]
     return str(root) if any(root.is_relative_to(base) for base in roots) else None
 
 
 def project_root(value):
     # A session whose project folder was deleted is no longer listed.
-    root = allowed_root(value)
-    return root if root and Path(root).is_dir() else None
+    try:
+        root = allowed_root(value)
+        return root if root and Path(root).is_dir() else None
+    except OSError:
+        # An inaccessible/stale source must not hide unrelated projects.
+        return None
 
 
 def text_parts(content):
