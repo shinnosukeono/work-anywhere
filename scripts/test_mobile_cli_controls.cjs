@@ -86,10 +86,10 @@ const model={codex:['gpt-5.5','GPT-5.5'],claude:['claude-opus-4-6','Claude Opus 
     const header=await page.evaluate(()=>{
      const title=document.getElementById('threadTitle'),rename=document.getElementById('renameThread');
      const a=title.getBoundingClientRect(),b=rename.getBoundingClientRect();
-     return {offset:Math.abs(a.y+a.height/2-b.y-b.height/2),gap:b.left-a.right,whiteSpace:getComputedStyle(title).whiteSpace,overflow:getComputedStyle(title).textOverflow};
+     return {offset:Math.abs(a.y+a.height/2-b.y-b.height/2),gap:b.left-a.right,lines:Math.round(a.height/parseFloat(getComputedStyle(title).lineHeight)),cut:title.scrollWidth>title.clientWidth+1||title.scrollHeight>title.clientHeight+1};
     });
     assert(header.offset<1&&header.gap>=0,JSON.stringify({provider,width,header}));
-    assert.equal(header.whiteSpace,'nowrap');assert.equal(header.overflow,'ellipsis');
+    assert(header.lines===2&&!header.cut,'the full session name fits on two lines '+JSON.stringify({provider,width,header}));
    }
    assert(r.hits.every(h=>h.w>=43.5&&h.h>=43.5),JSON.stringify(r.hits));
    assert.equal(await page.locator('#clear').isVisible(),false);
