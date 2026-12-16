@@ -147,14 +147,12 @@ async function checkScroll(page){
  await page.waitForTimeout(50);
  assert((await distance())<4,'stays at the bottom after a new command');
  // Scrolled up: loading older messages (which brings new summary rows above) must not move what is on screen.
- await viewport.evaluate(v=>{v.scrollTop=0;v.dispatchEvent(new Event('scroll'))});
- await page.waitForFunction(()=>!stickToBottom);
  const anchor=await page.evaluate(()=>{
   const v=document.querySelector('#history'),top=v.getBoundingClientRect().top;
+  v.scrollTop=0;v.dispatchEvent(new Event('scroll'));
   const node=[...document.querySelectorAll('#messages > [data-message-id]')].find(n=>n.offsetHeight&&n.getBoundingClientRect().bottom>top+40);
   return {id:node.dataset.messageId,top:node.getBoundingClientRect().top};
  });
- await page.click('#older');
  await page.waitForSelector('[data-message-id="t3oc9"]',{state:'attached'});
  await page.waitForTimeout(100);
  const after=await page.evaluate(id=>document.querySelector(`[data-message-id="${id}"]`).getBoundingClientRect().top,anchor.id);

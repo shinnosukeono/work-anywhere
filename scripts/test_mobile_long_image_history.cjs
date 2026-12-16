@@ -17,7 +17,12 @@ const {createHash}=require('node:crypto');
    const page=await context.newPage(),errors=[],paths=[];page.setDefaultTimeout(9000);
    page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>paths.push(r.url()));
    await page.addInitScript(()=>localStorage.setItem('workanywhere-provider','claude'));
-   await page.goto(base);await page.locator('.thread').filter({hasText:'hello'}).first().click();
+   await page.goto(base);
+   const open=async id=>{
+    await page.waitForFunction(id=>!projectBusy&&!!findThread(id),id);
+    await page.evaluate(id=>{const f=findThread(id);return openThread(f.project,f.thread)},id);
+   };
+   await open(fixture.thread);
    let image=page.locator('img[data-local-image-path="测试 image.png"]').last();
    await image.waitFor({state:'attached'});try{await image.scrollIntoViewIfNeeded()}catch(error){console.error('image-state',await image.locator('xpath=following-sibling::span[1]').innerText());console.error(stderr.slice(-1800));throw error}
    await page.waitForFunction(()=>{const img=[...document.querySelectorAll('img[data-local-image-path="测试 image.png"]')].at(-1);return img?.naturalWidth===320&&img.naturalHeight===180});
@@ -27,7 +32,7 @@ const {createHash}=require('node:crypto');
    assert(!paths.some(u=>/file:|ordinary|code\.png/.test(u)));
    let pages=0;
    while(await page.locator('#older').isVisible()){
-    const before=await page.locator('#messages .bubble').count();await page.locator('#older').click();
+    const before=await page.locator('#messages .bubble').count();await page.locator('#history').evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new Event('scroll'))});
     await page.waitForFunction(count=>document.querySelectorAll('#messages .bubble').length>count&&!historyBusy,before);
     assert(++pages<30,'pagination must terminate for the fixed synthetic history');
    }
@@ -38,13 +43,13 @@ const {createHash}=require('node:crypto');
    assert.equal(await page.locator('#messages .bubble[data-message-id]').evaluateAll(nodes=>new Set(nodes.map(node=>node.dataset.messageId)).size),await page.locator('#messages .bubble[data-message-id]').count(),'no duplicate identities after pagination');
    const previousIds=await page.locator('#messages .bubble[data-message-id]').evaluateAll(nodes=>nodes.map(node=>node.dataset.messageId));
    if(width===390)await page.click('#back');
-   await page.locator('.thread').filter({hasText:'Other recovery thread'}).first().click();
+   await open(fixture.other_thread);
    await page.waitForFunction(tid=>selectedThread?.id===tid&&!historyBusy,fixture.other_thread);
    assert.equal(await page.locator('#messages img').count(),0,'other session contains no previous images');
    assert(await page.evaluate(ids=>[...document.querySelectorAll('#messages .bubble[data-message-id]')].every(node=>!ids.includes(node.dataset.messageId)),previousIds),'old message nodes must leave the current history');
    if(width===390)await page.click('#back');
    const reenteredImage=page.waitForResponse(response=>response.status()===200&&response.url().includes('/threads/'+fixture.thread+'/image?'));
-   await page.locator('.thread').filter({hasText:'hello'}).first().click();
+   await open(fixture.thread);
    await page.waitForFunction(tid=>selectedThread?.id===tid&&!historyBusy,fixture.thread);
    await page.locator('img[data-local-image-path="测试 image.png"]').last().scrollIntoViewIfNeeded();
    assert.equal(createHash('sha256').update(await (await reenteredImage).body()).digest('hex'),fixture.image_sha256);
@@ -70,7 +75,7 @@ const {createHash}=require('node:crypto');
    // authoritative records through the cursor, rather than a cache-size policy.
    let refreshedPages=0;
    while(await page.locator('#older').isVisible()){
-    const count=await page.locator('#messages .bubble').count();await page.locator('#older').click();
+    const count=await page.locator('#messages .bubble').count();await page.locator('#history').evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new Event('scroll'))});
     try{await page.waitForFunction(count=>document.querySelectorAll('#messages .bubble').length>count&&!historyBusy,count)}catch(error){console.error('cold-cursor-diagnostic',{width,before:count,recent:paths.filter(url=>/threads\//.test(url)).slice(-8),state:await page.evaluate(()=>({user:accountPreferencesUser,projectBusy,historyBusy,historyVersion,cursor:historyCursor,thread:selectedThread?.id,rows:[...document.querySelectorAll('#messages .bubble')].map(node=>node.dataset.messageId),cache:[...threadCache].map(([id,row])=>({id,count:row.messages.length,next:row.nextCursor,owner:row.cacheUser}))}))});throw error}
     assert(++refreshedPages<30,'cold refresh pagination terminates');
    }

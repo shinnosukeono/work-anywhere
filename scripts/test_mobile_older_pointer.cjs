@@ -17,11 +17,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    return route.fulfill({json:{}});
   });
   try{
-   await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>accountPreferencesUser==='alice');await page.locator('.thread:visible').filter({hasText:'Older race'}).click();await page.waitForFunction(()=>!historyBusy);
+   await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>accountPreferencesUser==='alice');await page.locator('#projects details.project:not([open]) > summary .project-name').first().click();
+   await page.locator('#projects details.project .thread:visible').filter({hasText:'Older race'}).click();await page.waitForFunction(()=>!historyBusy);
    for(let n=0;!imageRequested&&n<100;n++)await page.waitForTimeout(20);assert(imageRequested);
-   await page.locator('#older').scrollIntoViewIfNeeded();const bounds=await page.locator('#older').boundingBox();
-   // Model a queued autoscroll intent from initial hydration before the scroll listener catches up.
-   await page.evaluate(()=>stickToBottom=true);await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();releaseImage();
+   // Move the button into view without a user scroll. This exercises the manual fallback.
+   await page.evaluate(()=>{
+    stickToBottom=false;$('history').scrollTop=0;lastScrollTop=0;
+    // At pointer-down, model an autoscroll still queued from initial hydration.
+    $('older').addEventListener('pointerdown',()=>{stickToBottom=true},{capture:true,once:true});
+   });
+   await page.locator('#older').hover();await page.mouse.down();
+   assert.equal(await page.evaluate(()=>stickToBottom),false);
+   releaseImage();
    await page.waitForFunction(()=>document.querySelector('img[data-local-image-path]')?.naturalWidth===1);await page.mouse.up();
    await page.waitForFunction(()=>document.getElementById('messages').textContent.includes('OLDER RECOVERED'));assert.equal(olderReads,1);console.log('PASS late image cannot displace an older-history pointer activation',width);
   }finally{releaseImage();await page.unrouteAll({behavior:'wait'});await page.close()}
