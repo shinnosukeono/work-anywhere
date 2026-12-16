@@ -559,6 +559,36 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       assert.deepEqual(errors,[]);await ctx.close();
     }
 
+    // Each chat owns its corner art. An iframe's older account theme must not replace the host's choice.
+    {
+      const {ctx,page,errors}=await openPage({width:1280,height:820});
+      const group=page.locator('#projects details.project').first();
+      await group.locator('> summary .project-name').click();
+      await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
+      await page.evaluate(()=>applyTheme('classic'));
+      await chooseLayout(page,'columns');
+      await page.locator('#splitEmptyPicks .split-pick',{hasText:'Secondary thread'}).click();
+      const right=page.frameLocator('#splitWindow');
+      await right.locator('[data-message-id="s2"]').waitFor();
+      const checkPets=async visible=>{
+        for(const owner of [page,right]){
+          assert.equal(await owner.locator('#composerWrap .capy-nap').isVisible(),visible);
+          const pet=await owner.locator('.capy-corner').boundingBox();
+          assert.equal(!!pet,visible);
+          if(!visible)continue;
+          const pane=await owner.locator('#primaryPane').boundingBox();
+          assert(pet.x>=pane.x&&pet.x+pet.width<=pane.x+pane.width&&pet.y>=pane.y&&pet.y+pet.height<=pane.y+pane.height,'pet stays in its own chat');
+        }
+      };
+      await checkPets(true);
+      await splitAction(page,'swap');await checkPets(true);
+      await chooseLayout(page,'rows');await checkPets(true);
+      await page.evaluate(()=>applyBusinessMode(true));await checkPets(false);
+      await page.evaluate(()=>{applyBusinessMode(false);applyTheme('orange')});await checkPets(false);
+      await page.evaluate(()=>applyTheme('classic'));await checkPets(true);
+      assert.deepEqual(errors,[]);await ctx.close();
+    }
+
     // Every layout operation is reachable with mouse clicks and visible text.
     {
       const {ctx,page,errors}=await openPage({width:1440,height:1000});
