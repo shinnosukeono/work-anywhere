@@ -131,7 +131,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     {
       const {ctx, page, errors} = await openPage({width: 1440, height: 900});
       const group = page.locator('details.project').first();
-      await group.locator('> summary').click();
+      await group.locator('> summary .project-name').click();
 
       // Open Primary thread
       await group.locator('.thread[data-thread-id="' + tid(1) + '"]').click();
@@ -332,7 +332,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     {
       const {ctx,page,errors}=await openPage({width:1440,height:900});
       const group=page.locator('#projects details.project').first();
-      await group.locator('> summary').click();
+      await group.locator('> summary .project-name').click();
       await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
       await page.waitForSelector('[data-message-id="p2"]');
       const main=page.locator('#primaryPane'),other=page.locator('#splitPane'),bar=page.locator('#splitResizer');
@@ -425,7 +425,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     {
       const {ctx,page,errors}=await openPage({width:1320,height:830});
       const group=page.locator('#projects details.project').first();
-      await group.locator('> summary').click();
+      await group.locator('> summary .project-name').click();
       const pick=n=>group.locator('.thread[data-thread-id="'+tid(n)+'"]');
       const right=page.frameLocator('#splitWindow');
       await pick(1).click();
@@ -465,7 +465,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       const {ctx,page,errors}=await openPage({width:1360,height:830},null,true,false,mode);
       const group=page.locator('#projects details.project').first();
       const pick=async n=>{
-        if(!await group.evaluate(e=>e.open))await group.locator('> summary').click();
+        if(!await group.evaluate(e=>e.open))await group.locator('> summary .project-name').click();
         await group.locator('.thread[data-thread-id="'+tid(n)+'"]').click({modifiers:['Alt']});
       };
       const switchTo=async id=>{
@@ -474,7 +474,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       };
       const right=page.frameLocator('#splitWindow');
       await page.waitForFunction(()=>currentMachine==='217'&&!projectBusy);
-      await group.locator('> summary').click();
+      await group.locator('> summary .project-name').click();
       await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
       await page.fill('#reply','draft on 217');
       await pick(2);
@@ -513,7 +513,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       assert.equal(await frame.evaluate(()=>currentMachine),'218');
       await switchTo('217');
       await page.locator('#primaryPane').click({position:{x:10,y:150}});
-      if(!await group.evaluate(e=>e.open))await group.locator('> summary').click();
+      if(!await group.evaluate(e=>e.open))await group.locator('> summary .project-name').click();
       await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
       assert.equal(await page.inputValue('#reply'),'draft on 217');
       assert.equal(turnsPosted.length,start+1);
@@ -525,7 +525,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     {
       const {ctx,page,errors}=await openPage({width:1440,height:1000});
       const group=page.locator('#projects details.project').first();
-      await group.locator('> summary').click();
+      await group.locator('> summary .project-name').click();
       await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
       await page.fill('#reply','GUI primary draft');
       await chooseLayout(page,'columns');
@@ -581,7 +581,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     {
       const {ctx,page,errors}=await openPage({width:1600,height:1100});
       const group=page.locator('#projects details.project').first();
-      await group.locator('> summary').click();
+      await group.locator('> summary .project-name').click();
       const pick=n=>group.locator('.thread[data-thread-id="'+tid(n)+'"]');
       await pick(1).click();await page.fill('#reply','draft primary');
       await pick(2).click({modifiers:['Alt']});
@@ -724,7 +724,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       assert(!await page.locator('#splitMenu').isVisible());
       assert.equal(await page.locator('#splitPane').isVisible(), false, 'splitPane hidden on mobile');
       const group = page.locator('details.project').first();
-      await group.locator('> summary').click();
+      await group.locator('> summary .project-name').click();
       await group.locator('.thread[data-thread-id="' + tid(1) + '"]').click();
       await page.waitForSelector('[data-message-id="p2"]');
       assert.equal(await page.locator('#back').isVisible(), true);
@@ -744,7 +744,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       const open=async machine=>{
         await page.waitForFunction(machine=>currentMachine===machine&&!projectBusy&&!!projects.length,machine);
         const group=page.locator('#projects details.project').first();
-        if(!await group.evaluate(n=>n.open))await group.locator('> summary').click();
+        if(!await group.evaluate(n=>n.open))await group.locator('> summary .project-name').click();
         return group.locator('.thread[data-thread-id="'+tid(2)+'"]');
       };
       await (await open('217')).click();
@@ -774,7 +774,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         localStorage.setItem('workanywhere-sidebar-collapsed','1');
       },false,true);
       assert(await page.locator('.sidebar').isVisible());
-      await page.locator('details.project').first().locator('> summary').click();
+      await page.locator('details.project').first().locator('> summary .project-name').click();
       await page.locator('details.project .thread[data-thread-id="'+tid(1)+'"]').first().click();
       await page.waitForSelector('[data-message-id="p2"]');
       assert(!await page.locator('#sidebarToggle').isVisible());

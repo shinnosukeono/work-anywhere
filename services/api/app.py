@@ -20,6 +20,7 @@ from pathlib import Path
 from machine_names import MachineNames
 from project_archive import ArchiveFull, ArchiveStore
 from thread_pins import PinFull, PinStore
+from sidebar_sections import SectionMixin, SectionStore
 from user_preferences import PreferenceMixin, PreferenceStore
 from push import Notifier, PushMixin, PushStore
 from web_auth import LOGOUT_HTML, WebAuthMixin
@@ -221,13 +222,15 @@ def known_task(task_id: str) -> bool:
     )
 
 
-class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShareMixin, PushMixin, RewriteMixin, InboxMixin, MeetingMixin, WebAuthMixin, BaseHTTPRequestHandler):
+class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShareMixin, PushMixin, RewriteMixin, InboxMixin, MeetingMixin, WebAuthMixin, BaseHTTPRequestHandler):
     package_dispatch_supported = True
     session_store = SessionStore(os.environ.get("VOICEIDE_SESSIONS", "/var/lib/voiceide/auth-sessions.sqlite3"))
     allowed_origin = ALLOWED_ORIGIN
     archive_store = ArchiveStore(PREFERENCES)
     pin_store = PinStore(PREFERENCES / "pinned-threads")
     project_pin_store = PinStore(PREFERENCES / "pinned-projects", field="pinned_projects", newest_first=True)
+    section_store = SectionStore(PREFERENCES / "sidebar-sections")
+    allowed_sidebar_origin = ALLOWED_ORIGIN
     preference_store = PreferenceStore(PREFERENCES / "settings")
     machine_names = MachineNames(PREFERENCES)
     team_store = TeamShareStore(os.environ.get("VOICEIDE_TEAM_SHARES", str(PREFERENCES / "team-shares.sqlite3")))
@@ -760,6 +763,8 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             return
         if onboarding_handle(self,path):
             return
+        if self.sections_request(path):
+            return
         if self.preferences_request(path):
             return
         if path == '/api/codex/recovery':
@@ -1254,6 +1259,8 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             return
         path = urlsplit(self.path).path
         if onboarding_handle(self,path,post=True):
+            return
+        if self.sections_request(path, post=True):
             return
         if self.preferences_request(path, post=True):
             return

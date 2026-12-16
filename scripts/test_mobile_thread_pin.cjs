@@ -92,8 +92,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       const {ctx, page, errors} = await openPage({width: 1280, height: 860});
       const alpha = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^alpha$/})});
       const beta = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^beta$/})});
-      await alpha.locator('> summary').click();
-      await beta.locator('> summary').click();
+      await alpha.locator('> summary .project-name').click();
+      await beta.locator('> summary .project-name').click();
 
       // Initially alpha shows 8 of 10 threads (1..8) sorted by recent, beta shows Beta newest then Beta older.
       let alphaTitles = await alpha.locator('.thread-title').allTextContents();
@@ -149,8 +149,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.waitForSelector('details.project');
       const alphaReloaded = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^alpha$/})});
       const betaReloaded = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^beta$/})});
-      await alphaReloaded.locator('> summary').click();
-      await betaReloaded.locator('> summary').click();
+      await alphaReloaded.locator('> summary .project-name').click();
+      await betaReloaded.locator('> summary .project-name').click();
       const reloadedAlpha = await alphaReloaded.locator('.thread-title').allTextContents();
       assert.equal(reloadedAlpha.length, 8, 'Preview stays at 8 items');
       assert.deepEqual(reloadedAlpha.slice(0, 3), ['Alpha session 5', 'Alpha session 10', 'Alpha session 1']);
@@ -180,7 +180,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     {
       const {ctx, page, errors} = await openPage({width: 390, height: 844}, true);
       const beta = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^beta$/})});
-      await beta.locator('> summary').click();
+      await beta.locator('> summary .project-name').click();
       assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta newest', 'Beta older']);
 
       // Simulate touch swipe left on Beta older

@@ -1600,6 +1600,20 @@ html.file-preview-full #filePreviewPane{width:100vw;max-width:100vw}
 html.file-preview-resizing iframe{pointer-events:none}
 #filePreviewDialog{width:min(92vw,850px);max-height:85dvh;height:80dvh;padding:0;box-sizing:border-box}
 #filePreviewDialog #filePreviewExpand{display:none}
+
+    .sidebar-section-heading{display:flex;align-items:center;gap:6px;padding:10px 7px;color:var(--muted);font-size:12px}
+    .sidebar-section-heading>span,.sidebar-section-toggle{flex:1;min-width:0}
+    .sidebar-section-heading button{border:0;background:transparent;color:inherit;padding:5px;font-size:12px;min-height:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .sidebar-section-toggle{text-align:left;font-weight:600}.sidebar-section-empty{font-size:12px;color:var(--muted);padding:0 12px 7px}
+    .project-section-btn{flex:none;border:0;background:transparent;color:var(--muted);padding:3px;width:28px;min-height:28px;font-size:18px;opacity:0;pointer-events:none}
+    .project>summary:hover .project-section-btn,.project>summary:focus-within .project-section-btn{opacity:1;pointer-events:auto}
+    .project-section-label{font-size:10px;color:var(--muted);max-width:65px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #sidebarSectionDialog{max-width:min(420px,calc(100vw - 32px));width:100%;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+    #sidebarSectionDialog form{display:block}#sidebarSectionDialog h2{font-size:18px;margin:0 0 12px}#sidebarSectionDialog label{display:block;font-size:14px}#sidebarSectionDialog label[hidden]{display:none}
+    #sidebarSectionDialog input,#sidebarSectionDialog select{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:10px}
+    #sidebarSectionHint{font-size:13px;color:var(--muted)}#sidebarSectionError{color:var(--danger,#d55);font-size:13px}
+    .sidebar-dialog-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:16px}.sidebar-dialog-actions button{padding:8px 14px}
+    @media(hover:none),(pointer:coarse){.project-section-btn{opacity:1;pointer-events:auto;width:36px;min-height:40px}.sidebar-section-heading button{min-height:40px}}
 </style>
 <style>
     .thread[data-tool="gemini"]{--tool-bar:#3478ed}
@@ -4665,6 +4679,78 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   const pinOutlineSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
   let archivedProjects=new Set(),archivedProjectsOpen=false;const pendingArchive=new Map();
   let pinnedThreads=new Set();const pendingPin=new Map();
+  // Account sidebar metadata never supplies projects, permissions or execution routes.
+  function sectionProjectKey(project){return JSON.stringify([normalizeSourceMachine(project._machine??currentMachine),project._rawId||project.id])}
+  let sidebarState=null,sidebarUser='',sidebarBusy=false,sidebarReadBusy=false,sidebarReadAt=0,sidebarEpoch=0;
+  const sidebarDialog=document.createElement('dialog');sidebarDialog.id='sidebarSectionDialog';sidebarDialog.setAttribute('aria-labelledby','sidebarSectionTitle');
+  sidebarDialog.innerHTML='<form><h2 id="sidebarSectionTitle"></h2><p id="sidebarSectionHint"></p><label id="sidebarNameLabel">分区名称<input id="sidebarSectionName" maxlength="80" autocomplete="off"></label><label id="sidebarMoveLabel">目标分区<select id="sidebarSectionTarget"></select></label><p id="sidebarSectionError" role="alert"></p><div class="sidebar-dialog-actions"><button type="button" id="sidebarSectionCancel">取消</button><button type="submit" id="sidebarSectionSave">保存</button></div></form>';
+  document.body.append(sidebarDialog);let sidebarEdit=null;
+  function resetSidebar(){sidebarEpoch++;sidebarState=null;sidebarUser='';sidebarReadAt=0;sidebarBusy=false;sidebarReadBusy=false;openProjects.clear();if(sidebarDialog.open)sidebarDialog.close()}
+  function acceptSidebar(data,user){
+    if(user!==accountPreferencesUser||data?.user!==user||!Number.isInteger(data.revision)||!Array.isArray(data.sections)||!data.projects||!Array.isArray(data.open_projects))return false;
+    if(sidebarUser===user&&sidebarState&&data.revision<sidebarState.revision)return false;
+    sidebarState=data;sidebarUser=user;return true;
+  }
+  async function syncSidebar(force=false){
+    const user=accountPreferencesUser,epoch=sidebarEpoch;if(!user||sidebarBusy||sidebarReadBusy||(!force&&Date.now()-sidebarReadAt<10000))return;
+    sidebarReadBusy=true;
+    try{const data=await api('/api/sidebar',{machine:null});const previous=JSON.stringify(sidebarState);if(epoch===sidebarEpoch&&!sidebarBusy&&acceptSidebar(data,user)){sidebarReadAt=Date.now();if(previous!==JSON.stringify(sidebarState))redrawArchive()}}
+    catch{}finally{if(epoch===sidebarEpoch)sidebarReadBusy=false}
+  }
+  async function mutateSidebar(operation){
+    const user=accountPreferencesUser,epoch=sidebarEpoch;
+    if(sidebarBusy)throw new Error('正在保存另一项分类，请稍后再试');
+    if(!sidebarState||sidebarUser!==user){void syncSidebar(true);throw new Error('侧栏分类尚未同步，请稍后重试')}
+    sidebarBusy=true;
+    try{
+      const data=await api('/api/sidebar',{machine:null,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_user:user,revision:sidebarState.revision,operation}),signal:AbortSignal.timeout?.(15000)});
+      if(epoch!==sidebarEpoch||user!==accountPreferencesUser)throw new Error('账号已变化，请重新核对');
+      if(!acceptSidebar(data,user))throw new Error('分类保存结果尚未确认，请刷新核对');
+      sidebarReadAt=Date.now();redrawArchive();return true;
+    }catch(error){
+      if(epoch===sidebarEpoch&&error.status===409&&acceptSidebar(error.data,user))redrawArchive();
+      if(epoch===sidebarEpoch)sidebarReadAt=0;throw error;
+    }finally{if(epoch===sidebarEpoch)sidebarBusy=false}
+  }
+  function sectionAction(label,action){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',label);b.onclick=e=>{e.stopPropagation();e.preventDefault();action()};return b}
+  function openSectionEditor(action,item){
+    sidebarEdit={action,item,user:accountPreferencesUser};$('sidebarSectionError').textContent='';
+    const move=action==='move',remove=action==='delete';
+    $('sidebarSectionTitle').textContent=({create:'创建分区',rename:'重命名分区',delete:'删除分区',move:'移动项目到分区'})[action];
+    $('sidebarSectionHint').textContent=remove?'只解除分类，项目和聊天会回到默认 Projects；文件及任务不会被删除。':move?'仅调整侧栏归属，不移动文件、会话或改变权限。':'';
+    $('sidebarNameLabel').hidden=move||remove;$('sidebarMoveLabel').hidden=!move;$('sidebarSectionName').value=action==='rename'?item.name:'';
+    const select=$('sidebarSectionTarget');select.replaceChildren(new Option('默认 Projects',''));
+    for(const s of sidebarState?.sections||[])select.append(new Option(s.name,s.id));
+    select.value=move?(sidebarState?.projects[sectionProjectKey(item)]||''):'';
+    $('sidebarSectionSave').textContent=remove?'删除分区':'保存';$('sidebarSectionSave').disabled=false;
+    sidebarDialog.showModal();(move?select:remove?$('sidebarSectionCancel'):$('sidebarSectionName')).focus();
+  }
+  $('sidebarSectionCancel').onclick=()=>sidebarDialog.close();
+  sidebarDialog.querySelector('form').onsubmit=async event=>{
+    event.preventDefault();const edit=sidebarEdit;if(!edit||edit.user!==accountPreferencesUser)return;let operation={action:edit.action};
+    if(edit.action==='create'||edit.action==='rename')operation.name=$('sidebarSectionName').value.trim();
+    if(edit.action==='rename'||edit.action==='delete')operation.section=edit.item.id;
+    if(edit.action==='move'){operation.project=sectionProjectKey(edit.item);operation.section=$('sidebarSectionTarget').value||null}
+    $('sidebarSectionSave').disabled=true;$('sidebarSectionError').textContent='';
+    try{await mutateSidebar(operation);if(sidebarEdit===edit)sidebarDialog.close()}
+    catch(error){if(sidebarEdit===edit&&edit.user===accountPreferencesUser)$('sidebarSectionError').textContent=error.message||'保存失败，请核对后重试'}
+    finally{if(sidebarEdit===edit)$('sidebarSectionSave').disabled=false}
+  };
+  function projectSectionButton(project){const b=sectionAction('项目分区：'+project.name,()=>openSectionEditor('move',project));b.className='project-section-btn';b.textContent='⋯';b.title='移动项目到分区';return b}
+  function appendSidebarProjects(fragment,listed){
+    const toolbar=document.createElement('div');toolbar.className='sidebar-section-heading';const label=document.createElement('span');label.textContent='Projects';toolbar.append(label,sectionAction('创建分区',()=>openSectionEditor('create')));fragment.append(toolbar);
+    const pinned=listed.filter(p=>pinnedProjects.includes(projectArchiveKey(p))),normal=listed.filter(p=>!pinnedProjects.includes(projectArchiveKey(p)));
+    for(const p of pinned){const group=projectGroup(p),s=sidebarState?.sections.find(s=>s.id===sidebarState.projects[sectionProjectKey(p)]);if(s){const badge=document.createElement('span');badge.className='project-section-label';badge.textContent=s.name;badge.title='所属分区：'+s.name;group.querySelector('summary').append(badge)}fragment.append(group)}
+    for(const s of sidebarState?.sections||[]){
+      const section=document.createElement('section');section.className='sidebar-section';section.dataset.sectionId=s.id;const head=document.createElement('div');head.className='sidebar-section-heading';
+      const toggle=sectionAction((s.collapsed?'展开分区：':'收起分区：')+s.name,()=>void mutateSidebar({action:'collapse',section:s.id,collapsed:!s.collapsed}).catch(e=>showArchiveFailure(e.message)));
+      toggle.className='sidebar-section-toggle';toggle.textContent=(s.collapsed?'▸ ':'▾ ')+s.name;toggle.setAttribute('aria-expanded',String(!s.collapsed));
+      const rename=sectionAction('重命名分区：'+s.name,()=>openSectionEditor('rename',s));rename.textContent='改名';const remove=sectionAction('删除分区：'+s.name,()=>openSectionEditor('delete',s));remove.textContent='删除';head.append(toggle,rename,remove);section.append(head);
+      const members=normal.filter(p=>sidebarState.projects[sectionProjectKey(p)]===s.id);
+      if(!s.collapsed){for(const p of members)section.append(projectGroup(p));if(!members.length){const empty=document.createElement('p');empty.className='sidebar-section-empty';empty.textContent='暂无未置顶项目';section.append(empty)}}fragment.append(section);
+    }
+    for(const p of normal)if(!sidebarState?.sections.some(s=>s.id===sidebarState.projects[sectionProjectKey(p)]))fragment.append(projectGroup(p));
+  }
   let pinnedProjects=[];const pendingProjectPin=new Map();let projectPinTurn=0;
   function mergeProjectPins(list){
     if(!Array.isArray(list))return false;
@@ -4780,15 +4866,16 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   }
   function projectGroup(project){
     const group=document.createElement('details'),head=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span'),latest=latestActivity(project);group.className='project';group.dataset.projectId=project.id;group.dataset.archiveKey=projectArchiveKey(project);
-    group.open=openProjects.has(project.id);label.className='project-name';label.textContent=project.name;count.className='project-count';count.textContent=String(project.threads.length);head.append(label);
+    group.open=sidebarState&&sidebarUser===accountPreferencesUser?sidebarState.open_projects.includes(sectionProjectKey(project)):openProjects.has(project.id);label.className='project-name';label.textContent=project.name;count.className='project-count';count.textContent=String(project.threads.length);head.append(label);
     if(activeMachineIds().length>1&&project._machineLabel){const dev=document.createElement('span');dev.className='project-device';dev.textContent='· '+project._machineLabel;head.append(dev)}
     if(latest){const time=document.createElement('span');time.className='project-time';time.dataset.time=String(latest);time.textContent=relativeTime(latest);head.append(time)}
     head.append(projectPinButton(project));
+    head.append(projectSectionButton(project));
     if(cliBridge())head.append(archiveButton(project));
     head.append(count);group.append(head);
     if(group.open)populateProjectGroup(group,project);
     head.addEventListener('click',()=>populateProjectGroup(group,project));// fill before the group opens, so it never shows empty
-    group.addEventListener('toggle',()=>{if(!group.isConnected)return;if(group.open){openProjects.add(project.id);populateProjectGroup(group,project)}else openProjects.delete(project.id)});
+    let previousOpen=group.open;group.addEventListener('toggle',()=>{if(!group.isConnected||group.open===previousOpen)return;const next=group.open;previousOpen=next;if(next){openProjects.add(project.id);populateProjectGroup(group,project)}else openProjects.delete(project.id);if(sidebarState)void mutateSidebar({action:'project_open',project:sectionProjectKey(project),open:next}).catch(error=>{showArchiveFailure(error.message);redrawArchive()})});
     return group;
   }
   // Like project groups, only the user's own click opens or closes the archived group; the state lasts until the page reloads.
@@ -4850,7 +4937,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       }else if(all.length)fragment.append(sessionListHeader(null,all.length));
     }
     const {listed,archived}=query||allSessionsOpen?{listed:[],archived:[]}:splitProjects(cliMode()?folderProjects(visibleProjects()):visibleProjects());
-    fragment.append(...listed.map(projectGroup));
+    if(!query&&!allSessionsOpen)appendSidebarProjects(fragment,listed);
     if(archived.length)fragment.append(archivedProjectsGroup(archived.map(projectGroup)));
     if(visibleProjects().length||fragment.childNodes.length)nav.replaceChildren(fragment);
     else nav.textContent=cliMode()?'还没有项目':'没有找到 '+agentName+' 项目';
@@ -5473,6 +5560,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   async function loadProjects(background=false){
     if(authRedirecting||projectBusy||(background&&document.hidden))return;
     void loadUsage(!background);
+    void syncSidebar();
     projectBusy=true;
     const editRevision=projectEditRevision,namesVersion=machineNamesVersion,epoch=machineEpoch;
     const pinRevision=pinTurn,projectPinRevision=projectPinTurn;
@@ -6153,7 +6241,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
         pendingPin.clear();pinnedThreads.clear();pinTurn++;pendingProjectPin.clear();pinnedProjects=[];projectPinTurn++;failedSends.clear();showListFailure(null,'');
         accountPreferences=null;
       }
+      if(previousAttachmentUser&&previousAttachmentUser!==data.user)resetSidebar();
       accountPreferencesUser=data.user;renderFeishuShortcut();restorePendingPreferences(data.user);
+      void syncSidebar();
       if(previousAttachmentUser&&previousAttachmentUser!==data.user){
         // A confirmed identity change retires the visible history and its async work.
         if(selectedThread)closedThreadDrafts.set(previousAttachmentUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);
