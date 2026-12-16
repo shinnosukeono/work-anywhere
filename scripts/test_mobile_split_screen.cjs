@@ -532,6 +532,33 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await ctx.close();
     }
 
+    // A split may borrow space from its neighbor without replacing either live chat.
+    {
+      const {ctx,page,errors}=await openPage({width:1280,height:800});
+      const group=page.locator('#projects details.project').first();
+      await group.locator('> summary .project-name').click();
+      const pick=n=>group.locator('.thread[data-thread-id="'+tid(n)+'"]').click();
+      const labels=()=>page.locator('.pane-tab-row .pane-tab').allTextContents();
+      await pick(1);await page.fill('#reply','left draft');
+      await chooseLayout(page,'columns');await pick(2);
+      const right=page.frameLocator('#splitWindow');
+      await right.locator('[data-message-id="s2"]').waitFor();
+      assert.deepEqual(await labels(),['Primary thread','Secondary thread'],'new chat tab has its title before any further click');
+      await pick(4);await right.locator('[data-message-id="fourth"]').waitFor();
+      assert.deepEqual(await labels(),['Primary thread','Fourth thread'],'reusing a pane must not restore its previous title');
+      await right.locator('#reply').fill('right draft');
+      const frame=await (await page.locator('#splitWindow').elementHandle()).contentFrame();
+      await splitAction(page,'add-columns');
+      const tiles=page.locator('.tile-pane:visible');
+      assert.equal(await tiles.count(),3,'three columns fit across the workspace even when one half cannot fit two');
+      for(const tile of await tiles.all())assert((await tile.boundingBox()).width>=280);
+      assert(!frame.isDetached());assert.equal(await frame.locator('#reply').inputValue(),'right draft');
+      assert.equal(await page.inputValue('#reply'),'left draft');
+      await splitAction(page,'add-columns');
+      assert.equal(await tiles.count(),3,'reject a fourth column when the workspace cannot fit it');
+      assert.deepEqual(errors,[]);await ctx.close();
+    }
+
     // Every layout operation is reachable with mouse clicks and visible text.
     {
       const {ctx,page,errors}=await openPage({width:1440,height:1000});

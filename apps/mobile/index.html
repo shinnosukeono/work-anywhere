@@ -3651,6 +3651,12 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(suffix&&suffix!=='自动同步中')parts.push(suffix);
     return parts.join(' · ');
   }
+  function renderThreadTitle(){
+    const title=selectedThread.title||'';
+    $('threadTitle').textContent=title;
+    if(paneHost)paneHost.title(paneTarget(selectedProject,selectedThread),title);
+    else if(splitOpen&&desktopSplit())updatePaneTabs(paneLeaves());
+  }
   function renderThreadSubtitle(status=''){
     if(!selectedThread)return;
     const next=threadSubtitle(selectedProject,selectedThread,status);
@@ -5287,7 +5293,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       renderSidebar();refreshNewProjects();renderActivity();refreshModelPicker();
       if(found){
         hydratedFromSwr=true;
-        $('shell').classList.add('chat-open');$('threadTitle').textContent=found.thread.title;
+        $('shell').classList.add('chat-open');renderThreadTitle();
         $('threadProject').textContent=threadSubtitle(found.project,found.thread,'同步中…');
         $('empty').classList.add('hidden');$('composerWrap').classList.remove('hidden');
         const cached=cachedConversation(found.thread.id);
@@ -5631,7 +5637,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       const remembered=!paneHost&&paneSession.getItem(machineKey('working996-thread')),found=findThread(selectedThread?.id||remembered);
       if(found){
         selectedProject=found.project;selectedThread=found.thread;configureProvider({provider:selectedThread.provider});
-        if(background||hydratedFromSwr){$('threadTitle').textContent=found.thread.title;renderThreadSubtitle()}
+        if(background||hydratedFromSwr){renderThreadTitle();renderThreadSubtitle()}
         if($('shell').classList.contains('chat-open')){
           const nowUpdated=activityTime(found.thread),nowStatus=found.thread.status?.type;
           if(!cacheFresh(found.thread.id)||nowUpdated>prevUpdated||(prevStatus&&nowStatus!==prevStatus)||(found.thread.approvals_pending||0)!==prevApprovals){
@@ -5750,7 +5756,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     else if(paneWorkspace)layoutPanes();
     historyVersion++;startEvents();renderActivity();clearAttachedMentions();renderGoalCard(selectedThread.goal||null);void refreshThreadGoal(selectedThread.id);void loadCapabilities(false);
     refreshModelPicker();void loadModels();
-    $('shell').classList.add('chat-open');$('threadTitle').textContent=selectedThread.title;
+    $('shell').classList.add('chat-open');renderThreadTitle();
     $('threadProject').textContent=threadSubtitle(selectedProject,selectedThread,'自动同步中');
     $('empty').classList.add('hidden');$('composerWrap').classList.remove('hidden');
     composeError('');if(clearDraft){
@@ -6024,7 +6030,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
         persistRenamedThread(source,title);
         const found=findThread(source.id,source.machine);
         if(found)found.thread.title=title;
-        if(selectedThread?.id===source.id){selectedThread.title=title;$('threadTitle').textContent=title}
+        if(selectedThread?.id===source.id){selectedThread.title=title;renderThreadTitle()}
         renderSidebar();queueSync({projects:true});
       }
       $('renameDialog').close();
@@ -10083,10 +10089,14 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(node.a.id===id||node.b.id===id)return node;
     return paneParent(id,node.a)||paneParent(id,node.b);
   }
-  function paneMinimum(node){
+  function paneMinimum(node,splitId,branch){
+    if(node.id===splitId)return paneMinimum(branch);
     if(!node.a)return {w:PANE_MIN_W,h:PANE_MIN_H};
-    const a=paneMinimum(node.a),b=paneMinimum(node.b);
+    const a=paneMinimum(node.a,splitId,branch),b=paneMinimum(node.b,splitId,branch);
     return node.axis==='rows'?{w:Math.max(a.w,b.w),h:a.h+b.h+PANE_GAP}:{w:a.w+b.w+PANE_GAP,h:Math.max(a.h,b.h)};
+  }
+  function paneLayoutFits(min){
+    return min.w<=paneWorkspace.clientWidth+1&&min.h<=paneWorkspace.clientHeight-PANE_TOOLBAR_H+1;
   }
   function paneTarget(project,thread){
     return {id:thread.id,machine:sourceMachineId(project,thread),provider:thread.provider||project.provider,user:accountPreferencesUser};
@@ -10181,8 +10191,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       return;
     }
     const w=paneWorkspace.clientWidth,h=paneWorkspace.clientHeight;
-    const min=paneMinimum(paneTree);
-    autoPaneZoom=splitOpen&&(min.w>w+1||min.h>h-(splitOpen?PANE_TOOLBAR_H:0)+1);
+    autoPaneZoom=splitOpen&&!paneLayoutFits(paneMinimum(paneTree));
     updatePaneTabs(ids);
     const top=paneTabs.hidden?0:PANE_TOOLBAR_H;
     for(const p of paneRecords.values())p.el.hidden=true;
@@ -10411,7 +10420,11 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       close:()=>closePane(record.id),swap:()=>swapPane(record.id),promote:()=>void promotePane(record.id),
       menuState:()=>{setActivePane(record.id);return paneMenuState()},
       command:action=>{setActivePane(record.id);paneCommand(action)},
-      title:title=>{record.title=title},
+      title:(target,title)=>{
+        if(record.frame!==frame||!frame.isConnected||record.target?.id!==target.id||record.target.machine!==target.machine||record.title===title)return;
+        record.title=title;
+        if(desktopSplit())updatePaneTabs(paneLeaves());
+      },
       remember:target=>{if(record.client&&frame.isConnected)rememberPaneTarget(record,target)},
       connect(client){
         if(record.frame!==frame||!frame.isConnected)return;
@@ -10440,13 +10453,13 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   function splitActivePane(axis){
     if(!desktopSplit())return;
     const ids=paneLeaves();if(ids.length>=PANE_LIMIT){paneWarning(activePane,'最多打开 6 个窗格，请先关闭一个窗格。');return}
-    const rect=paneRecords.get(activePane)?.rect;
-    if(rect&&(axis==='rows'?rect.h<PANE_MIN_H*2+PANE_GAP:rect.w<PANE_MIN_W*2+PANE_GAP)){
-      paneWarning(activePane,'这个窗格空间不足，请先拖大窗格、收起列表，或换一个拆分方向。');return;
-    }
     const id=!paneRecords.has('split')?'split':'pane'+(++paneSerial);
+    const branch={id:'branch'+(++paneSerial),axis,ratio:.5,a:{id:activePane},b:{id}};
+    // A new pane can borrow space from its neighbors. Check the entire proposed layout.
+    if(!paneLayoutFits(paneMinimum(paneTree,activePane,branch))){
+      paneWarning(activePane,axis==='rows'?'聊天区高度不足，请增高窗口或向右分屏。':'聊天区宽度不足，请收起列表、加宽窗口或向下分屏。');return;
+    }
     createChatPane(id);
-    const leaf={id:activePane},branch={id:'branch'+(++paneSerial),axis,ratio:.5,a:leaf,b:{id}};
     const parent=paneParent(activePane);if(!parent)paneTree=branch;else parent[parent.a.id===activePane?'a':'b']=branch;
     splitOpen=true;paneZoom=null;activePane=id;layoutPanes();renderSplitEmptyPicks();
     try{localStorage.setItem('workanywhere-split-open','1')}catch{}savePaneLayout();
@@ -10594,7 +10607,6 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
         document.documentElement.classList.toggle('sidebar-adjacent',adjacent);
         document.documentElement.classList.toggle('pane-compact',compact);
         renderSplitLayout(rows);
-        const state=selectedThread?.title||'';paneHost.title?.(state);
       },
       read:()=>({target:selectedThread&&paneTarget(selectedProject,selectedThread),text:$('reply').value,
         sending:directBusy||$('confirmSend').disabled}),
