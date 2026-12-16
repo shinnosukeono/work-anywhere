@@ -377,6 +377,27 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         self.req(root+'relays',status=404)
         self.req(root+'projects?machine=other',status=404)
         self.assertEqual(self.req(root+'projects')['projects'][0]['threads'][0]['id'],sid)
+        # Exercise the packaged client, local server, relay and browser-facing headers.
+        from urllib.parse import quote
+        files = root+'threads/'+sid+'/'
+        doc = project/'结果 空格.pdf'
+        doc.write_bytes(b'%PDF-1.4\n% original bytes\n%%EOF\n')
+        for op, disposition, content in [('download','attachment','application/octet-stream'),
+                                         ('pdf','inline','application/pdf'),
+                                         ('pdf','attachment','application/pdf')]:
+            query = '?path='+quote(doc.name)+'&download='+str(int(disposition == 'attachment'))
+            conn, response = self.open(files+op+query)
+            try:
+                self.assertEqual(response.status,200)
+                self.assertEqual(response.headers.get_content_disposition(),disposition)
+                self.assertEqual(response.headers.get_content_type(),content)
+                self.assertEqual(response.read(),doc.read_bytes())
+            finally:
+                conn.close()
+        self.req(files+'download?path='+quote(doc.name),status=404,user='second')
+        self.req(files+'download?path='+quote(doc.name),data={},status=404)
+        self.req(files+'download?path='+quote(str(home/'bin/claude')),status=403)
+        self.req(files+'download?path=missing.txt',status=404)
         self.req('/api/devices/rename',dict(device=device,label='test machine'))
         self.assertEqual(self.req('/api/devices')['devices'][0]['label'],'test machine')
         self.assertEqual(self.req(root+'projects')['machines'][0]['label'],'test machine')

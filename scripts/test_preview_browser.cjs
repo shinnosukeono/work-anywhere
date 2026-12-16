@@ -29,6 +29,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     await page.waitForFunction(expected=>document.querySelector('#filePreviewBody').textContent.includes(expected),expected);
     assert((await page.locator('#filePreviewBody').innerText()).includes(expected));
     if(process.env.TEST_SCREENSHOTS&&label==='relative'){fs.mkdirSync(process.env.TEST_SCREENSHOTS,{recursive:true});await page.screenshot({path:process.env.TEST_SCREENSHOTS+'/linux-preview-'+machine+'-'+viewport.width+'.png',fullPage:true})}
+    assert.equal(await page.locator('#messages .wa-file-download').count(),0);
+    const pending=page.waitForEvent('download');
+    await page.click('#filePreviewDownload');
+    const file=await pending;
+    assert.equal(file.suggestedFilename(),label==='cross'?'different name.py':'report with space.txt');
+    assert.equal(fs.readFileSync(await file.path(),'utf8'),(label==='cross'?'# ':'')+expected);
     await page.click('#filePreviewClose');
    }
   }

@@ -3,7 +3,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from workspace_routes import ROUTES
+from workspace_routes import allowed_route
 
 MAX_BODY = 32 * 1024 * 1024
 MAX_FRAME = MAX_BODY + 16384
@@ -21,7 +21,7 @@ def allowed(method, target):
     if url.path in ('/api/preferences', '/api/sidebar') or (method == 'POST' and url.path in (
             '/api/codex/archive', '/api/codex/pin', '/api/codex/projects/pin')):
         return True
-    return url.path.startswith('/api/codex/') and bool(ROUTES.fullmatch(url.path[len('/api/codex'):]))
+    return url.path.startswith('/api/codex/') and allowed_route(method, url.path[len('/api/codex'):])
 
 
 def pack(identity, kind, body=b'', **fields):

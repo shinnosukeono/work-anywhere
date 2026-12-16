@@ -124,6 +124,43 @@ class PreviewTests(unittest.TestCase):
             preview_file(str(secret / 'notes.md'), self.root, allowed_roots=[other])
         self.assertEqual(error.exception.status, 403)
 
+    @unittest.skipIf(os.name == 'nt', 'Unix project symlinks')
+    def test_project_file_requires_exact_project_reference_and_resolved_target(self):
+        from forward_export import read_link
+        storage = self.root.parent / 'storage'
+        storage.mkdir()
+        original = storage / 'README.md'
+        original.write_bytes(b'original')
+        (storage / 'other.md').write_bytes(b'other')
+        other = self.root.parent / 'other'
+        other.mkdir()
+        for base in [self.root, other]:
+            (base / 'outputs').symlink_to(storage, target_is_directory=True)
+        name = 'outputs/README.md'
+        self.denied(name, 403)
+        config = self.root.parent / '.config/voice-ide/file-preview-roots.json'
+        config.parent.mkdir(parents=True)
+        entry = dict(project=str(self.root.resolve()), path=name, target=str(original.resolve()))
+        config.write_text(json.dumps(dict(roots=[], project_files=[entry])))
+        for value in (name, './'+name, str(self.root / name), (self.root / name).as_uri()):
+            self.assertEqual(preview_file(value, self.root)['text'], 'original')
+            self.assertEqual(read_link(value, self.root, None, MAX_BYTES, preview_request=True)[1], b'original')
+        for value in ('outputs/other.md', '../storage/README.md', 'outputs/../storage/README.md', str(original)):
+            self.denied(value, 403)
+        with self.assertRaises(PreviewError):
+            preview_file(name, other)
+        with self.assertRaises(PreviewError):
+            preview_file(name, self.root, allowed_roots=[])
+        with self.assertRaises(PreviewError):
+            read_link(name, self.root, None, MAX_BYTES)  # no export authorization
+        original.unlink()
+        original.symlink_to(storage / 'other.md')
+        self.denied(name, 403)
+        original.unlink()
+        original.write_bytes(b'original')
+        config.unlink()
+        self.denied(name, 403)
+
     def test_grant_config_is_reloaded_and_can_be_revoked(self):
         other = self.root.parent / 'new-project'
         other.mkdir()

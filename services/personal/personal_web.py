@@ -12,7 +12,7 @@ from urllib.parse import urlsplit, parse_qs, urlencode
 import zipfile
 
 import claude_bridge as bridge
-from workspace_routes import ROUTES
+from workspace_routes import allowed_route
 from personal_access import Access, SESSION_SECONDS, unix_address
 from user_preferences import PreferenceMixin, PreferenceStore
 from project_archive import ArchiveStore, ArchiveFull
@@ -146,7 +146,7 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
         if self.preferences_request(path, post=post) or self.sections_request(path, post=post):
             return
         target = path.removeprefix('/api/codex')
-        if target == path or not ROUTES.fullmatch(target):
+        if target == path or not allowed_route(self.command, target):
             return self.send_json(404, {'error': '个人版未启用这个功能'})
         params = parse_qs(url.query, keep_blank_values=True)
         if params.pop('machine', ['local']) != ['local']:

@@ -72,22 +72,46 @@ def normalize_path(value):
     return value
 
 
-def configured_preview_roots():
+def _preview_config():
     """Explicit per-device grants, separate from chat/project discovery."""
     config = Path.home() / '.config' / 'voice-ide' / 'file-preview-roots.json'
     try:
         data = json.loads(config.read_text(encoding='utf-8'))
     except FileNotFoundError:
-        return []
+        return {"roots": []}
     except (OSError, ValueError):
         raise PreviewError(503, '文件预览授权配置不可用') from None
     roots = data.get('roots') if isinstance(data, dict) else None
     if not isinstance(roots, list) or not all(isinstance(root, str) and Path(root).is_absolute() for root in roots):
         raise PreviewError(503, '文件预览授权配置无效')
-    return roots
+    return data
 
 
-def resolve_scoped_path(raw_path, cwd, project_root=None, *, allowed_roots=None, with_root=False):
+def configured_preview_roots():
+    return _preview_config()['roots']
+
+
+def _project_file_allowed(base, root, request, target):
+    """Opt-in grants pin a project, a visible relative path and one resolved file."""
+    if '..' in request.parts or any(part.lower() in PRIVATE_PARTS for part in target.parts):
+        return False
+    if request.is_absolute():
+        if not request.is_relative_to(base):
+            return False
+        request = request.relative_to(base)
+    if any(part.lower() in PRIVATE_PARTS for part in request.parts):
+        return False
+    entries = _preview_config().get('project_files', [])
+    if not isinstance(entries, list):
+        raise PreviewError(503, '文件预览授权配置无效')
+    # Compare canonical locations literally. Re-resolving a configured symlink
+    # here would silently transfer the grant after it is retargeted.
+    return any(entry == {'project': str(root), 'path': request.as_posix(), 'target': str(target)}
+               for entry in entries)
+
+
+def resolve_scoped_path(raw_path, cwd, project_root=None, *, allowed_roots=None, with_root=False,
+                        preview_request=False):
     try:
         if not isinstance(cwd, (str, Path)) or not str(cwd) or not Path(normalize_path(str(cwd))).is_dir():
             raise PreviewError(409, '会话缺少有效的项目工作目录')
@@ -112,6 +136,9 @@ def resolve_scoped_path(raw_path, cwd, project_root=None, *, allowed_roots=None,
                     if candidate.is_dir() and path.is_relative_to(candidate):
                         granted = candidate
                         break
+            if (granted is None and preview_request and allowed_roots is None and root == base
+                    and _project_file_allowed(Path(normalize_path(str(cwd))), root, requested, path)):
+                granted = path.parent
             if granted is None:
                 raise PreviewError(403, '此文件不在当前会话项目或已授权的预览目录内')
             root = granted
@@ -131,7 +158,7 @@ def resolve_scoped_path(raw_path, cwd, project_root=None, *, allowed_roots=None,
 
 def preview_file(raw_path, cwd, project_root=None, *, allowed_roots=None):
     try:
-        path = resolve_scoped_path(raw_path, cwd, project_root, allowed_roots=allowed_roots)
+        path = resolve_scoped_path(raw_path, cwd, project_root, allowed_roots=allowed_roots, preview_request=True)
         if path.suffix.lower() not in TEXT_SUFFIXES:
             raise PreviewError(415, '暂不支持此文件类型的文本预览')
         if not stat.S_ISREG(path.stat().st_mode):

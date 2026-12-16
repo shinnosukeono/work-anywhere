@@ -3,7 +3,7 @@ import asyncio
 from contextlib import suppress
 import json
 import secrets
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 
 from aiohttp import web, WSMsgType
 
@@ -117,7 +117,25 @@ class Relay:
                 raise web.HTTPForbidden()
             if meta.get('kind') == 'response':
                 mime, status = meta.get('mime'), meta.get('status')
-                if mime not in TYPES or type(status) != int or not (200 <= status <= 299 or 400 <= status <= 599):
+                if type(status) != int or not (200 <= status <= 299 or 400 <= status <= 599):
+                    raise web.HTTPBadGateway(text='设备返回异常')
+                # Reconstruct disposition only for authorized binary reads. The device
+                # cannot supply response headers or serve active content on the web origin.
+                resource = urlsplit(target)
+                if status == 200 and req.method == 'GET':
+                    pdf = resource.path.endswith('/pdf')
+                    download = resource.path.endswith('/download')
+                    attachment = '/attachments/' in resource.path and mime == 'application/octet-stream'
+                    if pdf or download or attachment:
+                        if pdf:
+                            if mime != 'application/pdf' or not body.startswith(b'%PDF-'):
+                                raise web.HTTPBadGateway(text='设备未返回有效的 PDF')
+                        elif mime != 'application/octet-stream':
+                            raise web.HTTPBadGateway(text='设备未返回原文件')
+                        inline = pdf and parse_qs(resource.query).get('download', ['0'])[0] != '1'
+                        return web.Response(body=body, content_type=mime,
+                                            headers={'Content-Disposition': 'inline' if inline else 'attachment'})
+                if mime not in TYPES:
                     raise web.HTTPBadGateway(text='设备返回异常')
                 if status == 200 and req.method == 'GET' and urlsplit(target).path == '/api/codex/projects':
                     try:

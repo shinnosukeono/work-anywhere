@@ -96,6 +96,10 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
     const history=home+'/.claude/projects/example/'+sid+'.jsonl';
     fs.writeFileSync(history,JSON.stringify({type:'user',uuid:'test-message',sessionId:sid,entrypoint:'cli',cwd:home,
         timestamp:'2026-10-21T08:00:00Z',message:{role:'user',content:'请继续分析模型训练日志'}})+'\n');
+    const sample=Buffer.from('# 下载校验\r\n原始文本\r\n');
+    fs.writeFileSync(home+'/示例 报告.md',sample);
+    fs.appendFileSync(history,JSON.stringify({type:'assistant',uuid:'reply-file',parentUuid:'test-message',sessionId:sid,entrypoint:'cli',cwd:home,
+        timestamp:'2026-10-21T08:00:01Z',message:{role:'assistant',content:[{type:'text',text:'[报告](示例%20报告.md)'}]}})+'\n');
     fs.utimesSync(history,new Date(Date.now()-60000),new Date(Date.now()-60000));
     let terminal='';
     proc=cp.spawn('bash',['-c',command],{cwd:home,env});
@@ -120,6 +124,14 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
     await page.locator('#threadTitle').filter({hasText:'请继续分析模型训练日志'}).waitFor();
     await page.waitForTimeout(600);
     await shot('history');
+    await page.locator('#messages').getByRole('link',{name:'报告',exact:true}).click();
+    await page.locator('#filePreviewBody h1').filter({hasText:'下载校验'}).waitFor();
+    const downloading=page.waitForEvent('download');
+    await page.click('#filePreviewDownload');
+    const saved=await downloading;
+    assert.equal(saved.suggestedFilename(),'示例 报告.md');
+    assert.deepEqual(fs.readFileSync(await saved.path()),sample);
+    await page.click('#filePreviewClose');
     const sender=page.locator('#messages .bubble.user .message-avatar').first();
     await sender.waitFor();
     const before=await sender.evaluate(el=>getComputedStyle(el).backgroundImage);

@@ -366,9 +366,6 @@
     .markdown ul,.markdown ol{padding-left:1.5em;margin:.5em 0 .8em}
     .markdown li+li{margin-top:.25em}
     .markdown li>p{margin-bottom:.3em}
-    .message-body.markdown .wa-file-download{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;gap:4px;width:auto;min-height:32px;margin:2px 0 2px 8px;padding:4px 10px;color:var(--accent);border:1px solid currentColor;border-radius:9px;background:transparent;font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
-    .message-body.markdown .wa-file-download:before{content:"↓";font-size:16px}
-    .message-body.markdown .wa-file-download:disabled{opacity:.65}
     .markdown a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
     .markdown blockquote{margin:.8em 0;padding:8px 16px;border-left:3px solid var(--quote-line);border-radius:0 12px 12px 0;background:var(--quote-bg);color:var(--ink-2)}
     .markdown blockquote>:last-child{margin-bottom:0}
@@ -1511,8 +1508,8 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 .pdf-preview-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 .pdf-preview-bar a{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:5px 12px;border-radius:999px;font-size:12.5px;text-decoration:none}
 .pdf-preview-frame{width:100%;height:64dvh;min-height:320px;border:1px solid var(--line);border-radius:12px;background:#fff;display:block}
-.message-asset-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.message-asset-preview{min-height:30px;padding:4px 11px;border-radius:999px;font-size:12px}
+.message-asset-preview{font:inherit;color:var(--accent);background:none;border:0;padding:0;text-align:start;overflow-wrap:anywhere;max-width:100%;line-height:1.45;text-decoration:underline;text-underline-offset:3px}
+.message-asset-preview:has(img){cursor:zoom-in}
 /* Single-line compact chat header meta (project · short device + running badge) */
 .chat-meta{flex-wrap:nowrap;gap:6px;overflow:hidden}
 .chat-meta .chat-subtitle{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1616,10 +1613,17 @@ html{--file-pane-size:min(calc(100vw - 80px),clamp(300px,var(--file-pane-w,38vw)
 #filePreviewPane[hidden],#filePreviewResizer[hidden]{display:none!important}
 #filePreviewContent{display:flex;flex-direction:column;min-height:0;height:100%;max-width:100%;padding:16px;box-sizing:border-box}
 .file-preview-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none}
-#filePreviewTitle{flex:1;min-width:0;overflow-wrap:anywhere}
+#filePreviewTitle{flex:1;min-width:0;font-size:16px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#filePreviewDownload{display:inline-flex;align-items:center;gap:6px;min-height:40px;background:var(--primary-bg);border:0;border-radius:12px;padding:7px 13px;color:var(--on-accent);font-weight:600}
+#filePreviewDownload:enabled:hover{background:var(--primary-hover)}
+#filePreviewDownload:disabled{opacity:.65;cursor:default}
+#filePreviewClose{width:38px;min-height:40px;color:var(--ink-2);background:transparent;border:0}
+#filePreviewFeedback{margin:0 0 10px;padding:8px 12px;border-radius:10px;font-size:13px;line-height:1.5;color:var(--ok);background:var(--ok-soft);overflow-wrap:anywhere}
+#filePreviewFeedback.failed{color:var(--warn);background:var(--warn-soft)}
+#filePreviewFeedback:empty{display:none}
 .file-preview-header button,.file-preview-toolbar button{min-height:36px;padding:5px 10px;flex:none}
-#filePreviewSource{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin:8px 0}
-.file-preview-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;flex:none}
+#filePreviewSource{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin:8px 0 12px;max-height:4.5em;overflow:auto;flex:none}
+.file-preview-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line);flex:none}
 #fileImageZoom:not([hidden]){display:inline-flex;flex-wrap:wrap;max-width:100%;align-items:center;gap:4px}#fileImageZoomValue{min-width:40px;text-align:center;font-size:12px}.file-image-stage{min-height:100%;display:flex;align-items:center;justify-content:center}.file-image-stage img{flex:none;max-width:none!important}
 #filePreviewContent{font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
 .file-preview-header button,.file-preview-toolbar button{font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--field-bg);color:var(--ink)}
@@ -2417,7 +2421,7 @@ SOFTWARE.
 <dialog id="forkConfirmDialog" tabindex="-1" aria-labelledby="forkConfirmTitle" aria-describedby="forkConfirmDescription"><h2 id="forkConfirmTitle">分叉会话？</h2><p id="forkConfirmDescription"></p><label class="field" for="forkTitleInput">新会话名称</label><input id="forkTitleInput" type="text" maxlength="200" required autocomplete="off"><div class="dialog-actions"><button id="forkCancel" class="secondary" type="button">取消</button><button id="forkConfirm" class="primary" type="button">确认分叉</button></div></dialog>
 <dialog id="deleteConfirmDialog" tabindex="-1" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmDescription"><h2 id="deleteConfirmTitle">删除会话？</h2><p id="deleteConfirmDescription"></p><div class="dialog-actions"><button id="deleteCancel" class="secondary" type="button">取消</button><button id="deleteConfirm" class="primary" type="button">确认删除</button></div></dialog>
 <aside id="filePreviewPane" aria-label="文件预览" hidden></aside><div id="filePreviewResizer" role="separator" aria-label="调整文件预览宽度" aria-orientation="vertical" tabindex="0" hidden></div>
-<dialog id="filePreviewDialog" aria-labelledby="filePreviewTitle"><section id="filePreviewContent"><header class="file-preview-header"><strong id="filePreviewTitle">文件预览</strong><button type="button" id="filePreviewExpand">全屏预览</button><button type="button" id="filePreviewClose" aria-label="关闭文件预览">✕</button></header><div id="filePreviewSource"></div><nav class="file-preview-toolbar" aria-label="文件预览操作"><button type="button" id="filePreviewMode" hidden>查看源码</button><span id="fileImageZoom" role="group" aria-label="图片缩放" hidden><button type="button" id="fileImageZoomOut" aria-label="缩小图片">−</button><output id="fileImageZoomValue" aria-live="polite"></output><button type="button" id="fileImageZoomIn" aria-label="放大图片">＋</button><button type="button" id="fileImageFit">适应窗口</button></span><button type="button" id="filePreviewRefresh">刷新</button><button type="button" id="filePreviewDownload">下载原文件</button></nav><p id="filePreviewLayoutHint" hidden>聊天空间较窄，可收起列表或全屏预览；原聊天窗格保持不变。</p><div id="filePreviewBody" class="markdown"></div></section></dialog>
+<dialog id="filePreviewDialog" aria-labelledby="filePreviewTitle"><section id="filePreviewContent"><header class="file-preview-header"><strong id="filePreviewTitle">文件预览</strong><button type="button" id="filePreviewDownload"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><span>下载原文件</span></button><button type="button" id="filePreviewClose" aria-label="关闭文件预览">✕</button></header><div id="filePreviewSource"></div><nav class="file-preview-toolbar" aria-label="文件预览操作"><button type="button" id="filePreviewMode" hidden>查看源码</button><span id="fileImageZoom" role="group" aria-label="图片缩放" hidden><button type="button" id="fileImageZoomOut" aria-label="缩小图片">−</button><output id="fileImageZoomValue" aria-live="polite"></output><button type="button" id="fileImageZoomIn" aria-label="放大图片">＋</button><button type="button" id="fileImageFit">适应窗口</button></span><button type="button" id="filePreviewRefresh">刷新</button><button type="button" id="filePreviewExpand">全屏预览</button></nav><p id="filePreviewFeedback" role="status" aria-live="polite"></p><p id="filePreviewLayoutHint" hidden>聊天空间较窄，可收起列表或全屏预览；原聊天窗格保持不变。</p><div id="filePreviewBody" class="markdown"></div></section></dialog>
 <dialog id="forwardDialog" tabindex="-1" aria-labelledby="forwardTitle"><div class="settings-head"><h2 id="forwardTitle">转发给其他用户</h2><button id="forwardClose" type="button" aria-label="关闭转发"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="forwardContent"><label class="field" for="forwardTo">接收用户</label><select id="forwardTo"></select><p id="forwardHistoryNote" class="goal-cap-note" role="status"></p><label class="field" for="forwardNote">附言（可选）</label><input id="forwardNote" type="text" maxlength="500" placeholder="可以补充一句说明…" autocomplete="off"><label class="field" for="forwardPreview">转发内容</label><textarea id="forwardPreview" rows="5" readonly aria-label="源消息只读预览"></textarea><p id="forwardPrepareStatus" class="goal-cap-note" role="status"></p><div id="forwardPackage" aria-label="转发附件清单"></div><button id="forwardPrepare" class="secondary" type="button">重新准备附件</button><div id="forwardError" class="compose-error" role="alert"></div></div><div class="dialog-actions"><button id="forwardCancel" class="secondary" type="button">取消</button><button id="forwardSend" class="primary" type="button">确认转发</button></div></dialog>
 <dialog id="planDialog" tabindex="-1" aria-labelledby="planTitle"><div class="settings-head"><h2 id="planTitle">计划模式</h2><button id="planClose" type="button" aria-label="关闭计划模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="plan-tabs"><div class="plan-tab-group" role="tablist" aria-label="计划周期"><button id="planTabDaily" class="plan-tab" type="button" role="tab" aria-selected="true">今日计划</button><button id="planTabWeekly" class="plan-tab" type="button" role="tab" aria-selected="false">本周计划</button></div><span id="planPeriodLabel" class="plan-period"></span></div><section class="plan-summary" aria-label="整体执行进度"><div class="plan-summary-top"><span id="planOverallPct" class="plan-summary-pct">0%</span><span id="planSummaryMeta" class="plan-summary-meta">暂无计划项</span></div><div class="plan-bar-track"><div id="planBarRunning" class="plan-bar-running" style="width:0%"></div><div id="planBarDone" class="plan-bar-done" style="width:0%"></div></div></section><div class="plan-composer"><textarea id="planInput" rows="2" placeholder="输入每日/每周计划（支持多行批量添加，每行一条任务）…"></textarea><div class="plan-composer-actions"><button id="planAddBtn" class="secondary" type="button">+ 添加计划</button><button id="planArrangeBtn" class="secondary" type="button">AI 安排项目</button><button id="planRunAllBtn" class="primary" type="button">全部自动执行</button></div><p id="planStatus" class="plan-status" role="status"></p></div><div id="planTaskList" class="plan-list"></div></dialog>
 <dialog id="inboxDialog" tabindex="-1" aria-labelledby="inboxTitle"><div class="settings-head"><h2 id="inboxTitle">收到的消息</h2><button id="inboxClose" type="button" aria-label="关闭消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="inboxListView"><section id="superAgentPanel" class="super-agent-card" aria-label="我的专属 小助理"><label class="super-agent-head"><input id="superAgentEnabled" type="checkbox" checked><span class="super-agent-head-text"><span class="super-agent-head-title">我的专属 小助理<span id="superAgentPill" class="super-agent-pill" data-on="1">托管中</span></span><span class="super-agent-sub">仅管理你自己的项目仓库：Agent 间自动多轮迭代直到得出结论，遇阻塞自动停止并提醒人类处理</span><span id="superAgentRoleLine" class="super-agent-role"></span></span></label><div id="superAgentOpts" class="super-agent-opts"><div class="super-agent-ask-row"><input id="superAgentAskInput" type="text" maxlength="2000" placeholder="给你的 小助理 提需求（自动本地处理或联系对应负责人 Agent）…" autocomplete="off"><button id="superAgentAskBtn" class="primary" type="button">派给秘书</button></div><label class="super-agent-check"><input id="superAgentAutoReply" type="checkbox" checked><span>执行完成后自动把结果转发给对方</span></label><label class="super-agent-check"><input id="superAgentAllowNew" type="checkbox" checked><span>无匹配已有会话时自动在对应仓库新建会话</span></label><div class="super-agent-rules-row"><input id="superAgentRules" type="text" maxlength="600" placeholder="私人秘书偏好（可选），如：前端任务优先给 work-anywhere" autocomplete="off"><button id="superAgentSave" class="secondary" type="button">保存</button></div><p id="superAgentStatus" class="super-agent-status" role="status"></p><details id="superAgentTeam" class="super-agent-repos"><summary class="super-agent-repos-head"><span id="superAgentTeamTitle">团队角色分工</span></summary><div id="superAgentTeamList" class="super-agent-repo-list"></div></details><details id="superAgentRepos" class="super-agent-repos"><summary class="super-agent-repos-head"><span id="superAgentReposTitle">我的项目仓库摘要 (0)</span><button id="superAgentRefreshSum" class="secondary" type="button">刷新摘要</button></summary><div id="superAgentRepoList" class="super-agent-repo-list"></div></details></div></section><div id="inboxList" class="inbox-list"></div></div><div id="inboxDetailView" class="hidden"><div class="inbox-detail-meta"><strong id="inboxDetailFrom"></strong><span id="inboxDetailTime"></span></div><div id="inboxAgentBanner" class="inbox-agent-banner hidden"></div><div id="inboxDetailNote" class="inbox-detail-note hidden"></div><div id="inboxDetailBody" class="inbox-detail-body markdown"></div><div class="inbox-dispatch"><div id="inboxTargetControls"><label class="field" for="inboxTargetMachine">目标机器</label><select id="inboxTargetMachine"></select><label class="field" for="inboxTargetThread">转发到会话执行</label><select id="inboxTargetThread"></select><label class="field" for="inboxTargetModel">模型（留空使用目标默认）</label><input id="inboxTargetModel" type="text" maxlength="100" autocomplete="off"><p id="inboxDeliveryStatus" role="status"></p><button id="inboxDeliveryCheck" class="secondary" type="button" hidden>核对回执</button><button id="inboxDeliveryAgain" class="secondary" type="button" hidden>另发一次</button><a id="inboxDeliveryOpen" target="_blank" rel="noopener noreferrer" hidden>打开目标会话</a></div><p id="inboxNoMachine" class="hidden">尚未绑定电脑，仍可查看和下载附件。<a href="/">绑定电脑</a>后可发送到会话执行。</p><div id="inboxError" class="compose-error" role="alert"></div><div class="inbox-dispatch-actions"><button id="inboxBack" class="secondary" type="button">‹ 返回列表</button><button id="inboxCopy" class="secondary" type="button">复制</button><button id="inboxDelete" class="secondary" type="button">删除</button><button id="inboxAutoRoute" class="secondary" type="button">AI 自动分派</button><button id="inboxDispatch" class="primary" type="button">发送到会话执行</button></div></div></div></dialog>
@@ -2690,6 +2694,7 @@ SOFTWARE.
   $('fileImageFit').onclick=()=>{fileImageScale=1;applyFileImageZoom();$('filePreviewBody').scrollTo(0,0)};
   window.addEventListener('resize',()=>{if(filePreviewOpen())requestAnimationFrame(applyFileImageZoom)});
   function closeFilePreview(){
+    resetPreviewTransfer();
     const previous=filePreviewScroll;filePreviewScroll=null;
     filePreviewVersion++;filePreviewContext=null;filePreviewData=null;filePreviewSourceMode=false;filePreviewFull=false;fileImageScale=1;$('fileImageZoom').hidden=true;
     $('filePreviewBody').replaceChildren();$('filePreviewPane').hidden=true;$('filePreviewResizer').hidden=true;
@@ -2700,11 +2705,13 @@ SOFTWARE.
   }
   function invalidateFilePreview(){
     if(!filePreviewContext)return;
+    resetPreviewTransfer();
     filePreviewVersion++;filePreviewData=null;filePreviewContext=null;filePreviewScroll=null;$('fileImageZoom').hidden=true;
     $('filePreviewBody').textContent='已切换会话、机器或账号，请关闭后重新打开链接';
     $('filePreviewMode').hidden=true;$('filePreviewRefresh').disabled=true;$('filePreviewDownload').disabled=true;
   }
   function beginFilePreview(context){
+    resetPreviewTransfer();
     if(!filePreviewOpen())filePreviewScroll={thread:context.thread,machine:context.machine,user:accountPreferencesUser,top:$('history').scrollTop};
     filePreviewContext={...context,user:accountPreferencesUser,epoch:machineEpoch,viewerMachine:normalizeSourceMachine(threadMachineOf(context.thread))};filePreviewData=null;filePreviewSourceMode=false;
     $('filePreviewTitle').textContent=context.name||context.path?.split(/[\\/]/).pop()||'文件预览';
@@ -2725,19 +2732,22 @@ SOFTWARE.
   async function loadFilePreview(context){
     const version=++filePreviewVersion,body=$('filePreviewBody');
     if(!filePreviewCurrent(context)){invalidateFilePreview();return}
+    if(!context.download)fileDownloadState();
     body.textContent='正在读取文件…';filePreviewData=null;$('filePreviewMode').hidden=true;$('fileImageZoom').hidden=true;fileImageScale=1;
-    if(context.kind==='pdf'){
-      const frame=document.createElement('iframe');frame.className='pdf-preview-frame';frame.title=context.name||'PDF 预览';frame.src=context.inlineUrl;
-      body.replaceChildren(frame);return;
-    }
-    if(isImagePath(context.path)){
+    if(context.objectUrl){URL.revokeObjectURL(context.objectUrl);context.objectUrl=null}
+    if(context.asset&&context.asset.kind!=='image')return showAttachedFile(context,version);
+    if(context.asset||isImagePath(context.path)){
       const img=document.createElement('img');img.alt=context.name;img.dataset.localImagePath=context.path;
       if(context.imageHref){try{img.dataset.localImageHref=decodeURIComponent(context.imageHref)}catch{}}
       const stage=document.createElement('div');stage.className='file-image-stage';stage.append(img);body.replaceChildren(stage);
       img.addEventListener('load',()=>{if(version===filePreviewVersion&&filePreviewCurrent(context)){fileImageScale=1;$('fileImageZoom').hidden=false;applyFileImageZoom()}});
-      loadLocalImage(img,{thread:context.thread,machine:context.machine,messageId:context.messageId,streaming:context.streaming,preview:true});return;
+      if(context.asset){
+        img.onerror=()=>{if(version===filePreviewVersion&&filePreviewCurrent(context))body.textContent='图片暂不可用，请刷新后重试。'};
+        img.src=context.downloadUrl;
+      }else loadLocalImage(img,{thread:context.thread,machine:context.machine,messageId:context.messageId,streaming:context.streaming,preview:true});
+      return;
     }
-    if(/\.(docx|xlsx|pptx|zip|odt|ods|odp|rtf|tsv)$/i.test(context.path)){
+    if(/\.(docx|xlsx|pptx|zip|odt|ods|odp|rtf)$/i.test(context.path)){
       body.textContent='此格式暂不支持可靠的只读预览，请使用“下载原文件”。';return;
     }
     if(/\.pdf$/i.test(context.path)){
@@ -2747,7 +2757,7 @@ SOFTWARE.
         if(version!==filePreviewVersion)return;if(!filePreviewCurrent(context)){invalidateFilePreview();return}
         if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error||'PDF 暂不可读取')}
         await response.body?.cancel();const frame=document.createElement('iframe');frame.className='pdf-preview-frame';frame.title=context.name;frame.src=url;body.replaceChildren(frame);
-      }catch(error){if(version===filePreviewVersion&&filePreviewOpen())body.textContent=error.message||'暂时无法读取 PDF'}
+      }catch(error){if(version===filePreviewVersion&&filePreviewOpen())body.textContent=fileAccessMessage(error.message)||'暂时无法读取 PDF'}
       return;
     }
     try{
@@ -2756,18 +2766,45 @@ SOFTWARE.
       if(!filePreviewCurrent(context)){invalidateFilePreview();return}
       if(typeof data.text!=='string')throw new Error('此文件暂不支持文本预览，请下载原文件');
       $('filePreviewTitle').textContent=data.name||context.name;filePreviewData=data;renderFilePreviewText();
-    }catch(error){if(version===filePreviewVersion&&filePreviewOpen())body.textContent=error.stale?'已切换机器，请关闭后重新打开链接':error.message||'暂时无法读取文件'}
+    }catch(error){if(version===filePreviewVersion&&filePreviewOpen())body.textContent=error.stale?'已切换机器，请关闭后重新打开链接':fileAccessMessage(error.message)||'暂时无法读取文件'}
   }
-  function openPdfPreview(name,inlineUrl,downloadUrl,source={}){
-    const context=beginFilePreview({kind:'pdf',name,inlineUrl,downloadUrl:downloadUrl||inlineUrl,thread:source.thread||selectedThread?.id,machine:source.machine||normalizeSourceMachine(threadMachineOf(selectedThread?.id))});
-    void loadFilePreview(context);
+  // Bound attachments are identified by the immutable message asset ID, never their display name.
+  async function showAttachedFile(context,version){
+    const {asset,name,downloadUrl}=context,body=$('filePreviewBody');
+    const current=()=>version===filePreviewVersion&&filePreviewCurrent(context);
+    const pdf=/\.pdf$/i.test(name)||asset.mime_type==='application/pdf';
+    const text=asset.size<=1024*1024&&/\.(txt|md|markdown|json|csv|tsv|log|py|js|ts|css|html|yaml|yml|rst|toml|sh)$/i.test(name);
+    const fallback='此格式暂不支持可靠的只读预览，请使用“下载原文件”。';
+    if(!pdf&&!text){body.textContent=fallback;return}
+    try{
+      const response=await fetch(downloadUrl,{cache:'no-store',redirect:'error'});
+      if(!response.ok)throw new Error(await fileResponseError(response));
+      if(!/^attachment\b/i.test(response.headers.get('Content-Disposition')||''))throw new Error('未收到附件，请重新登录后再试。');
+      const blob=await response.blob();
+      if(!current())return;
+      if(pdf){
+        const signature=await blob.slice(0,5).text();
+        if(!current())return;
+        if(signature!=='%PDF-')throw new Error('此文件不是有效的 PDF');
+        const frame=document.createElement('iframe');frame.className='pdf-preview-frame';frame.title=name;
+        context.objectUrl=URL.createObjectURL(blob.slice(0,blob.size,'application/pdf'));
+        frame.src=context.objectUrl;body.replaceChildren(frame);return;
+      }
+      if(blob.size>1024*1024){body.textContent=fallback;return}
+      const bytes=await blob.arrayBuffer();
+      if(!current())return;
+      let value;
+      try{value=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{body.textContent=fallback;return}
+      if(value.includes('\0')){body.textContent=fallback;return}
+      filePreviewData={text:value,markdown:/\.(md|markdown)$/i.test(name)};renderFilePreviewText();
+    }catch(error){if(current())body.textContent=error.message||'暂时无法预览附件。'}
   }
   for(const event of ['wheel','touchmove','keydown'])$('history').addEventListener(event,()=>{if(filePreviewOpen())filePreviewScroll=null},{passive:true});
   $('filePreviewClose').onclick=closeFilePreview;
   $('filePreviewDialog').addEventListener('cancel',event=>{event.preventDefault();closeFilePreview()});
   $('filePreviewMode').onclick=()=>{filePreviewSourceMode=!filePreviewSourceMode;renderFilePreviewText()};
   $('filePreviewRefresh').onclick=()=>{if(filePreviewContext)void loadFilePreview(filePreviewContext)};
-  $('filePreviewDownload').onclick=()=>{const ctx=filePreviewContext;if(ctx&&filePreviewCurrent(ctx))void downloadLocalFile(ctx,$('filePreviewDownload'))};
+  $('filePreviewDownload').onclick=downloadPreviewFile;
   $('filePreviewExpand').onclick=()=>{filePreviewFull=!filePreviewFull;filePreviewLayout()};
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('filePreviewPane').hidden&&!document.querySelector('dialog:modal'))closeFilePreview()});
   addEventListener('resize',()=>{if(filePreviewOpen())filePreviewLayout()});
@@ -2782,7 +2819,7 @@ SOFTWARE.
     const node=link.closest('.bubble'),thread=node?._assetThread||selectedThread?.id,machine=node?._assetMachine||threadMachineOf(thread)||currentMachine;
     if(!thread||thread!==selectedThread?.id){composeError('请先打开文件所在会话');return}
     filePreviewFocus=link;
-    const path=link.dataset.previewPath,context=beginFilePreview({kind:'file',path,name:path.split(/[\\/]/).pop(),thread,machine,messageId:node?.dataset.messageId,imageHref:link.dataset.localImageHref,streaming:node?.classList.contains('streaming')});
+    const path=link.dataset.previewPath.replace(/:\d+(?::\d+)?$/,''),context=beginFilePreview({kind:'file',path,name:path.split(/[\\/]/).pop(),thread,machine,messageId:node?.dataset.messageId,imageHref:link.dataset.localImageHref,streaming:node?.classList.contains('streaming')});
     void loadFilePreview(context);
   });
   let projects=[],selectedThread=null,selectedProject=null,historyCursor=null,historyVersion=0,historyBusy=0,projectBusy=false,projectFingerprint='';
@@ -3442,39 +3479,55 @@ SOFTWARE.
     }
     return [text.slice(0,splitAt),text.slice(splitAt)];
   }
-  async function downloadLocalFile(source,button){
-    const {path,name,thread,machine}=source,user=source.user??accountPreferencesUser;
-    const viewerMachine=source.viewerMachine??normalizeSourceMachine(threadMachineOf(thread));
-    const endpoint=/\.pdf$/i.test(path||'')?'pdf':'download';
-    const url=source.downloadUrl||machineUrl('/api/codex/threads/'+encodeURIComponent(thread)+'/'+endpoint+'?download=1&path='+encodeURIComponent(path),machine);
-    const label=button.textContent;button.disabled=true;button.textContent='下载中…';
-    try{
-      const response=await fetch(url,{cache:'no-store',redirect:'error'});
-      if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error==='Not found'?'下载返回 404，无法确认是文件缺失还是接口不可用；请核对原文件和设备版本':error.error||({403:'没有权限下载此文件',404:'文件不存在或已移动',503:'设备离线或暂时无法下载'}[response.status])||'文件下载失败')}
-      if(!/^attachment\b/i.test(response.headers.get('Content-Disposition')||''))throw new Error('未收到文件，请重新登录后重试');
-      const blob=await response.blob();if(user!==accountPreferencesUser||selectedThread?.id!==thread||normalizeSourceMachine(threadMachineOf(thread))!==viewerMachine)throw new Error('已切换会话、设备或账号，下载未开始，请重新核对');
-      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name||'download';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-      button.textContent='已请求下载';
-    }catch(error){button.textContent='重试';composeError(error.message||'下载失败，请检查设备连接')}
-    finally{button.disabled=false;setTimeout(()=>{if(!button.disabled)button.textContent=label},2200)}
+  function fileAccessMessage(message){
+    if(!message?.includes('当前会话项目或已授权的预览目录'))return message;
+    return message+'。请在来源设备上把文件放到当前项目中，再打开新链接。';
   }
-  function addFileDownloads(body){
-    for(const link of body.querySelectorAll('a[data-preview-path]')){
-      if(link.nextElementSibling?.classList.contains('wa-file-download'))continue;
-      const path=link.dataset.previewPath.replace(/:\d+(?::\d+)?$/,'');
-      if(!/\.(docx|xlsx|pptx|pdf|png|jpe?g|gif|webp|csv|tsv|md|txt|zip|odt|ods|odp|rtf)$/i.test(path))continue;
-      const name=path.split(/[\\/]/).pop();
-      const button=document.createElement('button');
-      button.type='button';button.className='wa-file-download';button.textContent='下载';
-      button.setAttribute('aria-label','下载 '+name);
-      link.after(button);
-      button.onclick=async e=>{
-        e.preventDefault();e.stopPropagation();
-        const node=link.closest('.bubble'),thread=node?._assetThread||selectedThread?.id;
-        if(!thread||thread!==selectedThread?.id){composeError('请先打开文件所在会话');return}
-        const machine=node?._assetMachine||threadMachineOf(thread)||currentMachine;
-        await downloadLocalFile({path,name,thread,machine,user:accountPreferencesUser},button);
-      };
+  function fileDownloadState(state='',message=''){
+    const button=$('filePreviewDownload'),note=$('filePreviewFeedback');
+    button.disabled=state==='busy';
+    button.querySelector('span').textContent=state==='busy'?'下载中…':state==='error'?'重试下载':'下载原文件';
+    note.textContent=message;note.classList.toggle('failed',state==='error');
+  }
+  function resetPreviewTransfer(){
+    filePreviewContext?.download?.abort();
+    if(filePreviewContext?.objectUrl)URL.revokeObjectURL(filePreviewContext.objectUrl);
+    fileDownloadState();
+  }
+  async function fileResponseError(response){
+    const data=await response.json().catch(()=>null);
+    if(data?.error==='Not found'||data?.error==='不支持此操作'||data?.error==='个人版未启用这个功能')
+      return '找不到文件或下载接口，请确认文件路径和设备端版本。';
+    return fileAccessMessage(data?.error)||({401:'请重新登录',403:'没有权限读取此文件',404:'文件不存在或已移动',503:'设备离线，请稍后重试'})[response.status]||'无法读取原文件，请稍后重试。';
+  }
+  async function downloadPreviewFile(){
+    const ctx=filePreviewContext;
+    if(!ctx||!filePreviewCurrent(ctx)){invalidateFilePreview();return}
+    if(ctx.download)return;
+    const endpoint=/\.pdf$/i.test(ctx.path||'')?'pdf':'download';
+    const url=ctx.downloadUrl||machineUrl('/api/codex/threads/'+encodeURIComponent(ctx.thread)+'/'+endpoint+'?download=1&path='+encodeURIComponent(ctx.path),ctx.machine);
+    const controller=ctx.download=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),60000);
+    fileDownloadState('busy');
+    try{
+      const response=await fetch(url,{cache:'no-store',redirect:'error',signal:controller.signal});
+      if(!response.ok)throw new Error(await fileResponseError(response));
+      const image=ctx.asset?.kind==='image'&&/^image\/(png|jpeg|gif|webp)\b/i.test(response.headers.get('Content-Type')||'');
+      if(!image&&!/^attachment\b/i.test(response.headers.get('Content-Disposition')||''))throw new Error('未收到原文件，请确认登录状态和设备端版本。');
+      const blob=await response.blob();
+      if(!filePreviewCurrent(ctx)||controller.signal.aborted)return;
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(blob);link.download=ctx.name||'download';
+      $('filePreviewContent').append(link);
+      try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000)}
+      fileDownloadState('sent','已请求下载，请在浏览器的下载列表中查看。');
+    }catch(error){
+      if(!filePreviewCurrent(ctx))return;
+      const message=controller.signal.aborted?'下载超时，请重试。':error instanceof TypeError?'连接中断，请检查来源设备后重试。':error.message;
+      fileDownloadState('error',message);
+    }finally{
+      clearTimeout(timeout);ctx.download=null;
+      if(filePreviewContext===ctx&&!filePreviewCurrent(ctx))invalidateFilePreview();
     }
   }
   function renderMarkdownBody(body,text,streaming){
@@ -3483,7 +3536,6 @@ SOFTWARE.
     if(!streaming){
       body._stableText=null;body._tailText=null;
       body.innerHTML=markdown.render(text||'');
-      addFileDownloads(body);
       return;
     }
     let stableBox=body.querySelector(':scope > .md-stable'),tailBox=body.querySelector(':scope > .md-tail');
@@ -3509,7 +3561,6 @@ SOFTWARE.
       tailBox.innerHTML=tail?markdown.render(tail):'';
       body._tailText=tail;
     }
-    addFileDownloads(body);
   }
   function bindForwardSelectionTap(button){
     let press=null;
@@ -3601,7 +3652,7 @@ SOFTWARE.
             const fallback={401:'请登录后重试',403:'没有权限读取此图片',404:'图片不存在或已移动',503:'设备离线或图片暂不可读取'};
             reason=data?.error==='Not found'?'当前设备未提供图片预览，请更新桥接程序':data?.error||fallback[response.status]||'图片暂不可用';
           }else await response.body?.cancel();
-          if(current(version))status.textContent=reason;
+          if(current(version))status.textContent=fileAccessMessage(reason);
         }catch{if(current(version))status.textContent='网络不可用，请重试'}
       };
       img.src=url+(url.includes('?')?'&':'?')+'retry='+Date.now();
@@ -3621,6 +3672,13 @@ SOFTWARE.
       const card=document.createElement('div');card.className='message-asset';card.dataset.attachmentId=asset.id;
       const url=machineUrl('/api/codex/threads/'+encodeURIComponent(threadId)+'/attachments/'+asset.id,machine);
       const label=document.createElement('span');label.className='message-asset-name';label.textContent=asset.name;
+      const open=document.createElement('button');
+      open.type='button';open.className='message-asset-preview';open.setAttribute('aria-label','预览 '+asset.name);
+      open.onclick=()=>{
+        if(threadId!==selectedThread?.id)return;
+        filePreviewFocus=open;
+        void loadFilePreview(beginFilePreview({asset,name:asset.name,downloadUrl:url,thread:threadId,machine}));
+      };
       if(asset.unavailable){
         const state=document.createElement('span');state.className='message-asset-state';state.setAttribute('role','status');
         state.textContent=asset.unavailable+'。恢复来源后，重新加载这段历史可重试。';card.append(label,state);
@@ -3631,19 +3689,10 @@ SOFTWARE.
         img.onload=()=>{state.textContent='';retry.hidden=true;if(stickToBottom&&node.isConnected)scrollToBottom(false)};
         img.onerror=()=>{state.textContent='图片暂不可用，请重试';retry.hidden=false};
         retry.onclick=()=>{state.textContent='图片加载中…';retry.hidden=true;img.src=url+(url.includes('?')?'&':'?')+'retry='+Date.now()};
-        img.src=url;card.append(img,label,state,retry);
+        img.src=url;open.append(img);card.append(open,label,state,retry);
       }else{
-        const isPdf=/\.pdf$/i.test(asset.name||'')||asset.mime_type==='application/pdf';
-        const actions=document.createElement('div');actions.className='message-asset-actions';
-        if(isPdf){
-          const inlineUrl=url+(url.includes('?')?'&':'?')+'inline=1';
-          const previewBtn=document.createElement('button');previewBtn.type='button';previewBtn.className='primary message-asset-preview';previewBtn.textContent='预览 PDF';
-          previewBtn.onclick=()=>openPdfPreview(asset.name||'PDF 文档',inlineUrl,url,{thread:threadId,machine});
-          actions.append(previewBtn);
-        }
-        const link=document.createElement('a');link.href=url;link.download=asset.name;link.textContent='下载 '+asset.name;
-        actions.append(link);
-        const size=document.createElement('span');size.className='message-asset-state';size.textContent=(asset.size/1024).toFixed(1)+' KiB';card.append(actions,size);
+        open.textContent=asset.name;
+        const size=document.createElement('span');size.className='message-asset-state';size.textContent=(asset.size/1024).toFixed(1)+' KiB';card.append(open,size);
       }
       section.append(card);
     }
