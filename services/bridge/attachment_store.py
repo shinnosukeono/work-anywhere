@@ -36,9 +36,15 @@ class AttachmentStore:
                 PRIMARY KEY(asset_id,thread_id,job_id,message_id));
                 CREATE INDEX IF NOT EXISTS attachment_message ON bindings(thread_id,message_id);
                 CREATE INDEX IF NOT EXISTS attachment_job ON bindings(job_id);
+                CREATE TABLE IF NOT EXISTS binding_sources(
+                asset_id TEXT NOT NULL,thread_id TEXT NOT NULL,job_id TEXT NOT NULL,message_id TEXT NOT NULL,provider TEXT NOT NULL,
+                PRIMARY KEY(asset_id,thread_id,job_id,message_id,provider));
                 CREATE TABLE IF NOT EXISTS message_text(
                 thread_id TEXT NOT NULL,message_id TEXT NOT NULL,text TEXT NOT NULL,
                 PRIMARY KEY(thread_id,message_id));
+                CREATE TABLE IF NOT EXISTS source_message_text(
+                provider TEXT NOT NULL,thread_id TEXT NOT NULL,message_id TEXT NOT NULL,job_id TEXT NOT NULL,text TEXT NOT NULL,
+                PRIMARY KEY(provider,thread_id,message_id,job_id));
                 CREATE TABLE IF NOT EXISTS deliveries(
                 thread_id TEXT NOT NULL,prompt_sha256 TEXT NOT NULL,job_id TEXT NOT NULL,
                 delivery_mode TEXT NOT NULL,PRIMARY KEY(thread_id,prompt_sha256,job_id));""")
@@ -139,16 +145,19 @@ class AttachmentStore:
         return {'text':text,'input_text':model_text,'attachments':[self.public(a) for a in assets],
                 'image_paths':[a['path'] for a in assets if a['kind']=='image']}
 
-    def bind(self,attachments,thread_id,job_id,message_id='',text=None):
+    def bind(self,attachments,thread_id,job_id,message_id='',text=None,provider=None):
         if not all(isinstance(v,str) and len(v)<=256 and '\x00' not in v for v in (thread_id or '',job_id,message_id)):raise AttachmentError(400,'无效附件关联')
+        if provider is not None and provider not in ('codex','claude','gemini'):raise AttachmentError(400,'无效附件来源')
         if not attachments:return
         with closing(self._connect(write=True)) as db,db:
             for index,asset in enumerate(attachments):
                 asset_id=self._id(asset['id'])
                 if not db.execute('SELECT 1 FROM assets WHERE id=?',(asset_id,)).fetchone():raise AttachmentError(404,'附件不存在')
                 db.execute('INSERT OR IGNORE INTO bindings VALUES(?,?,?,?,?)',(asset_id,thread_id or '',job_id,message_id,index))
+                if provider is not None:db.execute('INSERT OR IGNORE INTO binding_sources VALUES(?,?,?,?,?)',(asset_id,thread_id or '',job_id,message_id,provider))
             if text is not None and message_id:
                 db.execute('INSERT OR REPLACE INTO message_text VALUES(?,?,?)',(thread_id or '',message_id,text))
+                if provider is not None:db.execute('INSERT OR REPLACE INTO source_message_text VALUES(?,?,?,?,?)',(provider,thread_id or '',message_id,job_id,text))
 
     def prepare_tool_input(self,text,images=None,files=None,*,forwarded=False,forward_context=None):
         """Adapter for prompt-only desktop tools. Public text/assets remain separate and the mode is explicit."""
@@ -169,7 +178,7 @@ class AttachmentStore:
         with closing(self._connect(write=True)) as db,db:
             db.execute('INSERT OR IGNORE INTO deliveries VALUES(?,?,?,?)',(thread_id,fingerprint,job_id,mode))
 
-    def enrich_delivery(self,thread_id,messages):
+    def enrich_delivery(self,thread_id,messages,*,provider=None,resolve_job=None):
         """Only a trusted same-thread tool receipt is eligible to match a registered delivery."""
         result=[]
         for original in messages:
@@ -181,13 +190,22 @@ class AttachmentStore:
                 with closing(self._connect()) as db:
                     exists=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='deliveries'").fetchone()
                     mode='file_tool_create' if created else 'file_tool'
-                    delivery=db.execute('SELECT * FROM deliveries WHERE thread_id=? AND prompt_sha256=? AND delivery_mode=? ORDER BY job_id LIMIT 1',
-                                        (thread_id,fingerprint,mode)).fetchone() if exists else None
+                    matches=db.execute('SELECT * FROM deliveries WHERE thread_id=? AND prompt_sha256=? AND delivery_mode=? ORDER BY job_id',
+                                       (thread_id,fingerprint,mode)).fetchall() if exists else []
+                    if provider is not None:
+                        qualified=[]
+                        for match in matches:
+                            bound=db.execute('SELECT DISTINCT message_id FROM bindings WHERE thread_id=? AND job_id=?',(thread_id,match['job_id'])).fetchall()
+                            if any(any(row['job_id']==match['job_id'] for row in self._message_rows(db,thread_id,b['message_id'],provider,resolve_job)) for b in bound):qualified.append(match)
+                        if matches and len(qualified)!=1:
+                            raise AttachmentError(409,'附件投递来源或消息对应关系尚未确认；原件保留')
+                        matches=qualified
+                    delivery=matches[0] if matches else None
                 if delivery:
                     message_id=item.get('id')
                     if not isinstance(message_id,str) or not message_id:raise AttachmentError(400,'无效消息关联')
-                    if not self.for_message(thread_id,message_id):self.bind_message(delivery['job_id'],thread_id,message_id)
-                    item=self.enrich(thread_id,[item])[0]
+                    if not self.for_message(thread_id,message_id,provider=provider,resolve_job=resolve_job):self.bind_message(delivery['job_id'],thread_id,message_id)
+                    item=self.enrich(thread_id,[item],provider=provider,resolve_job=resolve_job)[0]
                     if item.get('attachments'):
                         item['attachments']=[{**asset,**({'delivery':'file_tool'} if asset['kind']=='image' else {})}
                                              for asset in item['attachments']]
@@ -198,34 +216,83 @@ class AttachmentStore:
         with closing(self._connect(write=True)) as db,db:
             rows=db.execute('SELECT DISTINCT asset_id,position FROM bindings WHERE job_id=?',(job_id,)).fetchall()
             for row in rows:db.execute('INSERT OR IGNORE INTO bindings VALUES(?,?,?,?,?)',(row['asset_id'],thread_id,job_id,message_id,row['position']))
+            for row in db.execute('SELECT asset_id,provider FROM binding_sources WHERE job_id=?',(job_id,)).fetchall():
+                db.execute('INSERT OR IGNORE INTO binding_sources VALUES(?,?,?,?,?)',(row['asset_id'],thread_id,job_id,message_id,row['provider']))
+            source_texts=db.execute('SELECT DISTINCT provider,text FROM source_message_text WHERE job_id=?',(job_id,)).fetchall()
+            for source in source_texts:
+                db.execute('INSERT OR REPLACE INTO source_message_text VALUES(?,?,?,?,?)',(source['provider'],thread_id,message_id,job_id,source['text']))
             text=db.execute('SELECT m.text FROM message_text m JOIN bindings b ON b.thread_id=m.thread_id AND b.message_id=m.message_id WHERE b.job_id=? LIMIT 1',(job_id,)).fetchone()
             if text:db.execute('INSERT OR REPLACE INTO message_text VALUES(?,?,?)',(thread_id,message_id,text['text']))
 
-    def for_message(self,thread_id,message_id):
+    def _message_rows(self,db,thread_id,message_id,provider=None,resolve_job=None):
+        if provider is not None and provider not in ('codex','claude','gemini'):
+            raise AttachmentError(400,'无效附件来源')
+        rows=db.execute('SELECT a.metadata,b.asset_id,b.job_id,b.position FROM assets a JOIN bindings b ON a.id=b.asset_id WHERE b.thread_id=? AND b.message_id=? ORDER BY b.position',(thread_id,message_id)).fetchall()
+        if provider is None:return rows
+        tagged=bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='binding_sources'").fetchone())
+        accepted=[]
+        for row in rows:
+            proofs=db.execute('SELECT provider FROM binding_sources WHERE asset_id=? AND thread_id=? AND job_id=? AND message_id=?',(row['asset_id'],thread_id,row['job_id'],message_id)).fetchall() if tagged else []
+            sources={proof['provider'] for proof in proofs}
+            # Exact message/job proof wins over mutable job metadata. Unknown legacy bindings stay private.
+            if provider in sources or (not sources and resolve_job and resolve_job(thread_id,row['job_id'])==provider):
+                accepted.append(row)
+        return accepted
+
+    def for_message(self,thread_id,message_id,*,provider=None,resolve_job=None):
         try:
             with closing(self._connect()) as db:
-                rows=db.execute('SELECT DISTINCT a.metadata,b.position FROM assets a JOIN bindings b ON a.id=b.asset_id WHERE b.thread_id=? AND b.message_id=? ORDER BY b.position',(thread_id,message_id)).fetchall()
-                return [json.loads(row['metadata']) for row in rows]
-        except AttachmentError:return []
+                rows=self._message_rows(db,thread_id,message_id,provider,resolve_job)
+                return list({json.loads(row['metadata'])['id']:json.loads(row['metadata']) for row in rows}.values())
+        except AttachmentError as error:
+            if error.status==404:return []
+            raise
 
-    def enrich(self,thread_id,messages):
+    def enrich(self,thread_id,messages,*,provider=None,resolve_job=None):
+        if provider is not None and provider not in ('codex','claude','gemini'):
+            raise AttachmentError(400,'无效附件来源')
         if not self.database.is_file():return messages
         enriched=[]
         with closing(self._connect()) as db:
             for original in messages:
                 item=dict(original);message_id=item.get('id') or ''
                 for candidate in dict.fromkeys([message_id,message_id.rsplit(':',1)[-1]]):
-                    rows=db.execute('SELECT DISTINCT a.metadata,b.position FROM assets a JOIN bindings b ON a.id=b.asset_id WHERE b.thread_id=? AND b.message_id=? ORDER BY b.position',(thread_id,candidate)).fetchall()
+                    rows=self._message_rows(db,thread_id,candidate,provider,resolve_job)
                     if not rows:continue
-                    item['attachments']=[json.loads(row['metadata']) for row in rows]
-                    body=db.execute('SELECT text FROM message_text WHERE thread_id=? AND message_id=?',(thread_id,candidate)).fetchone()
-                    if body is not None:item['text']=body['text']
+                    item['attachments']=list({json.loads(row['metadata'])['id']:json.loads(row['metadata']) for row in rows}.values())
+                    if provider is None:
+                        body=db.execute('SELECT text FROM message_text WHERE thread_id=? AND message_id=?',(thread_id,candidate)).fetchone()
+                        if body is not None:item['text']=body['text']
+                    elif db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='source_message_text'").fetchone():
+                        # Do not borrow the legacy body: another source may have overwritten that key.
+                        jobs={row['job_id'] for row in rows}
+                        bodies={row['text'] for row in db.execute('SELECT job_id,text FROM source_message_text WHERE provider=? AND thread_id=? AND message_id=?',(provider,thread_id,candidate)) if row['job_id'] in jobs}
+                        if len(bodies)==1:item['text']=next(iter(bodies))
                     break
                 enriched.append(item)
         return enriched
 
-    def read(self,thread_id,asset_id,*,max_bytes=None):
+    def authorize_source(self,thread_id,asset_id,provider,resolve_job=None):
+        if provider not in ('codex','claude','gemini'):raise AttachmentError(400,'无效附件来源')
+        asset_id=self._id(asset_id)
+        with closing(self._connect()) as db:
+            tagged=bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='binding_sources'").fetchone())
+            rows=db.execute('SELECT DISTINCT job_id FROM bindings WHERE thread_id=? AND asset_id=?',(thread_id,asset_id)).fetchall()
+            if not rows:raise AttachmentError(404,'此会话没有可访问的附件')
+            proof=db.execute('SELECT job_id,provider FROM binding_sources WHERE thread_id=? AND asset_id=?',(thread_id,asset_id)).fetchall() if tagged else []
+            sources={row['provider'] for row in proof if row['provider'] in ('codex','claude','gemini')}
+            tagged_jobs={row['job_id'] for row in proof}
+        if resolve_job:
+            for row in rows:
+                if row['job_id'] in tagged_jobs:continue
+                source=resolve_job(thread_id,row['job_id'])
+                if source in ('codex','claude','gemini'):sources.add(source)
+        if not sources:raise AttachmentError(409,'附件来源尚未确认；原件保留，请重新读取来源会话历史')
+        if provider not in sources:raise AttachmentError(404,'此会话来源没有可访问的附件')
+
+    def read(self,thread_id,asset_id,*,max_bytes=None,provider=None,resolve_job=None):
         if asset_id is None:raise AttachmentError(400,'无效附件标识')
+        if provider is not None:self.authorize_source(thread_id,asset_id,provider,resolve_job)
         asset_id=self._id(asset_id)
         with closing(self._connect()) as db:
             row=db.execute('SELECT a.* FROM assets a WHERE a.id=? AND EXISTS(SELECT 1 FROM bindings b WHERE b.asset_id=a.id AND b.thread_id=?)',(asset_id,thread_id)).fetchone()

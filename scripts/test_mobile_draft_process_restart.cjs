@@ -25,11 +25,14 @@ const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222
     const page=active.pages()[0]||await active.newPage();page.setDefaultTimeout(10000);page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.method()==='POST')posts.push(request.url())});
     await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}}});
     await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>accountPreferencesUser==='alice');
-    if(!await page.locator('#attachmentAdd').isVisible())await page.locator('.thread:visible').filter({hasText:'Draft A'}).first().click();
+    if(!await page.locator('#attachmentAdd').isVisible()){
+     await page.locator('details.project').first().evaluate(node=>{node.open=true});
+     await page.locator('.thread:visible').filter({hasText:'Draft A'}).first().click();
+    }
     return page;
    };
    try{
-    const first=await launch();await first.locator('#attachmentAdd').click();const [picker]=await Promise.all([first.waitForEvent('filechooser'),first.locator('#attachmentFile').click()]);await picker.setFiles({name:'跨进程持久原件.bin',mimeType:'application/octet-stream',buffer:bytes});
+    const first=await launch();await first.locator('#attachmentAdd').click();const [picker]=await Promise.all([first.waitForEvent('filechooser'),first.locator('#attachmentPhoto').click()]);await picker.setFiles({name:'跨进程持久原件.bin',mimeType:'application/octet-stream',buffer:bytes});
     await first.waitForFunction(()=>composerFiles()[0]?.stored&&!composerFiles()[0]?.staging&&composerFiles()[0]?.data);
     const identity=await first.evaluate(()=>composerFiles()[0].id);await active.close();active=null;
     // This launches a new Chrome process with the same isolated disk profile.

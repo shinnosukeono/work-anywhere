@@ -17,14 +17,14 @@ def send_binary(handler,body,mime,disposition=None,status=200,*,headers=()):
     handler.end_headers()
     handler.wfile.write(body)
 
-def serve_asset(handler,path,store,thread_exists):
+def serve_asset(handler,path,store,thread_exists,*,provider=None,resolve_job=None):
     match=ASSET_ROUTE.fullmatch(path)
     if not match:return False
     thread_id,asset_id=match.groups()
     if not thread_exists(thread_id):
         handler.send_json(404,{'error':'会话不存在或不可访问'});return True
     try:
-        metadata,raw=store.read(thread_id,asset_id)
+        metadata,raw=store.read(thread_id,asset_id,**({'provider':provider,'resolve_job':resolve_job} if provider is not None else {}))
         image=metadata['kind']=='image'
         mime=metadata['mime_type'] if image else 'application/octet-stream'
         disposition=('inline' if image else 'attachment')+"; filename*=UTF-8''"+quote(metadata['name'],safe='')

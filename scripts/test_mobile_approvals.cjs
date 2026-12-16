@@ -10,11 +10,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const waiting='11111111-1111-1111-1111-111111111111',idle='22222222-2222-2222-2222-222222222222',gemini='33333333-3333-3333-3333-333333333333';
  const thread=(id,title,extra={})=>({id,title,provider:'claude',model:'default',status:{type:'idle'},runtime_phase:'idle',queued_count:0,updated_at:300,...extra});
  const providers=[{id:'claude',name:'Claude Code',ready:true},{id:'codex',name:'Codex',ready:true},{id:'gemini',name:'Gemini',ready:true}];
- const cli=()=>({provider:'multi',device:'217',providers,projects:[
+ const cli=()=>({provider:'multi',machine:'217',machines:[{id:'217',label:'217'}],device:'217',providers,projects:[
   {id:'claude-wa',name:'work-anywhere',provider:'claude',root:'/home/u/wa',threads:[
    thread(waiting,'等批准的会话',{status:{type:'active'},runtime_phase:'running',approvals_pending:approvalsLeft,permission:'ask'}),thread(idle,'普通会话')]},
   {id:'gemini-notes',name:'notes',provider:'gemini',root:'/home/u/notes',threads:[thread(gemini,'Gemini 会话',{provider:'gemini'})]}]});
- const windows={provider:'codex',device:'Windows',projects:[{id:'p1',name:'work',threads:[{...thread(idle,'桌面会话'),provider:'codex'}]}]};
+ const windows={provider:'codex',machine:'217',machines:[{id:'217',label:'Windows'}],device:'Windows',projects:[{id:'p1',name:'work',threads:[{...thread(idle,'桌面会话'),provider:'codex'}]}]};
  let listing=cli,approvalsLeft=1,approvalReply=null;
  const card={id:'req-1',kind:'command',title:'运行命令',detail:'rm -rf build && npm run build',note:'清理后重新构建',path:'',status:'pending'};
  const history=()=>({[waiting]:[{id:'u1',role:'user',text:'重新构建'},...(approvalsLeft?[{id:'approval:req-1',role:'approval',text:'运行命令',approval:card}]:[{id:'c1',role:'command',phase:'command',text:'$ npm run build'}])],
@@ -27,6 +27,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    const request=route.request(),path=new URL(request.url()).pathname;
    if(path==='/')return route.fulfill({contentType:'text/html',body:fs.readFileSync('apps/mobile/index.html','utf8')});
    if(path==='/assets/markdown-it.min.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('apps/mobile/vendor/markdown-it.min.js','utf8')});
+   if(path==='/api/preferences')return route.fulfill({json:{user:'alice',revision:1,settings:{sendMode:'fast',theme:'gemini-light',runningSend:'queued',fastDelivery:'queue'}}});
    if(path==='/api/codex/projects')return route.fulfill({json:typeof listing==='function'?listing():listing});
    if(path==='/api/codex/models')return route.fulfill({json:{models:[{id:'default',name:'默认',provider:'claude'},{id:'default',name:'默认',provider:'gemini'},{id:'default',name:'默认',provider:'codex'}]}});
    if(request.method()==='POST'){
@@ -41,7 +42,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    if(path.startsWith('/api/codex/jobs/'))return route.fulfill({json:{status:'running'}});
    return route.fulfill({json:{}});
   });
-  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>projects.length>0);
+  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>accountPreferencesUser==='alice'&&projects.length>0&&!projectBusy).catch(async error=>{console.error('APPROVAL BOOT',await page.evaluate(()=>({user:accountPreferencesUser,projects:projects.length,busy:projectBusy,body:document.body.innerText.slice(0,900)})),errors);throw error});
+
   return page;
  };
  const open=(page,id)=>page.evaluate(id=>{const found=findThread(id);return openThread(found.project,found.thread)},id);
@@ -53,6 +55,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.locator('.project > summary').first().click();
  // The list: the waiting session says so and counts as news.
  assert.equal(await page.locator(`#projects .project .thread[data-thread-id="${waiting}"] .task-label`).innerText(),'等你批准');
+ console.error('APPROVAL NOTICE',JSON.stringify(await page.evaluate(()=>({user:accountPreferencesUser,machine:currentMachine,count:$('notificationCount').textContent,entries:visibleThreadEntries().map(({project,thread})=>({id:thread.id,provider:thread.provider,machine:sourceMachineId(project,thread),pending:thread.approvals_pending,key:formNoticeKey(thread.id,sourceMachineId(project,thread),thread.provider),approval:awaitingApproval(thread.id,sourceMachineId(project,thread),thread.provider),notice:hasThreadNotice(thread.id,thread._machine,thread.provider)}))}))));
+ await page.waitForFunction(()=>document.querySelector('#notificationCount').textContent==='1');
  assert.equal(await page.locator('#notificationCount').innerText(),'1');
 
  // 权限 in the model menu, per session: a new session's default is 完全放权 until one is picked.
@@ -75,23 +79,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   buttons:[...c.querySelectorAll('button')].map(b=>b.textContent)})),
   {title:'Claude Code 想运行命令',detail:'rm -rf build && npm run build',note:'清理后重新构建',buttons:['允许','本会话都允许','拒绝']});
  assert.equal(await page.locator('#threadActivity').innerText(),'等你批准');
- await page.screenshot({path:'/tmp/wa-approval-1280.png'});
+ fs.mkdirSync('artifacts/approval-regression',{recursive:true});await page.screenshot({path:'artifacts/approval-regression/wa-approval-1280.png'});
  // An answer that comes too late says so: the card gives way to a short note.
  approvalReply={status:409,json:{error:'这个请求已经处理过，或者这一轮已经结束'}};
  await page.click('.approval-card button[data-decision="deny"]');
  await page.waitForFunction(()=>!document.querySelector('.approval-card')&&document.querySelector('[data-message-id="approval:req-1"]').textContent.includes('已经处理过'));
  approvalReply=null;
- assert.deepEqual(posts.at(-1),{path:`/api/codex/threads/${waiting}/approvals/req-1`,body:{decision:'deny'}});
+ assert.deepEqual(posts.at(-1),{path:`/api/codex/threads/${waiting}/approvals/req-1`,body:{decision:'deny',provider:'claude',expected_user:'alice'}});
  await page.close();
 
  // On a phone: 本会话都允许 answers, the card says so, and the list stops waiting.
  page=await openPage(390);approvalsLeft=1;
  await open(page,waiting);await page.waitForSelector('.approval-card');
  assert.equal(await page.locator('.approval-card').evaluate(c=>c.scrollWidth<=c.clientWidth+1),true,'fits at 390');
- await page.screenshot({path:'/tmp/wa-approval-390.png'});
+ fs.mkdirSync('artifacts/approval-regression',{recursive:true});await page.screenshot({path:'artifacts/approval-regression/wa-approval-390.png'});
  await page.click('.approval-card button[data-decision="allow_session"]');
  await page.waitForFunction(()=>document.querySelector('.approval-feedback').textContent.startsWith('已允许'));
- assert.deepEqual(posts.at(-1).body,{decision:'allow_session'});
+ assert.deepEqual(posts.at(-1).body,{decision:'allow_session',provider:'claude',expected_user:'alice'});
  assert.equal(await page.locator('.approval-card button').first().isVisible(),false,'buttons go once answered');
  await page.waitForFunction(()=>!projects.some(p=>p.threads.some(t=>t.approvals_pending)));
  await page.close();

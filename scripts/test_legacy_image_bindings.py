@@ -34,6 +34,17 @@ class LegacyImageTests(unittest.TestCase):
         self.assertEqual(code, 200, raw)
         return json.loads(raw)['messages']
 
+    def test_existing_legacy_copy_gains_source_only_from_same_native_witness(self):
+        import sqlite3
+        row=next(r for r in self.history() if r.get('role')=='user');asset=row['attachments'][0]
+        store=fixture.bridge.asset_store()
+        with sqlite3.connect(store.database) as db:db.execute('DELETE FROM binding_sources')
+        self.image.unlink()
+        path='/threads/'+fixture.THREAD+'/attachments/'+asset['id']+'?provider=codex'
+        self.assertEqual(self.fx.call(path)[0],409,'Unknown pre-upgrade copy is retained but not guessed')
+        again=next(r for r in self.history() if r.get('role')=='user')
+        self.assertEqual(again['attachments'],row['attachments']);self.assertEqual(self.fx.call(path)[1],checkerboard_png())
+
     def test_original_message_has_bound_image_copy_and_survives_source_removal(self):
         row = next(r for r in self.history() if r.get('role') == 'user')
         self.assertEqual(row['text'], '原话保留')
@@ -263,7 +274,7 @@ def browser_fixture():
         with patch.object(bridge, 'get_projects_snapshot', return_value=catalog), \
              patch.object(bridge, 'model_catalog', return_value={'models': [{'id': 'default', 'name': 'Default', 'provider': 'codex'}]}), \
              patch.object(bridge, 'project_roots', return_value=[{'root': str(legacy.root)}]):
-            print(json.dumps({'port': case.api.server_port,
+            print(json.dumps({'port': case.api.server_port,'thread':fixture.THREAD,
                 'session': case.api_module.Handler.session_store.create('alice', False),
                 'png': base64.b64encode(checkerboard_png()).decode(),
                 'mixed': bool(os.environ.get('LEGACY_MIXED')),

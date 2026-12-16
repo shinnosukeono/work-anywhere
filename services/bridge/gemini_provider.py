@@ -9,6 +9,7 @@ import session_policy
 import native_sessions
 import queue_recovery
 import queue_edit
+import read_watermarks
 import current_turn
 import os
 import sqlite3
@@ -97,6 +98,7 @@ class GeminiProvider:
         self.usage_cache = None
         self.usage_cache_at = 0.0
         self.started = False
+        self._reading_head_cache = {}
 
     def _load_state(self) -> dict:
         if STATE_FILE.exists():
@@ -462,6 +464,12 @@ class GeminiProvider:
                 })
         for proj in roots.values():
             proj["threads"].sort(key=lambda t: t.get("updated_at") or 0, reverse=True)
+            for thread in proj['threads']:
+                thread.update(read_sync_available=False, read_head=None)
+                with self.lock:
+                    item = self.state['threads'].get(thread['id'])
+                    if item:
+                        thread.update(read_watermarks.cached_head(self._reading_head_cache, item))
         return list(roots.values())
 
     def find_project(self, pid: str, base_projects: list[dict]) -> dict | None:
@@ -587,13 +595,29 @@ class GeminiProvider:
             cleaned.append(m)
         return cleaned
 
-    def history(self, thread_id: str, cursor: str | None, limit: int = 20, *, export_text=False) -> dict:
+    def reading_snapshot(self, thread_id, provider, wanted):
+        if provider != 'gemini' or not self.has_thread(thread_id):
+            return None
+        return self.history(thread_id, None, 20, _reading_only=True, reading_wanted=wanted)
+
+    def history(self, thread_id: str, cursor: str | None, limit: int = 20, *, export_text=False,
+                _reading_only=False, reading_wanted=None) -> dict:
         with self.lock:
             item = self.state["threads"].get(thread_id)
             if not item:
                 raise KeyError("会话不存在")
             own = list(item.get("messages", []))
-            native = self._native_history(item, full_text=export_text, strict=export_text) if item.get("native_path") else []
+            try:
+                before_read = read_watermarks.source_stamp(item)
+            except (read_watermarks.WatermarkUnavailable, OSError):
+                before_read = None
+            native_available = True
+            try:
+                native = self._native_history(item, full_text=export_text, strict=True) if item.get("native_path") else []
+            except (RuntimeError, OSError, ValueError, sqlite3.Error):
+                if export_text:
+                    raise
+                native, native_available = [], False
             if native:
                 first_user = next((m["text"] for m in own if m.get("role") == "user"), None)
                 if first_user:
@@ -606,6 +630,21 @@ class GeminiProvider:
                 j.get("thread_id") == thread_id and j.get("status") == "running"
                 for j in self.state["jobs"].values()
             )
+            reading = {'read_sync_available': False, 'read_head': None}
+            if _reading_only and (not native_available or before_read is None):
+                raise read_watermarks.WatermarkUnavailable('Native Gemini history unavailable')
+            if native_available and before_read is not None and not export_text:
+                source = repr(('gemini-provider-v1', thread_id, item.get('native_id'), item.get('native_path')))
+                observed = self._normalize_messages(messages, running=is_running)
+                if _reading_only:
+                    proof = read_watermarks.ordered_page(source, observed, wanted=reading_wanted, only=True)
+                    if not read_watermarks.remember_head(self._reading_head_cache, item, proof, before_read):
+                        raise read_watermarks.WatermarkUnavailable('Native source changed during read')
+                    return proof
+                messages, reading = read_watermarks.ordered_page(source, observed)
+                if reading['read_sync_available']:
+                    if not read_watermarks.remember_head(self._reading_head_cache, item, {'head': reading['read_head']}, before_read):
+                        reading = {'read_sync_available': False, 'read_head': None}
             queued = []
             for job in sorted(self.state["jobs"].values(), key=lambda entry: entry.get('created_at', 0)):
                 if job.get("thread_id") == thread_id and job.get("status") == "waiting":
@@ -626,7 +665,7 @@ class GeminiProvider:
             if messages[start].get("role") != "command":
                 conv_count += 1
         return {"messages": messages[start:end], "next_cursor": str(start) if start else None,
-                "queued_instructions": queued}
+                "queued_instructions": queued, **reading}
 
     def submit(self, thread_id: str | None, cwd: str, prompt: str, model: str | None, mode: str, *, bundle=None, store=None, delivery=None) -> dict:
         chosen_model = model or "default"
@@ -681,7 +720,7 @@ class GeminiProvider:
             try:
                 if bundle and bundle['attachments']:
                     if store is None: raise ValueError('附件存储未就绪')
-                    store.bind(bundle['attachments'], thread_id, job_id, job_id + ':user', text=prompt)
+                    store.bind(bundle['attachments'], thread_id, job_id, job_id + ':user', text=prompt,provider='gemini')
                     store.register_delivery(thread_id, job_id, bundle['input_text'])
                 self._save()
             except Exception:
@@ -789,6 +828,8 @@ class GeminiProvider:
 
     def interrupt_current_turn(self, thread_id, payload):
         job_id, token = current_turn.target(payload)
+        if payload.get('provider','gemini')!='gemini':
+            raise current_turn.TurnError(404, '当前任务不属于此会话来源')
         with self.lock:
             job = self.state['jobs'].get(job_id)
             if not job or job.get('thread_id') != thread_id:

@@ -14,6 +14,7 @@ import sqlite3
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_recovery
+import read_watermarks
 import queue_edit
 import current_turn
 import goal_control
@@ -55,6 +56,7 @@ GEMINI = CONFIG.get('gemini_enabled', False)
 ENABLED = set(CONFIG.get('enabled_providers', ['claude', 'codex', 'gemini']))
 LOCK = threading.Condition(threading.RLock())
 STATE = json.loads(STATE_FILE.read_text(encoding='utf-8')) if STATE_FILE.exists() else {'threads': {}, 'jobs': {}, 'revision': 0}
+READING_HEAD_CACHE = {}
 _SOURCE_MIGRATION_PENDING = not STATE.get('source_retention_version')
 session_policy.select_native(STATE)
 for _item in STATE['threads'].values():
@@ -211,7 +213,7 @@ def emit_stream_done(thread_id, message_id, final_text=None, phase='final_answer
 
 def emit_stream_message(thread_id, message):
     """Push a completed message (e.g. tailed from a live local session) directly over SSE."""
-    message = asset_store().enrich(thread_id, [message])[0]
+    message = enrich_thread_assets(thread_id, [message])[0]
     text = (message.get('text') or '')[:30000]
     if not text and not message.get('attachments'):
         return
@@ -306,8 +308,26 @@ def recovery_controller(thread_id, *, provider=None):
         lambda tid: STATE['threads'].get(tid), STATE_FILE, asset_store, wake=wake)
 
 
+def attachment_job_provider(thread_id,job_id):
+    with LOCK:
+        job=STATE['jobs'].get(job_id)
+        if not job or thread_id not in (job.get('thread_id'),job.get('actual_thread_id')):return None
+        provider=job.get('provider')
+        return provider if provider in ('codex','claude','gemini') else 'claude' if not MULTI else None
+
+
 def asset_store():
     return AttachmentStore(STATE_FILE.parent / 'attachments')
+
+
+def enrich_thread_assets(thread_id,messages):
+    with LOCK:
+        source=STATE['threads'].get(thread_id)
+        provider=source.get('provider') if source else None
+    if provider is None and source and not MULTI:provider='claude'
+    if provider not in ('codex','claude','gemini'):
+        return [dict(row) for row in messages]  # Preserve native body; unknown provenance grants no registry access.
+    return asset_store().enrich(thread_id,messages,provider=provider,resolve_job=attachment_job_provider)
 
 
 def user_text(job):
@@ -558,8 +578,9 @@ def snapshot():
     signed_out = bool(GEMINI and GEMINI_ACCOUNT is not None and GEMINI_ACCOUNT.usage.get('signedOut'))
     gemini = {'id': 'gemini', 'name': 'Gemini · 待登录', 'ready': False, 'status': 'signed_out'} if signed_out else \
         {'id': 'gemini', 'name': 'Gemini', 'ready': GEMINI}
-    providers = [{'id': 'claude', 'name': 'Claude Code', 'ready': True},
-                 {'id': 'codex', 'name': 'Codex', 'ready': MULTI}, gemini]
+    gemini.update(image_paste=True, file_attachments=True)
+    providers = [{'id': 'claude', 'name': 'Claude Code', 'ready': True, 'image_paste':True, 'file_attachments':True},
+                 {'id': 'codex', 'name': 'Codex', 'ready': MULTI, 'image_paste':True, 'file_attachments':True}, gemini]
     return {'image_paste': True, 'file_attachments': True, 'attachment_schema': 1, 'shared_project_exports': 1, 'message_image_exports': 1, 'provider': 'multi' if MULTI else 'claude', 'device': CONFIG['device_name'], 'online': True, 'can_manage_projects': MULTI,
             'providers': [p for p in providers if p['id'] in ENABLED],
             'projects': [p for p in projects.values() if p['provider'] in ENABLED],
@@ -844,7 +865,7 @@ def submit_codex_compact(thread_id, payload):
     if any(j['thread_id'] == thread_id and j['status'] in ('running', 'waiting') for j in STATE['jobs'].values()):
         raise RuntimeError('请等待当前任务和排队消息完成后再压缩')
     job_id = uuid.uuid4().hex
-    STATE['jobs'][job_id] = {'id': job_id, 'thread_id': thread_id, 'status': 'waiting', 'created_at': time.time(),
+    STATE['jobs'][job_id] = {'id': job_id, 'thread_id': thread_id, 'provider':provider, 'status': 'waiting', 'created_at': time.time(),
                              'input_text': '', 'model': 'default', 'codex_compact': native_id}
     save({'projects': True, 'jobs': True}, thread_ids={thread_id})
     return {'job_id': job_id, 'thread_id': thread_id, 'status': 'waiting', 'dispatch': 'compacting'}
@@ -963,7 +984,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
                              **({'goal_mode': True} if payload.get('goal_mode') else {}),
                              **({'draft_text': draft} if draft is not None else {}),
                              **({'_forward_delivery': delivery['fingerprint']} if delivery else {})}
-    asset_store().bind(attachments, thread_id, job_id, job_id + ':user', text=original_text)
+    asset_store().bind(attachments, thread_id, job_id, job_id + ':user', text=original_text,provider=provider)
     if attachments:asset_store().bind_message(job_id, thread_id, str(uuid.UUID(job_id)))
     save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
     # A message meant for the running turn that could not go into it waits for the next turn instead, and says so.
@@ -1043,7 +1064,7 @@ def steer_running_job(thread_id, text, model, speed=None, thinking=None, permiss
                                              **({'speed': speed} if speed else {}),
                                              **({'thinking': thinking} if thinking else {}),
                                              **({'permission': permission} if permission else {})})
-    asset_store().bind(attachments or [], thread_id, message_id, message_id, text=text if draft_text is None else draft_text)
+    asset_store().bind(attachments or [], thread_id, message_id, message_id, text=text if draft_text is None else draft_text,provider=running.get('provider'))
     save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
     return {'job_id': running['id'], 'thread_id': thread_id, 'status': 'steered', 'message_id': message_id, 'attachments': attachments or [], 'attachment_schema': 1,
             '_deliver': lambda: steer(text, message_id)}
@@ -1139,14 +1160,14 @@ def requeue_steer(job, message_id):
         save({'projects': True, 'history': True, 'jobs': True}, thread_ids={job['thread_id']})
         return
     queued_id = uuid.uuid4().hex
-    STATE['jobs'][queued_id] = {'id': queued_id, 'thread_id': job['thread_id'], 'status': 'waiting', 'input_text': record['text'],
+    STATE['jobs'][queued_id] = {'id': queued_id, 'thread_id': job['thread_id'], 'provider':job.get('provider'), 'status': 'waiting', 'input_text': record['text'],
                                 'image_paths': record.get('image_paths', []), 'attachments': record.get('attachments', []), 'attachment_schema': 1, 'draft_text': user_text(record),
                                 **({'mentions': record['mentions']} if record.get('mentions') else {}),
                                 'model': record.get('model') or job['model'], 'created_at': record['at'],
                                 **({'speed': record['speed']} if record.get('speed') else {}),
                                 **({'thinking': record['thinking']} if record.get('thinking') else {}),
                                 **({'permission': record.get('permission') or job['permission']} if (record.get('permission') or job.get('permission')) else {})}
-    asset_store().bind(record.get('attachments', []), job['thread_id'], queued_id, queued_id + ':user', text=user_text(record))
+    asset_store().bind(record.get('attachments', []), job['thread_id'], queued_id, queued_id + ':user', text=user_text(record),provider=job.get('provider'))
     if record.get('attachments'):asset_store().bind_message(queued_id, job['thread_id'], str(uuid.UUID(queued_id)))
     record['queued_as'] = queued_id
     save({'projects': True, 'history': True, 'jobs': True}, thread_ids={job['thread_id']})
@@ -1261,7 +1282,7 @@ def dispatch_codex_local(job):
             save({'projects': True, 'history': True, 'jobs': True}, thread_ids={tid})
         return
     if job.get('edit_version') and job.get('attachments'):
-        asset_store().bind(job['attachments'], tid, job['id'], job['id'] + ':user', text=user_text(job))
+        asset_store().bind(job['attachments'], tid, job['id'], job['id'] + ':user', text=user_text(job),provider='codex')
     params = {'threadId': native_id, 'clientUserMessageId': attachment_client_id(job['id']),
               'input': codex_native.build_codex_input(job['input_text'], job.get('mentions', []),
                                                        image_paths=job.get('image_paths', []))}
@@ -1386,8 +1407,8 @@ def execute(job):
             raise RuntimeError('仅支持 CLI 会话，未发送旧版接续请求')
         if job.get('edit_version') and job.get('attachments'):
             store = asset_store()
-            store.bind(job['attachments'],thread_id,job['id'],job['id']+':user',text=user_text(job))
-            store.bind(job['attachments'],thread_id,job['id'],str(uuid.UUID(job['id'])),text=user_text(job))
+            store.bind(job['attachments'],thread_id,job['id'],job['id']+':user',text=user_text(job),provider=job.get('provider'))
+            store.bind(job['attachments'],thread_id,job['id'],str(uuid.UUID(job['id'])),text=user_text(job),provider=job.get('provider'))
         with LOCK:
             stopped = job.get('cancel_requested')
         if stopped:
@@ -2616,9 +2637,12 @@ def rename_thread(thread_id, title):
     return {'ok': True, 'title': title}
 
 
-def edit_waiting_job(job_id, payload=None):
+def edit_waiting_job(job_id, payload=None, *, provider=None):
     with LOCK:
         job = STATE['jobs'].get(job_id)
+        if provider is not None:
+            source=(job or {}).get('provider') or STATE['threads'].get((job or {}).get('thread_id'),{}).get('provider') or ('claude' if not MULTI else None)
+            if source!=provider:raise queue_edit.EditError(404,'任务来源不存在')
         if job and job.get('codex_compact'):
             raise queue_edit.EditError(409, '压缩任务不能编辑')
         if payload is None:
@@ -2675,6 +2699,8 @@ def interrupt_current_turn(thread_id, payload):
         if not job or job['thread_id'] != thread_id:
             raise current_turn.TurnError(404, '当前任务不属于这条会话')
         provider = STATE['threads'][thread_id].get('provider', 'claude')
+        if payload.get('provider',provider)!=provider:
+            raise current_turn.TurnError(404, '当前任务不属于此会话来源')
         expected = job.get('current_turn_id', job_id if provider != 'codex' else None)
         if expected != token:
             raise current_turn.TurnError(409, '当前轮次已变化，未中断下一轮，请同步状态')
@@ -2947,7 +2973,7 @@ def export_forward(thread_id, payload):
             selected.append({'id': mid, '_aliases': ['local:' + job['id']], 'role': 'user',
                              'text': user_text(job), 'attachments': job.get('attachments', [])})
     store = asset_store()
-    selected = [dict(row) for row in store.enrich(thread_id, selected)]
+    selected = [dict(row) for row in enrich_thread_assets(thread_id, selected)]
     waiting = {job['id'] + ':user': job for job in jobs if job['status'] == 'waiting'}
     for row in selected:
         if row['id'] in waiting:
@@ -3020,6 +3046,26 @@ def plan_controller(tid):
         lambda target, **expected: codex_plan.set_mode(native_sessions.codex_binary(), native_id, target, **expected))
 
 
+def reading_snapshot(thread_id, provider, wanted, *, nonblocking=False):
+    with LOCK:
+        source = STATE['threads'].get(thread_id)
+        item = {**source, 'messages': [dict(m) for m in source.get('messages', [])]} if source else None
+    if item is None or provider not in ('claude', 'gemini') or item.get('provider') != provider:
+        return None
+    before = read_watermarks.source_stamp(item)
+    if provider == 'gemini':
+        if not read_watermarks.gemini_source_available(item):
+            raise read_watermarks.WatermarkUnavailable('Native Gemini source unavailable')
+        messages = native_sessions.history(item) if item.get('native_path') else native_sessions.visible_messages(item['messages'])
+        source_key = repr(('gemini-multi-v1', thread_id, item.get('native_id'), item.get('native_path')))
+        proof = read_watermarks.ordered_snapshot(source_key, messages, wanted=wanted)
+    else:
+        proof = read_watermarks.claude_snapshot(item, wanted=wanted, nonblocking=nonblocking)
+    if not read_watermarks.remember_head(READING_HEAD_CACHE, item, proof, before):
+        raise read_watermarks.WatermarkUnavailable('Native source changed during read')
+    return proof
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -3090,11 +3136,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {'error': 'Forbidden'})
         if self.path.startswith('/relay/'):
             return RELAYS.proxy(self, 'GET')
+        if read_watermarks.handle(self, urlsplit(self.path).path, reading_snapshot): return
         if queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller): return
         url = urlsplit(self.path)
+        file_source=re.fullmatch(r'/threads/([0-9a-f-]{36})/(?:file|image|vector|pdf|download|attachments/[0-9a-f]{32})',url.path)
+        file_provider=None
+        if file_source:
+            values=parse_qs(url.query,keep_blank_values=True).get('provider')
+            if values is not None:
+                if len(values)!=1 or values[0] not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid file provider'})
+                file_provider=values[0]
+                with LOCK:
+                    file_thread=STATE['threads'].get(file_source[1])
+                if not file_thread or (file_thread.get('provider') or 'claude')!=file_provider:
+                    return self.send_json(404, {'error':'会话不存在或不可访问'})
+
         if forward_delivery.handle(self, url.path, forward_delivery_store(), accept_forward_delivery, forward_delivery_receipt, method='GET'):
             return
-        if serve_asset(self,url.path,asset_store(),lambda tid:tid in STATE['threads']):return
+        if serve_asset(self,url.path,asset_store(),lambda tid:tid in STATE['threads'],provider=file_provider,resolve_job=attachment_job_provider):return
         def image_context(tid):
             with LOCK:
                 item = STATE['threads'].get(tid)
@@ -3124,6 +3184,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {'relays': RELAYS.listing(detail=True)})
         if url.path == '/events':
             thread_id = parse_qs(url.query).get('thread', [''])[0]
+            providers=parse_qs(url.query,keep_blank_values=True).get('provider')
+            if providers is not None:
+                if len(providers)!=1 or providers[0] not in ('codex','claude','gemini') or not thread_id:
+                    return self.send_json(400, {'error':'Invalid event provider'})
+                with LOCK:source=STATE['threads'].get(thread_id)
+                if not source or source.get('provider','claude')!=providers[0]:return self.send_json(404, {'error':'Event source not found'})
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Cache-Control', 'no-cache')
@@ -3153,6 +3219,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         match = re.fullmatch(r'/threads/([0-9a-f-]{36})', url.path)
         if match:
+            providers = parse_qs(url.query, keep_blank_values=True).get('provider')
+            if providers is not None and (len(providers) != 1 or providers[0] not in ('codex','claude','gemini')):
+                return self.send_json(400, {'error':'Invalid history provider'})
             with LOCK:
                 source = STATE['threads'].get(match[1])
                 item = {**source, 'messages': [dict(m) for m in source['messages']]} if source else None
@@ -3165,7 +3234,7 @@ class Handler(BaseHTTPRequestHandler):
                 latest_job = max((dict(j) for j in STATE['jobs'].values() if j['thread_id'] == match[1] and not j.get('dropped')),
                                  key=lambda j: j.get('created_at', 0), default=None)
                 notes = [dict(n) for n in (latest_job or {}).get('notes', ())]
-            if item is None:
+            if item is None or providers is not None and item.get('provider') != providers[0]:
                 return self.send_json(404, {'error': 'Not found'})
             try:
                 query = parse_qs(url.query)
@@ -3179,15 +3248,41 @@ class Handler(BaseHTTPRequestHandler):
                 info = CLAUDE_COMMANDS.snapshot(CONFIG['claude'], item.get('cwd', str(ROOT))) if item.get('provider') == 'claude' else {'state': 'unsupported', 'commands': []}
                 return self.send_json(200, {'native_commands': info})
             messages = native_sessions.visible_messages(item['messages']) if item.get('provider') == 'gemini' else item['messages']
+            reading = {'read_sync_available': False, 'read_head': None}
+            native_readable = not item.get('native_path')
+            try:
+                reading_before = read_watermarks.source_stamp(item)
+            except (read_watermarks.WatermarkUnavailable, OSError):
+                reading_before = None
             # Parsing large transcripts and writing to slow clients must never
             # hold the state lock needed by jobs, events and other requests.
             if item.get('native_path') and Path(item['native_path']).exists():
                 try:
-                    native = native_sessions.history(item)
+                    native = native_sessions.history(item, **({'reading': True} if item.get('provider') == 'claude' else {}))
+                    native_readable = True
                     if native:
                         messages = native
+                    if item.get('provider') == 'claude' and (native or not messages):
+                        try:
+                            proof = read_watermarks.claude_messages_snapshot(native, wanted=set())
+                            reading = {'read_sync_available': True, 'read_head': proof['head']}
+                        except read_watermarks.WatermarkUnavailable:
+                            pass
                 except (OSError, ValueError, sqlite3.Error, KeyError, TypeError):
                     pass
+            if item.get('provider') == 'gemini' and native_readable:
+                source_key = repr(('gemini-multi-v1', match[1], item.get('native_id'), item.get('native_path')))
+                try:
+                    if read_watermarks.gemini_source_available(item):
+                        messages, reading = read_watermarks.ordered_page(source_key, messages)
+                except OSError:
+                    pass
+            if reading['read_sync_available']:
+                try:
+                    if reading_before is None or not read_watermarks.remember_head(READING_HEAD_CACHE, item, {'head': reading['read_head']}, reading_before):
+                        reading = {'read_sync_available': False, 'read_head': None}
+                except (read_watermarks.WatermarkUnavailable, OSError):
+                    reading = {'read_sync_available': False, 'read_head': None}
             live = live_stream_snapshot(match[1])
             if live:
                 messages = list(messages)
@@ -3223,13 +3318,13 @@ class Handler(BaseHTTPRequestHandler):
                 messages.append({'id': latest_job['id'] + ':end', 'role': 'system', 'phase': note[0], 'text': note[1]})
             end = min(len(messages), cursor) if cursor is not None else len(messages)
             start = max(0, end - limit * 10)
-            page = {'messages': messages[start:end], 'next_cursor': str(start) if start else None}
+            page = {'messages': messages[start:end], 'next_cursor': str(start) if start else None, **reading}
             if separate_queue or item.get('provider') == 'codex':
                 # Every supported CLI exposes its whole queue, independent of history pagination.
                 page['queued_instructions'] = [{'id': j['id'], 'preview': (user_text(j))[:240], 'attachments': j.get('attachments', []), 'version': j.get('edit_version', 0)}
                                                for j in sorted(waiting_jobs, key=lambda j: j.get('created_at', 0))]
             try:
-                page['messages']=asset_store().enrich(match[1],page['messages'])
+                page['messages']=enrich_thread_assets(match[1],page['messages'])
                 # Waiting placeholders are job drafts, not delivered native receipts. Their latest
                 # version lives atomically in the queue; refresh the asset index only before delivery.
                 queued_text = {j['id'] + ':user': user_text(j) for j in waiting_jobs}
@@ -3296,16 +3391,35 @@ class Handler(BaseHTTPRequestHandler):
                 if GEMINI_ACCOUNT is not None:
                     usage['gemini'] = GEMINI_ACCOUNT.usage
                 data = {'usageByProvider': usage, 'accounts': ACCOUNT_DETAILS.snapshot()}
-            if queue_edit.handle(self, url.path, edit_waiting_job):
+            if queue_edit.handle(self, url.path, edit_waiting_job, scoped=True):
                 return
             match = re.fullmatch(r'/jobs/([0-9a-f]{32})', url.path)
             if match and match[1] in STATE['jobs']:
                 job = STATE['jobs'][match[1]]
+                providers=parse_qs(url.query,keep_blank_values=True).get('provider')
+                if providers is not None:
+                    if len(providers)!=1 or providers[0] not in ('codex','claude','gemini'):
+                        return self.send_json(400, {'error':'Invalid job provider'})
+                    source=job.get('provider') or STATE['threads'].get(job.get('thread_id'),{}).get('provider') or ('claude' if not MULTI else None)
+                    if providers[0]!=source:return self.send_json(404, {'error':'Job source not found'})
                 data = {**job, 'events': [], 'next': 0}
                 if job.get('attachment_schema'):
                     data.pop('image_paths',None);data['input_text']=user_text(job)
                     data['steers']=[{key:value for key,value in record.items() if key not in ('image_paths','text')}|{'text':user_text(record)} for record in job.get('steers',[])]
         if data is not None:
+            if url.path == '/projects':
+                # Native parsing must never hold LOCK, which jobs and events
+                # need. A busy per-session parser leaves that head unavailable.
+                for project in data.get('projects', []):
+                    for thread in project.get('threads', []):
+                        provider = thread.get('provider')
+                        if provider not in ('claude', 'gemini'):
+                            continue
+                        thread.update(read_sync_available=False, read_head=None)
+                        with LOCK:
+                            item = STATE['threads'].get(thread['id'])
+                            if item:
+                                thread.update(read_watermarks.cached_head(READING_HEAD_CACHE, item))
             return self.send_json(200, data)
         return self.send_json(404, {'error': 'Not found'})
 
@@ -3314,6 +3428,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {'error': 'Forbidden'})
         if self.path.startswith('/relay/'):
             return RELAYS.proxy(self, 'POST')
+        if read_watermarks.handle(self, urlsplit(self.path).path, reading_snapshot, post=True): return
         if queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller, post=True): return
         if self.path == '/relays' or re.fullmatch(r'/relays/[a-z0-9-]{1,24}/remove', self.path):
             return self.relay_settings()
@@ -3327,7 +3442,7 @@ class Handler(BaseHTTPRequestHandler):
         if plan_control.handle(self, urlsplit(self.path).path, plan_controller, post=True): return
         if goal_control.handle(self, urlsplit(self.path).path, goal_controller, post=True):
             return
-        if queue_edit.handle(self, urlsplit(self.path).path, edit_waiting_job, post=True):
+        if queue_edit.handle(self, urlsplit(self.path).path, edit_waiting_job, post=True, scoped=True):
             return
         fork = re.fullmatch(r'/threads/([0-9a-f-]{36})/fork', self.path)
         rename = re.fullmatch(r'/threads/([0-9a-f-]{36})/rename', self.path)
@@ -3354,6 +3469,21 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json(403, {'error': '当前账号没有这个目录的访问权限'})
                     except OSError:
                         return self.send_json(500, {'error': '无法保存项目，请检查目录权限和磁盘空间'})
+                if cancel and 'provider' in payload:
+                    requested=payload['provider']
+                    if requested not in ('codex','claude','gemini'):return self.send_json(400, {'error':'Invalid queue source'})
+                    with LOCK:
+                        job=STATE['jobs'].get(cancel[1])
+                        source=(job or {}).get('provider') or STATE['threads'].get((job or {}).get('thread_id'),{}).get('provider') or ('claude' if not MULTI else None)
+                    if source!=requested:return self.send_json(404, {'error':'Job source not found'})
+                if fork or rename:
+                    requested=payload.get('provider')
+                    if 'provider' in payload and requested not in ('codex','claude','gemini'):
+                        return self.send_json(400, {'error':'Invalid thread provider'})
+                    target=(fork or rename)[1]
+                    with LOCK:source=STATE['threads'].get(target)
+                    if requested is not None and (not source or source.get('provider','claude')!=requested):
+                        return self.send_json(404, {'error':'会话来源不存在'})
                 if fork:
                     return self.send_json(200, fork_codex_thread(fork[1], payload.get('title')))
                 result = rename_thread(rename[1], payload.get('title')) if rename else cancel_waiting_job(cancel[1])
@@ -3370,11 +3500,17 @@ class Handler(BaseHTTPRequestHandler):
                 length = int(self.headers.get('Content-Length', '0'))
                 if self.headers.get('Content-Type', '').split(';')[0] != 'application/json' or not 1 <= length <= 1000:
                     raise ValueError
-                decision = json.loads(self.rfile.read(length)).get('decision')
+                payload=json.loads(self.rfile.read(length))
+                decision=payload.get('decision')
                 if decision not in APPROVAL_DECISIONS:
                     raise ValueError
             except (ValueError, AttributeError):
                 return self.send_json(400, {'error': '无效的批准结果'})
+            if 'provider' in payload:
+                if payload['provider'] not in ('codex','claude','gemini'):return self.send_json(400, {'error':'Invalid approval source'})
+                with LOCK:source=STATE['threads'].get(approval[1])
+                if not source or payload['provider']!=source.get('provider','claude'):
+                    return self.send_json(404, {'error':'Approval source not found'})
             answered = answer_approval(approval[1], approval[2], decision)
             if answered is None:
                 return self.send_json(409, {'error': '这个请求已经处理过，或者这一轮已经结束'})
@@ -3383,6 +3519,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         stop = re.fullmatch(r'/threads/([0-9a-f-]{36})/stop', self.path)
         if stop:
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0 <= length <= 4096:raise ValueError()
+                payload=json.loads(self.rfile.read(length)) if length else {}
+                if not isinstance(payload,dict):raise ValueError()
+                provider=payload.get('provider')
+                if 'provider' in payload and provider not in ('codex','claude','gemini'):raise ValueError()
+            except (ValueError,UnicodeError):
+                return self.send_json(400, {'error':'Invalid stop source or body'})
+            if provider is not None:
+                with LOCK:source=STATE['threads'].get(stop[1])
+                if not source or source.get('provider','claude')!=provider:
+                    return self.send_json(404, {'error':'Thread source unavailable'})
             stopped = stop_thread(stop[1])
             return self.send_json(404, {'error': 'Not found'}) if stopped is None else self.send_json(200, stopped)
         quick_chat = self.path == '/quick-chat'
@@ -3402,6 +3551,14 @@ class Handler(BaseHTTPRequestHandler):
             if length < 1:
                 raise ValueError('Invalid length')
             payload = json.loads(self.rfile.read(length))
+            if match and isinstance(payload,dict) and 'provider' in payload:
+                provider=payload['provider']
+                if provider not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid task provider'})
+                with LOCK:
+                    target_thread=STATE['threads'].get(match[1])
+                if not target_thread or (target_thread.get('provider') or 'claude') != provider:
+                    return self.send_json(404, {'error':'会话不存在或不可访问'})
             if quick_chat:
                 chat_root = Path.home() / '.workanywhere-chat'
                 chat_root.mkdir(parents=True, exist_ok=True)

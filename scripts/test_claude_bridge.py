@@ -138,6 +138,64 @@ for line in sys.stdin:
         self.assertEqual(b.STATE['jobs'][queued['job_id']]['status'], 'waiting')
         with self.assertRaises(ValueError): self.submit(accepted['thread_id'], text='/clear', mode='queue')
 
+    def test_turn_provider_must_match_recorded_source_before_submit(self):
+        b=self.bridge;tid='11111111-1111-4111-8111-111111111111'
+        b.STATE['threads'][tid]={'id':tid,'provider':'claude','cwd':str(b.ROOT)}
+        request=self._bridge_server()
+        with patch.object(b,'post_turn',return_value={'job_id':'synthetic'}) as submit:
+            for provider in ['codex','gemini','unknown','',None,[],{}]:
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    request('/threads/'+tid+'/turns',{'text':'synthetic','confirmed':True,'provider':provider})
+                self.assertEqual(caught.exception.code,404 if provider in ('codex','gemini') else 400);caught.exception.close()
+            submit.assert_not_called()
+            for extra in ({'provider':'claude'},{}):
+                self.assertEqual(request('/threads/'+tid+'/turns',{'text':'synthetic','confirmed':True,**extra})[0],202)
+            self.assertEqual(submit.call_count,2)
+
+    def test_history_attachment_metadata_and_body_follow_recorded_source(self):
+        from test_attachment_store import image
+        b=self.bridge;tid='11111111-1111-4111-8111-111111111111'
+        b.STATE['threads'][tid]={'id':tid,'provider':'claude','cwd':str(b.ROOT),'messages':[{'id':'same-message','role':'user','text':'native text'}]}
+        for provider, aid in [('claude','2'*32),('codex','3'*32)]:
+            bundle=b.asset_store().prepare(provider+' public',[image(aid=aid)])
+            b.asset_store().bind(bundle['attachments'],tid,provider+'-job','same-message',text=provider+' public',provider=provider)
+        request=self._bridge_server()
+        code,page=request('/threads/'+tid+'?provider=claude')
+        self.assertEqual(code,200)
+        row=next(row for row in page['messages'] if row['id']=='same-message')
+        self.assertEqual(row['text'],'claude public')
+        self.assertEqual([a['id'] for a in row['attachments']],['2'*32])
+        self.assertEqual(len(b.asset_store().for_message(tid,'same-message')),2,'Original other-source records remain intact')
+
+        subscriber=b.subscribe_events(tid)
+        try:
+            b.emit_stream_message(tid,{'id':'same-message','role':'user','text':'native text'})
+            received=[payload for kind,payload in subscriber.drain(0.02) if kind=='stream']
+            self.assertEqual(len(received),1)
+            self.assertEqual(received[0]['text'],'claude public')
+            self.assertEqual([a['id'] for a in received[0]['attachments']],['2'*32])
+        finally:b.unsubscribe_events(subscriber)
+        with patch.object(b,'MULTI',True):
+            b.STATE['threads'][tid].pop('provider')
+            native={'id':'same-message','role':'user','text':'native text'}
+            self.assertEqual(b.enrich_thread_assets(tid,[native]),[native],'Unknown aggregate source cannot borrow registry metadata')
+
+
+    def test_history_provider_must_match_recorded_native_source(self):
+        b=self.bridge;tid='11111111-1111-4111-8111-111111111111'
+        b.STATE['threads'][tid]={'id':tid,'provider':'claude','cwd':str(b.ROOT),'messages':[{'id':'source','role':'assistant','text':'Claude source'}]}
+        original_request=self._bridge_server()
+        def request(path):
+            try:return original_request(path)
+            except urllib.error.HTTPError as error:
+                with error:return error.code,json.loads(error.read())
+        for query in ['', '?provider=claude']:
+            self.assertEqual(request('/threads/'+tid+query)[0],200)
+        self.assertEqual(request('/threads/'+tid+'?provider=codex')[0],404)
+        self.assertEqual(request('/threads/'+tid+'?provider=gemini')[0],404)
+        for query in ['provider=unknown','provider=','provider=claude&provider=codex']:
+            self.assertEqual(request('/threads/'+tid+'?'+query)[0],400)
+
     def test_commands_query_avoids_history_and_keeps_project_scope(self):
         b = self.bridge
         accepted = self.submit()
@@ -462,7 +520,7 @@ for line in sys.stdin:
         b.STATE['threads'][new['thread_id']]['native_path'] = str(path)
         entered, release, projects_done = threading.Event(), threading.Event(), threading.Event()
         responses, failures = {}, []
-        def slow_history(item):
+        def slow_history(item, **kwargs):
             entered.set()
             release.wait(5)
             return [{'id': 'native', 'role': 'assistant', 'text': 'hello'}]
@@ -1773,7 +1831,7 @@ for line in sys.stdin:
                 raise BrokenPipeError(32, 'Broken pipe')
             return write(data)
         process.write = broken
-        with patch.object(b.subprocess, 'Popen', return_value=process), patch.object(b.os, 'killpg'), patch.object(b.os, 'kill'):
+        with patch.object(b.subprocess, 'Popen', return_value=process), patch.object(b.os, 'killpg', create=True), patch.object(b.os, 'kill'):
             worker = self._run_in_thread(job)
             self._wait_for(lambda: b.RUNNING.get(job['id'], {}).get('steer'))
             answer = self.submit(tid, text='Also this', mode='steer')
@@ -1872,7 +1930,7 @@ for line in sys.stdin:
                 'content': request['params']['input']}}})
         process, out, sent = self._live_codex(accept)
         with patch.object(b.native_sessions, 'codex_binary', return_value='codex'), \
-             patch.object(b.subprocess, 'Popen', return_value=process), patch.object(b.os, 'killpg'), patch.object(b.os, 'kill'):
+             patch.object(b.subprocess, 'Popen', return_value=process), patch.object(b.os, 'killpg', create=True), patch.object(b.os, 'kill'):
             worker = self._run_in_thread(job)
             self._wait_for(lambda: b.RUNNING.get(job['id'], {}).get('steer'))
             code, steered = self._post_turn(tid, {'text': 'Also say BANANA', 'confirmed': True, 'mode': 'steer'})
@@ -2128,6 +2186,7 @@ for line in sys.stdin:
         with b.LOCK:
             job = b.claim_job()
         path = Path(self.tmp.name) / 'native.jsonl'
+        self.addCleanup(b.native_sessions.forget,path)  # Close this fixture's cached cursor before Windows temp cleanup.
         rows = [{'uuid': 'u1', 'parentUuid': None, 'type': 'user', 'message': {'content': 'Run sleep 4 three times'}},
                 {'uuid': 'a1', 'parentUuid': 'u1', 'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Starting'}]}}]
         path.write_text(''.join(json.dumps(r) + '\n' for r in rows))
@@ -3113,7 +3172,7 @@ for line in sys.stdin:
     def _run_prereads(self):
         b = self.bridge
         read = []
-        def history(item):
+        def history(item, **kwargs):
             read.append((item['id'], b.LOCK._is_owned()))
             return []
         with patch.object(b.native_sessions, 'history', side_effect=history):
@@ -3192,7 +3251,7 @@ for line in sys.stdin:
         sessions = self._preread_sessions()
         b.queue_preread()
         read = []
-        def history(item):
+        def history(item, **kwargs):
             if item['id'] == sessions['recent']:
                 raise UnicodeDecodeError('utf-8', b'\xff', 0, 1, 'invalid start byte')
             read.append(item['id'])
@@ -3951,6 +4010,28 @@ for line in sys.stdin:
         with b.LOCK:
             new = b.submit(None, {'text': 'x', 'confirmed': True, 'permission': 'ask'}, {'provider': 'gemini', 'root': str(b.ROOT)})
         self.assertEqual(b.STATE['jobs'][new['job_id']]['permission'], 'full')
+
+    def test_event_provider_mismatch_never_subscribes_to_other_native_source(self):
+        b=self.bridge;tid='11111111-1111-4111-8111-111111111111'
+        b.STATE['threads'][tid]={'id':tid,'provider':'claude','cwd':str(b.ROOT),'messages':[]}
+        request=self._bridge_server()
+        with patch.object(b,'subscribe_events') as subscribe:
+            for provider,status in [('codex',404),('gemini',404),('unknown',400)]:
+                with self.assertRaises(urllib.error.HTTPError) as caught:request('/events?thread='+tid+'&provider='+provider)
+                self.assertEqual(caught.exception.code,status);caught.exception.close()
+            subscribe.assert_not_called()
+
+    def test_approval_provider_mismatch_never_calls_native_decision(self):
+        b=self.bridge;tid='11111111-1111-4111-8111-111111111111'
+        b.STATE['threads'][tid]={'id':tid,'provider':'claude','cwd':str(b.ROOT),'messages':[]}
+        request=self._bridge_server();path='/threads/'+tid+'/approvals/synthetic-request'
+        with patch.object(b,'answer_approval',return_value={'status':'denied'}) as answer:
+            for provider,status in [('codex',404),('gemini',404),('unknown',400)]:
+                with self.assertRaises(urllib.error.HTTPError) as caught:request(path,{'decision':'deny','provider':provider})
+                self.assertEqual(caught.exception.code,status);caught.exception.close()
+            answer.assert_not_called()
+            self.assertEqual(request(path,{'decision':'deny','provider':'claude'})[0],200)
+            answer.assert_called_once_with(tid,'synthetic-request','deny')
 
     def test_the_approval_route_checks_its_input(self):
         b = self.bridge

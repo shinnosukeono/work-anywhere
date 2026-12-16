@@ -3,9 +3,10 @@ import codex_native
 import gemini_links
 import question_replies
 import json
+import hashlib
 from image_attachments import attachment_message_id
 from collections import ChainMap, OrderedDict, defaultdict
-from contextlib import closing
+from contextlib import closing, contextmanager
 from functools import lru_cache
 import os
 from pathlib import Path
@@ -928,7 +929,7 @@ def discover():
     return found
 
 
-def history(item):
+def history(item, *, reading=False):
     # SQLite-backed histories (including Gemini's live bridge messages) must be
     # read afresh. File histories can reuse parsed messages while unchanged.
     path = Path(item.get('native_path', ''))
@@ -943,7 +944,7 @@ def history(item):
         stat = path.stat()
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
     if item['provider'] == 'claude':
-        return _claude_history(key, path)
+        return _claude_history(key, path, reading=reading)
     stamp = signature()
     with HISTORY_CACHE_LOCK:
         cached = HISTORY_CACHE.get(key)
@@ -987,7 +988,7 @@ class _ClaudeHistory:
     first open of a large file after each change take about half a second.
     """
     __slots__ = ('lock', 'ident', 'offset', 'head', 'tail', 'nodes', 'outputs', 'last', 'stamp', 'messages', 'weight',
-                 'handle', 'closer', '__weakref__')
+                 'handle', 'closer', 'reading_rows', '__weakref__')
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -1000,6 +1001,7 @@ class _ClaudeHistory:
         self.handle = self.closer = None
         self.ident, self.offset, self.head, self.tail, self.nodes, self.outputs, self.last = ident, 0, b'', b'', {}, {}, None
         self.stamp, self.messages, self.weight = None, [], 0
+        self.reading_rows = {}
 
     def resume(self, path):
         """The first chunk of bytes after what was parsed, or None when the parsed part was rewritten in place.
@@ -1023,15 +1025,38 @@ class _ClaudeHistory:
         return handle.read(READ_CHUNK)
 
 
-def _claude_history(key, path):
+@contextmanager
+def _claude_read_lock(lock, nonblocking):
+    if not lock.acquire(blocking=not nonblocking):
+        raise TimeoutError('Native history is being refreshed')
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def claude_reading(item, *, nonblocking=False):
+    """Read metadata without holding the job/state lock or waiting for a parser."""
+    if item.get('provider') != 'claude' or not item.get('native_path'):
+        raise ValueError('Native Claude source unavailable')
+    path = Path(item['native_path'])
+    key = ('claude', item.get('native_id'), str(path))
+    return _claude_history(key, path, reading=True, nonblocking=nonblocking)
+
+
+def _claude_history(key, path, *, reading=False, nonblocking=False):
     with HISTORY_CACHE_LOCK:
         state = CLAUDE_STATES.get(key)
         if state is None:
             state = CLAUDE_STATES[key] = _ClaudeHistory()
-    with state.lock:
+    with _claude_read_lock(state.lock, nonblocking):
         stat = path.stat()
         stamp = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
         if state.stamp != stamp:
+            if state.stamp is not None and stat.st_size <= state.offset:
+                # A changed, non-growing transcript is a rewrite, even when
+                # the first/last 64 bytes stayed identical. Revalidate its rows.
+                state.reset((stat.st_dev, stat.st_ino))
             try:
                 end = _claude_update(state, path, stat)
             except BaseException:
@@ -1040,6 +1065,33 @@ def _claude_history(key, path):
             # Remember the signature only for a snapshot read exactly as it was stat'ed.
             state.stamp = stamp if end == stat.st_size else None
         messages, weight = state.messages, state.weight
+        if reading:
+            # The same locked parser snapshot supplies both rendered text and
+            # physical native ordinals. No second transcript read can certify
+            # an older rendered image/text as a newer version.
+            import read_watermarks
+            stream = 'claude-jsonl-v1:' + repr((key, state.ident))
+            identities = {}
+            for uid, node in state.nodes.items():
+                shown = node[9] or uid
+                if shown in identities:
+                    identities[shown] = None
+                else:
+                    identities[shown] = uid
+            marked = []
+            for message in messages:
+                uid = identities.get(message.get('id'))
+                proof = state.reading_rows.get(uid)
+                marker = None
+                if proof and message.get('role') in ('user', 'assistant'):
+                    try:
+                        marker = read_watermarks.anchor(stream, proof[0], message['id'], [proof[1], message])
+                    except read_watermarks.WatermarkUnavailable:
+                        # Optional read metadata cannot make readable native
+                        # text disappear when an identity is not certifiable.
+                        pass
+                marked.append({**message, **({'read_marker': marker} if marker else {})})
+            messages = marked
     _cache_history(key, state, weight)
     return messages
 
@@ -1099,9 +1151,10 @@ def _claude_node(row):
                          row.get('entrypoint') == 'sdk-cli', str(row.get('timestamp') or ''), shown_id)
 
 
-def _claude_ingest(lines, nodes, last, outputs, weights=None):
+def _claude_ingest(lines, nodes, last, outputs, weights=None, *, reading_rows=None, offset=0):
     # Decoding errors are raised outside the JSON try block, so a broken UTF-8 line fails the read.
     for raw in lines:
+        offset += len(raw)
         line = raw.decode('utf-8')
         try:
             row = json.loads(line)
@@ -1118,6 +1171,16 @@ def _claude_ingest(lines, nodes, last, outputs, weights=None):
         if node is None:
             continue
         uid, value = node
+        if reading_rows is not None and value[5] in ('user', 'assistant') and not value[2] and (value[3] or value[9]):
+            if uid not in reading_rows and weights is not None:
+                weights[0] += 512 + 4 * len(str(uid))
+            # A replacement UUID gets the position of its latest native write.
+            # Hash the complete row, including image inputs, without retaining bytes.
+            reading_rows[uid] = (offset, hashlib.sha256(raw).hexdigest())
+        elif reading_rows is not None and uid in reading_rows:
+            del reading_rows[uid]
+            if weights is not None:
+                weights[0] -= 512 + 4 * len(str(uid))
         if value[0] is None and row.get('subtype') == 'compact_boundary':
             # A compaction's boundary row has no parent: the conversation before it hangs off logicalParentUuid,
             # or off the last message written before the boundary when that row is not in the file.
@@ -1166,6 +1229,10 @@ def _claude_update(state, path, stat):
             last = state.last
         if overlay:
             nodes = ChainMap(overlay, nodes)
+            # A complete JSON object without its native newline is still a
+            # provisional append. Do not certify it with an older UUID's proof.
+            for uid in overlay:
+                state.reading_rows.pop(uid, None)
         if overlay_outputs:
             outputs = ChainMap(overlay_outputs, outputs)
     state.messages = _claude_messages(nodes, last, outputs)
@@ -1175,7 +1242,8 @@ def _claude_update(state, path, stat):
 def _claude_commit(state, complete):
     """Parse whole lines into the node table and move the offset past them."""
     weights = [state.weight]
-    state.last = _claude_ingest(complete.splitlines(), state.nodes, state.last, state.outputs, weights)
+    state.last = _claude_ingest(complete.splitlines(keepends=True), state.nodes, state.last, state.outputs, weights,
+                                reading_rows=state.reading_rows, offset=state.offset)
     state.weight = weights[0]
     state.offset += len(complete)
     if len(state.head) < 64:
@@ -1745,9 +1813,10 @@ def gemini_discover(home=None):
                         value['external_active'] = running or (
                             alias[1] in ('CASCADE_RUN_STATUS_RUNNING', 'CASCADE_RUN_STATUS_PENDING')
                             and time.time() - value['updated_at'] < CODEX_TURN_SILENCE_LIMIT)
-                    previous = found.get(value['id'])
+                    source_key = (value['native_store'], value['native_id'])
+                    previous = found.get(source_key)
                     if previous is None or previous['updated_at'] < value['updated_at']:
-                        found[value['id']] = value
+                        found[source_key] = value
         except (OSError, ValueError, sqlite3.Error):
             continue
     return list(found.values())

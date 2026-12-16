@@ -1,0 +1,15 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('apps/mobile/index.html','utf8'),id='11111111-1111-4111-8111-111111111111';
+const projects=[['alpha','codex'],['alpha','claude'],['beta','codex']].map(([machine,provider])=>({_machine:machine,provider,_desktopUi:true,threads:[{id,provider,updated_at:10}]}));
+let active=0,maxActive=0;const requests=[];
+const ctx=vm.createContext({Map,Set,JSON,Promise,document:{hidden:false},paneHost:null,accountPreferencesUser:'alice',currentMachine:'alpha',selectedThread:null,selectedProject:null,projects,threadCache:new Map(),prefetchCache:new Map(),initialHistoryLimit:5,maxCachedThreads:20,machineEpoch:1,threadDbLoaded:Promise.resolve(),
+ normalizeSourceMachine:m=>m||'alpha',sourceMachineId:(p,t)=>t._machine||p._machine||'alpha',findThread:(tid,machine,provider)=>{for(const p of projects)for(const t of p.threads)if(t.id===tid&&(!machine||p._machine===machine)&&(!provider||t.provider===provider))return {project:p,thread:t}},
+ visibleThreadEntries:()=>projects.flatMap(project=>project.threads.map(thread=>({project,thread}))),byRecent:(a,b)=>b.updated_at-a.updated_at,activityTime:t=>t.updated_at,lastMessageTime:()=>0,isRunning:()=>false,hasThreadNotice:()=>false,persistLastThread(){},syncFormNotice(){},listedTime:()=>10,listedRev:()=>0,threadMachineOf:()=> 'alpha',cliBridge:()=>false,usesComposerQueue:()=>false,withoutWaitingCopies:m=>m,waitingInstructions:()=>[],reconcilePending(){},storeThread(){},
+ historyPath:(tid,q,provider)=>'/threads/'+tid+q+'&provider='+provider,
+ api:(path,options)=>{active++;maxActive=Math.max(maxActive,active);requests.push({path,machine:options.machine});return new Promise(resolve=>setTimeout(()=>{active--;resolve({messages:[{id:'m',text:path}],next_cursor:null})},10))}});
+vm.runInContext(html.split('// BEGIN HISTORY CACHE IDENTITY')[1].split('// END HISTORY CACHE IDENTITY')[0],ctx);
+vm.runInContext(html.slice(html.indexOf('  // refresh replaces'),html.indexOf('  // Sessions are also kept')),ctx);
+(async()=>{await ctx.prefetchRecent();await new Promise(r=>setTimeout(r,100));assert.equal(requests.length,3,'Same UUID across providers and machines must have three prefetch lanes');assert.equal(new Set(requests.map(r=>r.machine+' '+r.path.match(/provider=([^&]+)/)[1])).size,3);assert(maxActive<=2);assert.equal(ctx.threadCache.size,3);
+ctx.threadCache.clear();let late=ctx.prefetchThread(id,true,ctx.historyPrefetchSource(projects[0],projects[0].threads[0]));ctx.accountPreferencesUser='bob';await late;assert.equal(ctx.threadCache.size,0,'Late former-account response cannot fill cache');
+ctx.accountPreferencesUser='alice';const source=ctx.historyPrefetchSource(projects[0],projects[0].threads[0]);late=ctx.prefetchThread(id,true,source);const removed=projects[0].threads;projects[0].threads=[];await late;assert.equal(ctx.threadCache.size,0,'Revoked source response cannot fill cache');projects[0].threads=removed;
+console.log('PASS prefetch preserves three same-UUID sources, two-request concurrency and scoped cache destinations')})().catch(e=>{console.error(e);process.exitCode=1});

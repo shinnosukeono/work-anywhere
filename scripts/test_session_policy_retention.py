@@ -70,6 +70,20 @@ class RetentionTests(unittest.TestCase):
         session_policy.select_native(state,[item],persist=lambda value:writes.append(value))
         self.assertEqual(len(writes),1)
 
+    def test_generated_alias_already_owned_by_other_source_never_overwrites(self):
+        original={'id':'same','native_id':'n','provider':'codex'}
+        incoming=dict(original,provider='claude')
+        threads={'same':original}
+        first=session_policy.catalog_id(threads,incoming)
+        unrelated={'id':first,'native_id':first,'provider':'codex','messages':[{'text':'Keep unrelated'}]}
+        threads[first]=unrelated
+        alias=session_policy.catalog_id(threads,incoming)
+        self.assertNotIn(alias,threads)
+        self.assertEqual(alias,session_policy.catalog_id(threads,incoming))
+        threads[alias]=dict(incoming,id=alias)
+        self.assertEqual(alias,session_policy.catalog_id(threads,incoming))
+        self.assertEqual(threads[first],unrelated)
+
     def test_collision_assigns_stable_distinct_catalog_identity(self):
         row={'id':'same','native_id':'native','provider':'codex','account_id':'a','machine_id':'m'}
         other=dict(row,account_id='b')

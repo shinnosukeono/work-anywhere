@@ -22,6 +22,7 @@ const model={codex:['gpt-5.5','GPT-5.5'],claude:['claude-opus-4-6','Claude Opus 
    if(p==='/')return route.fulfill({contentType:'text/html',body:fs.readFileSync(process.env.TEST_INDEX||'apps/mobile/index.html','utf8')});
    if(p==='/assets/markdown-it.min.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('apps/mobile/vendor/markdown-it.min.js','utf8')});
    if(p==='/api/codex/projects')return route.fulfill({json:{provider:'multi',desktop_ui:desktop,device:'217',machine:url.searchParams.get('machine')||'217',machines:[{id:'217',label:'217'},{id:'218',label:'218'}],providers:providers.map(id=>({id,ready:true})),projects:state.projects.map(project=>({...project,threads:project.threads.map(t=>({...t,queued_count:pending().length}))}))}});
+   if(p==='/api/preferences')return route.fulfill({json:{user:'alice',revision:1,settings:{theme,sendMode:'confirm',runningSend:'queued',fastDelivery:'queue'}}});
    if(p==='/api/codex/models')return route.fulfill({json:{models:providers.map(provider=>({id:model[provider][0],name:model[provider][1],provider}))}});
    if(p==='/api/codex/usage')return route.fulfill({json:state.usageMissing?{}:{usageByProvider:Object.fromEntries(providers.map(p=>[p,{rateLimitsByLimitId:{[p]:{primary:{windowDurationMins:300,usedPercent:20},secondary:{windowDurationMins:10080,usedPercent:40}}}}]))}});
    if(req.method()==='POST'){
@@ -49,7 +50,7 @@ const model={codex:['gpt-5.5','GPT-5.5'],claude:['claude-opus-4-6','Claude Opus 
    }
    return route.fulfill({json:{}});
   });
-  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>projects.length>0);
+  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>accountPreferencesUser==='alice'&&projects.length>0&&!projectBusy);
   await page.evaluate(tid=>{const found=findThread(tid);return openThread(found.project,found.thread)},thread.id);
   await page.waitForSelector('[data-message-id="a1"]');await page.waitForTimeout(200);
   return {page,ctx,state,thread};

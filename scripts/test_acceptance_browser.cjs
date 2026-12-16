@@ -66,7 +66,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const other=await open(390,'lab-b');assert.notEqual(await other.getAttribute('html','data-theme'),await desktop.getAttribute('html','data-theme'));
   await desktop.click('#settingsClose');
   await desktop.click('#renameThread');await desktop.fill('#renameInput','验收会话 lab-machine-a · 可改名/取消队列');await desktop.click('#renameSave');
-  await desktop.click('#attachmentAdd');await desktop.click('#attachmentFile');await desktop.locator('#attachmentFileInput').setInputFiles({name:'browser.binary',mimeType:'application/octet-stream',buffer:Buffer.from([0,255,128,66])});
+  await desktop.click('#attachmentAdd');await desktop.click('#attachmentPhoto');await desktop.locator('#attachmentPhotoInput').setInputFiles({name:'browser.binary',mimeType:'application/octet-stream',buffer:Buffer.from([0,255,128,66])});
   await desktop.waitForFunction(()=>composerFiles().length===1&&composerFiles()[0].data);
   await desktop.fill('#reply','浏览器真实附件上传冒烟（只入队）');await desktop.click('#send');
   if(await desktop.locator('#confirmDialog').evaluate(e=>e.open))await desktop.click('#confirmSend');

@@ -18,7 +18,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    await context.addCookies([{name:'lab-session',value:fixture.session,domain:'127.0.0.1',path:'/'}]);
    const page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
    await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}}});
-   await page.goto(base);await page.getByRole('button',{name:'legacy original',exact:true}).click();
+   await page.goto(base);await page.waitForFunction(id=>accountPreferencesUser==='alice'&&Boolean(findThread(id,undefined,'codex')),fixture.thread);await page.evaluate(id=>{const found=findThread(id,undefined,'codex');return openThread(found.project,found.thread)},fixture.thread);
    const row=page.locator('[data-message-id="'+messageId+'"]');
    if(missing){
     await row.getByRole('status').filter({hasText:'不存在'}).waitFor();
@@ -28,7 +28,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     await page.screenshot({path:'artifacts/legacy-native-view/unavailable-'+width+'.png',animations:'disabled'});
     await command('restore_source');await page.reload();
    }
-   await row.locator('.message-attachments img').waitFor();
+   await row.locator('.message-attachments img').waitFor({timeout:12000}).catch(async error=>{console.error('LEGACY DEBUG',await page.locator('#messages').innerText(),stderr.slice(-3500));throw error});
    await page.waitForFunction(mid=>document.querySelector('[data-message-id="'+mid+'"] img')?.naturalWidth===320,messageId);
    assert.equal(await row.locator('.message-body').innerText(),'原话保留');
    assert(!(await row.innerText()).includes('[用户粘贴的图片]'));assert(!(await row.innerText()).includes('.config'));

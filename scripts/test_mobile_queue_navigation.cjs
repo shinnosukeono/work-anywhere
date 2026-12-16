@@ -18,7 +18,11 @@ async function bounded(promise,label){let timer;try{return await Promise.race([p
    await context.addCookies([{name:'lab-session',value:fixture.session,domain:'127.0.0.1',path:'/'}]);
    const hold=gate(),observed=gate(),settled=gate();let held=false,outcome='response';
    try{
-    await page.goto(base);await page.locator('.thread').filter({hasText:'hello'}).first().click();
+    await page.goto(base);await page.waitForFunction(id=>accountPreferencesUser&&Boolean(findThread(id)),fixture.thread);
+    const target=await page.evaluate(id=>{const found=findThread(id);return {title:found.thread.title,project:found.project.name}},fixture.thread);
+    let entry=page.locator('.thread:visible').filter({hasText:target.title}).first();
+    if(!await entry.count())await page.locator('details.project > summary').filter({hasText:target.project}).first().click();
+    await page.locator('button.thread[data-thread-id="'+fixture.thread+'"][data-tool="codex"]:visible').first().click();await page.waitForFunction(id=>selectedThread?.id===id,fixture.thread);
     const turns=base+'/api/codex/threads/'+fixture.thread+'/turns?machine=host';
     const admitted=await context.request.post(turns,{data:{confirmed:true,mode:'queue',text:'Original navigation queue '+width+' '+destination}});
     assert.equal(admitted.status(),202);const job=await admitted.json();
@@ -85,7 +89,7 @@ async function bounded(promise,label){let timer;try{return await Promise.race([p
     assert.deepEqual(errors,[]);
     fs.mkdirSync('artifacts/queue-navigation',{recursive:true});await page.screenshot({path:'artifacts/queue-navigation/'+destination+'-'+width+'.png'});
     results.push({width,destination,outcome,savingNavigationBlocked:true,oldJobUnchangedAfterNavigation:true,newDraftPreserved:true});
-   }finally{hold.release();await context.close()}
+   }catch(error){console.error('CASE STATE',JSON.stringify({width,destination,errors,state:await page.evaluate(()=>({hits:window.navigationHits,selected:selectedThread?.id,machine:currentMachine,epoch:machineEpoch,busy:projectBusy,tools:[...selectedProviders],body:document.body.innerText.slice(0,1600),buttons:[...document.querySelectorAll('button.thread')].map(el=>({id:el.dataset.threadId,title:el.title,visible:!!el.getClientRects().length,rect:{x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y}}))}))}));throw error}finally{hold.release();await context.close()}
   }
   fs.writeFileSync('artifacts/queue-navigation/result.json',JSON.stringify({results,models:0,visibleNavigation:true,syntheticCatalogAndIPC:true},null,2));
   console.log('PASS visible thread/machine navigation at 1280/390 after cancelling pending queue read: saving modal blocks navigation; late reads preserve new drafts and original job');

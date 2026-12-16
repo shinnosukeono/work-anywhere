@@ -24,6 +24,298 @@ from image_attachments import MAX_REQUEST_BYTES
 CODEX='11111111-1111-1111-1111-111111111111'
 
 class WindowsAdapterTests(unittest.TestCase):
+    def test_read_progress_same_uuid_uses_explicit_native_provider(self):
+        native=self.root/'read-native';native.mkdir()
+        item={'id':'native-item','type':'agentMessage','text':'Synthetic Codex read'}
+        with sqlite3.connect(native/'thread_history_1.sqlite') as db:
+            db.execute('CREATE TABLE thread_items(thread_id,turn_id,item_id,rollout_ordinal,updated_at_ordinal,item_json,item_type)')
+            db.execute('INSERT INTO thread_items VALUES(?,?,?,?,?,?,?)',(CODEX,'turn','native-item',1,1,json.dumps(item),'agentMessage'))
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        def get(provider,token='test-token'):
+            connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10)
+            self.addCleanup(connection.close)
+            connection.request('GET','/threads/'+CODEX+'/read-progress?provider='+provider,headers={'X-Voiceide-Bridge-Token':token})
+            response=connection.getresponse();return response.status,json.loads(response.read())
+        with patch.object(desktop,'CODEX_HOME',native),patch.object(desktop,'visible_thread',return_value={'id':CODEX,'cwd':str(self.root)}),patch.object(desktop,'rpc',side_effect=AssertionError('No model RPC for reading')):
+            self.assertEqual(get('codex',token='wrong')[0],403)
+            code,data=get('codex');self.assertEqual(code,200,data)
+            self.assertEqual(data['head']['id'],'turn:native-item')
+            self.assertEqual(self.post('/threads/'+CODEX+'/read-progress?provider=codex',{'marker':data['head']})[0],200)
+            # An existing Claude thread without a native transcript must be
+            # unavailable, never borrow the same UUID's Codex native proof.
+            self.assertEqual(get('claude')[0],503)
+            transcript=self.root/'claude-reading.jsonl'
+            transcript.write_text(json.dumps({'uuid':'native-claude','type':'assistant',
+                'message':{'content':[{'type':'text','text':'Synthetic Claude read'}],'stop_reason':'end_turn'}})+'\n',encoding='utf-8')
+            self.addCleanup(self.claude.native_sessions.forget,transcript)
+            self.claude.STATE['threads'][CODEX].update(native_path=str(transcript),native_id=CODEX)
+            code,claude_read=get('claude');self.assertEqual(code,200,claude_read)
+            self.assertEqual(claude_read['head']['id'],'native-claude')
+            self.assertEqual(self.post('/threads/'+CODEX+'/read-progress?provider=claude',{'marker':claude_read['head']})[0],200)
+            self.assertEqual(self.post('/threads/'+CODEX+'/read-progress?provider=codex',{'marker':claude_read['head']})[0],409)
+            self.assertEqual(self.post('/threads/'+CODEX+'/read-progress?provider=claude',{'marker':data['head']})[0],409)
+            self.assertEqual(get('codex')[1]['head'],data['head'])
+
+    def test_history_same_uuid_respects_explicit_provider(self):
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        def get(query,token='test-token'):
+            connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10)
+            self.addCleanup(connection.close)
+            connection.request('GET','/threads/'+CODEX+'?'+query,headers={'X-Voiceide-Bridge-Token':token})
+            response=connection.getresponse();return response.status,json.loads(response.read())
+        with patch.object(desktop.Handler,'do_GET',lambda h:h.send_json(200,{'source':'codex'})), \
+                patch.object(self.claude.Handler,'do_GET',lambda h:h.send_json(200,{'source':'claude'})):
+            self.assertEqual(get('provider=codex'),(200,{'source':'codex'}))
+            self.assertEqual(get('provider=claude'),(200,{'source':'claude'}))
+            self.assertEqual(get('limit=5'),(200,{'source':'claude'}),'Legacy no-provider route remains compatible')
+            self.assertEqual(get('provider=codex&provider=claude')[0],400)
+            self.assertEqual(get('provider=unknown')[0],400)
+            self.assertEqual(get('provider=codex',token='wrong')[0],403)
+
+    def test_history_codex_and_gemini_same_uuid_do_not_cross(self):
+        def get(provider):
+            connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10)
+            self.addCleanup(connection.close)
+            connection.request('GET','/threads/'+CODEX+'?provider='+provider,headers={'X-Voiceide-Bridge-Token':'test-token'})
+            response=connection.getresponse();return response.status,json.loads(response.read())
+        with patch.object(desktop,'visible_thread',return_value={'id':CODEX,'cwd':str(self.root)}), \
+                patch.object(desktop.GEMINI,'has_thread',return_value=True), \
+                patch.object(desktop.GEMINI,'history',return_value={'messages':[{'text':'Gemini history'}]}), \
+                patch.object(desktop,'history',return_value={'messages':[{'text':'Codex history'}]}):
+            code,data=get('codex');self.assertEqual(code,200,data);self.assertEqual(data['messages'][0]['text'],'Codex history')
+            code,data=get('gemini');self.assertEqual(code,200,data);self.assertEqual(data['messages'][0]['text'],'Gemini history')
+
+    def test_event_subscription_same_uuid_respects_explicit_provider(self):
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        def get(provider):
+            connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10);self.addCleanup(connection.close)
+            connection.request('GET','/events?thread='+CODEX+'&provider='+provider,headers={'X-Voiceide-Bridge-Token':'test-token'})
+            response=connection.getresponse();return response.status,json.loads(response.read())
+        with patch.object(desktop.Handler,'do_GET',lambda h:h.send_json(200,{'source':'codex'})),patch.object(self.claude.Handler,'do_GET',lambda h:h.send_json(200,{'source':'claude'})):
+            self.assertEqual(get('codex'),(200,{'source':'codex'}));self.assertEqual(get('claude'),(200,{'source':'claude'}))
+            self.assertEqual(get('unknown')[0],400)
+
+    def test_approval_same_uuid_respects_explicit_provider(self):
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        def accept(source):
+            def post(handler):
+                payload=json.loads(handler.rfile.read(int(handler.headers['Content-Length'])))
+                handler.send_json(200,{'source':source,'payload':payload})
+            return post
+        with patch.object(desktop.Handler,'do_POST',accept('codex')),patch.object(self.claude.Handler,'do_POST',accept('claude')):
+            for provider,source in [('codex','codex'),('claude','claude'),('gemini','codex')]:
+                code,data=self.post('/threads/'+CODEX+'/approvals/synthetic-request',{'provider':provider,'decision':'deny'})
+                self.assertEqual(code,200,data);self.assertEqual(data['source'],source)
+
+    def test_legacy_stop_same_uuid_uses_requested_source(self):
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        def accept(source):
+            def post(handler):
+                payload=json.loads(handler.rfile.read(int(handler.headers['Content-Length'])))
+                handler.send_json(200,{'source':source,'payload':payload})
+            return post
+        with patch.object(desktop.Handler,'do_POST',accept('codex')),patch.object(self.claude.Handler,'do_POST',accept('claude')):
+            for provider,source in [('codex','codex'),('claude','claude'),('gemini','codex')]:
+                code,data=self.post('/threads/'+CODEX+'/stop',{'provider':provider})
+                self.assertEqual(code,200,data);self.assertEqual(data['source'],source)
+                self.assertEqual(data['payload'],{'provider':provider})
+
+    def test_legacy_stop_native_source_guards_before_side_effect(self):
+        with patch.object(desktop,'visible_thread',return_value=False),patch.object(desktop.GEMINI,'has_thread',return_value=True),patch.object(desktop.GEMINI,'stop_thread',return_value=True) as stop:
+            code,data=self.post('/threads/'+CODEX+'/stop',{'provider':'codex'})
+            self.assertEqual(code,404,data);stop.assert_not_called()
+            code,data=self.post('/threads/'+CODEX+'/stop',{'provider':'gemini'})
+            self.assertEqual(code,200,data);stop.assert_called_once_with(CODEX)
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        with patch.object(self.claude,'stop_thread',return_value={'stopped':True}) as stop:
+            # Reach the CLI adapter directly, bypassing aggregate routing only in the fixture.
+            with patch.object(self.adapter.Handler,'is_claude',return_value=True):
+                self.assertEqual(self.post('/threads/'+CODEX+'/stop',{})[0],200)
+            stop.assert_called_once_with(CODEX)
+
+    def test_queue_actions_same_id_do_not_call_other_source(self):
+        jid='e'*32;desktop.JOBS[jid]={'id':jid,'thread_id':CODEX,'status':'waiting','draft_text':'Codex queue','input_text':'Codex queue','cwd':str(self.root),'events':[]}
+        with patch.object(desktop.GEMINI,'has_job',return_value=True),patch.object(desktop.GEMINI,'queue_action',return_value={'job_id':jid,'status':'cancelled'}) as gemini,patch.object(desktop,'cancel_waiting_job',return_value=(200,{'job_id':jid,'status':'cancelled'})) as cancel,patch.object(desktop,'claim_queued_job',return_value=True) as claim:
+            code,data=self.post('/jobs/'+jid+'/cancel',{'provider':'codex'})
+            self.assertEqual(code,200,data);cancel.assert_called_once_with(jid);gemini.assert_not_called()
+            code,data=self.post('/jobs/'+jid+'/run',{'provider':'codex'})
+            self.assertEqual(code,200,data);claim.assert_called_once_with(jid,'run');gemini.assert_not_called()
+            code,data=self.post('/jobs/'+jid+'/cancel',{'provider':'gemini'})
+            self.assertEqual(code,200,data);gemini.assert_called_once_with(jid,'cancel')
+
+    def test_edit_snapshot_codex_gemini_same_id_is_scoped(self):
+        jid='c'*32
+        desktop.JOBS[jid]={'id':jid,'thread_id':CODEX,'status':'waiting','draft_text':'Codex original','input_text':'Codex original','events':[],'attachments':[]}
+        def get(provider):
+            connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10);self.addCleanup(connection.close)
+            connection.request('GET','/jobs/'+jid+'/edit?provider='+provider,headers={'X-Voiceide-Bridge-Token':'test-token'})
+            response=connection.getresponse();return response.status,json.loads(response.read())
+        with patch.object(desktop.GEMINI,'has_job',return_value=True),patch.object(desktop.GEMINI,'edit_waiting_job',return_value={'text':'Gemini original'}) as gemini:
+            code,data=get('codex');self.assertEqual(code,200,data);self.assertEqual(data['text'],'Codex original');gemini.assert_not_called()
+            code,data=get('gemini');self.assertEqual(code,200,data);self.assertEqual(data['text'],'Gemini original')
+
+            desktop.QUEUE_DIR.mkdir(parents=True,exist_ok=True)
+            target=desktop.QUEUE_DIR/(jid+'.json');target.write_text(json.dumps(desktop.JOBS[jid]))
+            code,data=self.post('/jobs/'+jid+'/edit',{'provider':'codex','thread_id':CODEX,'version':0,'text':'Codex edited'})
+            self.assertEqual(code,200,data);self.assertEqual(data['text'],'Codex edited')
+            self.assertEqual(json.loads(target.read_text())['draft_text'],'Codex edited')
+            self.assertEqual(gemini.call_count,1,'Codex save must not call same-ID Gemini editor')
+
+
+    def test_job_status_same_id_respects_explicit_source(self):
+        jid='b'*32
+        desktop.JOBS[jid]={'id':jid,'thread_id':CODEX,'status':'waiting','draft_text':'Codex private','events':[]}
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        self.claude.STATE['jobs'][jid]={'id':jid,'thread_id':CODEX,'provider':'claude','status':'waiting','input_text':'Claude private'}
+        def get(provider):
+            connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10);self.addCleanup(connection.close)
+            connection.request('GET','/jobs/'+jid+'?provider='+provider,headers={'X-Voiceide-Bridge-Token':'test-token'})
+            response=connection.getresponse();return response.status,json.loads(response.read())
+        with patch.object(desktop.GEMINI,'get_job',return_value={'id':jid,'thread_id':CODEX,'input_text':'Gemini private'}):
+            for provider,text in [('codex','Codex private'),('claude','Claude private'),('gemini','Gemini private')]:
+                code,data=get(provider);self.assertEqual(code,200,data);self.assertEqual(data['input_text'],text)
+            for provider in ['','unknown','codex&provider=claude']:self.assertEqual(get(provider)[0],400)
+
+    def test_interrupt_codex_gemini_collision_does_not_signal_other_source(self):
+        payload={'job_id':'a'*32,'turn_id':'synthetic-turn','provider':'codex'}
+        with patch.object(desktop,'visible_thread',return_value={'id':CODEX,'cwd':str(self.root)}),patch.object(desktop.GEMINI,'has_thread',return_value=True),patch.object(desktop.GEMINI,'interrupt_current_turn',return_value={'queue_preserved':True}) as gemini:
+            code,data=self.post('/threads/'+CODEX+'/interrupt',payload)
+            self.assertEqual(code,501,data);gemini.assert_not_called()
+            code,data=self.post('/threads/'+CODEX+'/interrupt',{**payload,'provider':'gemini'})
+            self.assertEqual(code,200,data);gemini.assert_called_once()
+
+    def test_delete_codex_gemini_collision_never_deletes_other_source(self):
+        with patch.object(desktop,'visible_thread',return_value={'id':CODEX,'cwd':str(self.root)}),patch.object(desktop.GEMINI,'has_thread',return_value=True),patch.object(desktop.GEMINI,'delete_thread',return_value={'deleted':True}) as gemini,patch.object(desktop,'rpc',return_value={}) as codex:
+            code,data=self.post('/threads/'+CODEX+'/delete',{'provider':'codex'})
+            self.assertEqual(code,200,data);codex.assert_called_once_with('thread/archive',{'threadId':CODEX});gemini.assert_not_called()
+            code,data=self.post('/threads/'+CODEX+'/delete',{'provider':'gemini'})
+            self.assertEqual(code,200,data);gemini.assert_called_once_with(CODEX);self.assertEqual(codex.call_count,1)
+
+    def test_fork_codex_gemini_collision_uses_requested_native_source(self):
+        response=SimpleNamespace(returncode=0,stdout=json.dumps({'thread_id':CODEX,'title':'synthetic'}).encode())
+        with patch.object(desktop,'visible_thread',return_value={'id':CODEX,'cwd':str(self.root)}),patch.object(desktop.GEMINI,'has_thread',return_value=True),patch.object(desktop.GEMINI,'fork_thread',return_value={'thread_id':CODEX,'title':'Gemini fork'}) as gemini,patch.object(desktop.subprocess,'run',return_value=response) as codex:
+            code,data=self.post('/threads/'+CODEX+'/fork',{'provider':'codex','title':'synthetic'})
+            self.assertEqual(code,201,data);self.assertEqual(codex.call_count,1);gemini.assert_not_called()
+            code,data=self.post('/threads/'+CODEX+'/fork',{'provider':'gemini','title':'Gemini fork'})
+            self.assertEqual(code,201,data);self.assertEqual(codex.call_count,1);gemini.assert_called_once_with(CODEX,'Gemini fork')
+
+    def test_rename_codex_gemini_collision_does_not_change_other_source(self):
+        response=SimpleNamespace(returncode=0,stdout=json.dumps({'thread_id':CODEX,'title':'synthetic','renamed':True}).encode())
+        with patch.object(desktop,'visible_thread',return_value={'id':CODEX,'cwd':str(self.root)}),patch.object(desktop.GEMINI,'has_thread',return_value=True),patch.object(desktop.GEMINI,'rename_thread',return_value={'thread_id':CODEX,'title':'Gemini title'}) as gemini,patch.object(desktop.subprocess,'run',return_value=response) as codex:
+            code,data=self.post('/threads/'+CODEX+'/rename',{'provider':'codex','title':'synthetic'})
+            self.assertEqual(code,200,data);self.assertEqual(codex.call_count,1);gemini.assert_not_called()
+            code,data=self.post('/threads/'+CODEX+'/rename',{'provider':'gemini','title':'Gemini title'})
+            self.assertEqual(code,200,data);self.assertEqual(codex.call_count,1);gemini.assert_called_once_with(CODEX,'Gemini title')
+        with patch.object(desktop.GEMINI,'has_thread',return_value=False),patch.object(desktop.subprocess,'run') as codex:
+            self.assertEqual(self.post('/threads/'+CODEX+'/rename',{'provider':'gemini','title':'missing'})[0],404)
+            codex.assert_not_called()
+
+    def test_rename_same_uuid_uses_requested_source(self):
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        def accept(source):
+            def post(handler):
+                body=json.loads(handler.rfile.read(int(handler.headers['Content-Length'])))
+                handler.send_json(200,{'source':source,'payload':body})
+            return post
+        with patch.object(desktop.Handler,'do_POST',accept('codex')),patch.object(self.claude.Handler,'do_POST',accept('claude')):
+            for provider,source in [('codex','codex'),('claude','claude'),('gemini','codex')]:
+                code,data=self.post('/threads/'+CODEX+'/rename',{'provider':provider,'title':'synthetic'})
+                self.assertEqual(code,200,data);self.assertEqual(data['source'],source)
+            for provider in ('unknown','',None,[],{}):
+                self.assertEqual(self.post('/threads/'+CODEX+'/rename',{'provider':provider,'title':'synthetic'})[0],400)
+
+    def test_turn_same_uuid_respects_explicit_provider(self):
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        def accept(source):
+            def post(handler):
+                body=json.loads(handler.rfile.read(int(handler.headers['Content-Length'])))
+                handler.send_json(202,{'source':source,'payload':body})
+            return post
+        with patch.object(desktop.Handler,'do_POST',accept('codex')), patch.object(self.claude.Handler,'do_POST',accept('claude')):
+            for provider,source in [('codex','codex'),('claude','claude'),('gemini','codex')]:
+                code,data=self.post('/threads/'+CODEX+'/turns',{'provider':provider,'text':'synthetic','confirmed':True})
+                self.assertEqual(code,202,data);self.assertEqual(data['source'],source)
+                self.assertEqual(data['payload']['provider'],provider)
+            for provider in ('unknown','',None,[],{}):
+                self.assertEqual(self.post('/threads/'+CODEX+'/turns',{'provider':provider,'text':'synthetic','confirmed':True})[0],400)
+            self.assertEqual(self.post('/threads/'+CODEX+'/turns',{'text':'legacy','confirmed':True})[1]['source'],'claude')
+
+    def test_desktop_turn_codex_gemini_collision_is_scoped(self):
+        payload={'text':'synthetic','confirmed':True,'mode':'queue'}
+        with patch.object(desktop.GEMINI,'has_thread',return_value=True), patch.object(desktop.GEMINI,'submit',return_value={'job_id':'gemini-job'}) as gemini, patch.object(desktop,'visible_thread',return_value={'id':CODEX,'cwd':str(self.root)}), patch.object(desktop,'queue_codex_task',return_value=(202,{'job_id':'codex-job'})) as codex_submit:
+            code,data=self.post('/threads/'+CODEX+'/turns',{**payload,'provider':'codex'})
+            self.assertEqual(code,202,data);self.assertEqual(data['job_id'],'codex-job');gemini.assert_not_called()
+            code,data=self.post('/threads/'+CODEX+'/turns',{**payload,'provider':'gemini'})
+            self.assertEqual(code,202,data);self.assertEqual(data['job_id'],'gemini-job');self.assertEqual(codex_submit.call_count,1)
+        with patch.object(desktop.GEMINI,'has_thread',return_value=False), patch.object(desktop,'queue_codex_task',side_effect=AssertionError('No fallback')):
+            self.assertEqual(self.post('/threads/'+CODEX+'/turns',{**payload,'provider':'gemini'})[0],404)
+
+    def test_file_same_uuid_uses_explicit_source_cwd(self):
+        from urllib.parse import urlencode
+        codex_root=self.root/'codex-files';claude_root=self.root/'claude-files'
+        codex_root.mkdir();claude_root.mkdir()
+        (codex_root/'notes.md').write_text('Codex file bytes',encoding='utf-8')
+        (claude_root/'notes.md').write_text('Claude file bytes',encoding='utf-8')
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(claude_root)}
+        def get(provider):
+            conn=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10);self.addCleanup(conn.close)
+            conn.request('GET','/threads/'+CODEX+'/file?'+urlencode({'path':'notes.md','provider':provider}),headers={'X-Voiceide-Bridge-Token':'test-token'})
+            r=conn.getresponse();return r.status,json.loads(r.read())
+        with patch.object(desktop,'visible_thread',return_value={'id':CODEX,'cwd':str(codex_root)}),patch.object(desktop,'project_roots',return_value=[{'id':'codex-p','root':str(codex_root)}]):
+            code,data=get('codex');self.assertEqual(code,200,data);self.assertEqual(data['text'],'Codex file bytes')
+            code,data=get('claude');self.assertEqual(code,200,data);self.assertEqual(data['text'],'Claude file bytes')
+            self.assertEqual(get('unknown')[0],400);self.assertEqual(get('')[0],400)
+
+    def test_file_codex_gemini_collision_has_no_cwd_fallback(self):
+        from urllib.parse import urlencode
+        codex_root=self.root/'codex-file';gemini_root=self.root/'gemini-file'
+        codex_root.mkdir();gemini_root.mkdir()
+        (codex_root/'notes.md').write_text('Codex local',encoding='utf-8');(gemini_root/'notes.md').write_text('Gemini local',encoding='utf-8')
+        def get(provider,endpoint='file'):
+            conn=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10);self.addCleanup(conn.close)
+            conn.request('GET','/threads/'+CODEX+'/'+endpoint+'?'+urlencode({'path':'notes.md','provider':provider}),headers={'X-Voiceide-Bridge-Token':'test-token'})
+            r=conn.getresponse();raw=r.read();return r.status,raw
+        with patch.object(desktop,'visible_thread',return_value={'id':CODEX,'cwd':str(codex_root)}),patch.object(desktop,'project_roots',return_value=[{'id':'codex-p','root':str(codex_root)}]),patch.object(desktop.GEMINI,'has_thread',return_value=True),patch.object(desktop.GEMINI,'get_thread',return_value={'id':CODEX,'cwd':str(gemini_root)}):
+            for provider,expected in [('codex','Codex local'),('gemini','Gemini local')]:
+                code,raw=get(provider);self.assertEqual(code,200,raw);self.assertEqual(json.loads(raw)['text'],expected)
+                code,raw=get(provider,'download');self.assertEqual(code,200,raw);self.assertEqual(raw,expected.encode())
+        with patch.object(desktop.GEMINI,'has_thread',return_value=False):
+            self.assertEqual(get('gemini')[0],404)
+
+    def test_attachment_id_same_uuid_routes_original_store(self):
+        self.claude.STATE['threads'][CODEX]={'id':CODEX,'provider':'claude','cwd':str(self.root)}
+        rows=[]
+        for provider,store in [('codex',desktop.asset_store()),('claude',self.claude.asset_store())]:
+            raw=(provider+' original attachment').encode()
+            bundle=store.prepare_tool_input('synthetic',files=[{'name':'notes.txt','type':'text/plain','data':'data:text/plain;base64,'+base64.b64encode(raw).decode()}])
+            store.bind(bundle['attachments'],CODEX,provider+'-job','message',provider=provider)
+            rows.append((provider,bundle['attachments'][0]['id'],raw))
+        def get(provider,aid):
+            conn=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10);self.addCleanup(conn.close)
+            conn.request('GET','/threads/'+CODEX+'/attachments/'+aid+'?provider='+provider,headers={'X-Voiceide-Bridge-Token':'test-token'})
+            r=conn.getresponse();return r.status,r.read()
+        for provider,aid,raw in rows:
+            code,actual=get(provider,aid);self.assertEqual(code,200,actual);self.assertEqual(actual,raw)
+            self.assertEqual(get('claude' if provider=='codex' else 'codex',aid)[0],404)
+        self.assertEqual(get('unknown',rows[0][1])[0],400)
+
+    def test_same_store_attachment_requires_provider_proof(self):
+        store=desktop.asset_store();assets=[]
+        for provider in ['codex','gemini',None]:
+            raw=(str(provider)+' synthetic bytes').encode();bundle=store.prepare_tool_input('synthetic',files=[{'name':'source.txt','data':'data:text/plain;base64,'+base64.b64encode(raw).decode()}])
+            store.bind(bundle['attachments'],CODEX,str(provider)+'-job','message',provider=provider)
+            assets.append((provider,bundle['attachments'][0]['id'],raw))
+        def get(provider,aid):
+            c=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10);self.addCleanup(c.close)
+            c.request('GET','/threads/'+CODEX+'/attachments/'+aid+'?provider='+provider,headers={'X-Voiceide-Bridge-Token':'test-token'});r=c.getresponse();return r.status,r.read()
+        with patch.object(desktop.GEMINI,'has_thread',return_value=True):
+            for provider,aid,raw in assets[:2]:
+                self.assertEqual(get(provider,aid),(200,raw));self.assertEqual(get('gemini' if provider=='codex' else 'codex',aid)[0],404)
+            unknown=assets[2];self.assertEqual(get('codex',unknown[1])[0],409);self.assertEqual(get('gemini',unknown[1])[0],409)
+            self.assertEqual(store.read(CODEX,unknown[1])[1],unknown[2],'Unknown legacy bytes stay intact')
+            desktop.JOBS['None-job']={'thread_id':CODEX}
+            self.assertEqual(get('codex',unknown[1]),(200,unknown[2]));self.assertEqual(get('gemini',unknown[1])[0],404)
+
     def setUp(self):
         self.fixture=test_claude_bridge.BridgeTests();self.fixture.setUp();self.addCleanup(self.fixture.doCleanups)
         self.root=Path(self.fixture.tmp.name);self.claude=self.fixture.bridge

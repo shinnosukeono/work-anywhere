@@ -89,6 +89,7 @@ class AttachmentHTTPTests(unittest.TestCase):
         self.api = self.start(SyntheticLoginGateway)
         self.api_module.ALLOWED_ORIGIN = 'http://127.0.0.1:' + str(self.api.server_address[1])
         self.api_module.Handler.allowed_origin = self.api_module.ALLOWED_ORIGIN
+        self.api_module.Handler.allowed_sidebar_origin = self.api_module.ALLOWED_ORIGIN
         self.base = '/api/codex/threads/' + self.thread
 
     def call(self, path, payload=None, user='alice', server=None, token=None, timeout=8):
@@ -110,6 +111,19 @@ class AttachmentHTTPTests(unittest.TestCase):
             {'text': '  exact original  ', 'images': [image()], 'mode': 'queue', 'confirmed': True})
         self.assertEqual(code, 202, raw)
         return json.loads(raw)
+
+    def test_fixture_sidebar_origin_matches_loopback_without_allowing_foreign_origin(self):
+        code,raw,_=self.call('/api/sidebar');self.assertEqual(code,200)
+        body=json.dumps({'expected_user':'alice','revision':json.loads(raw)['revision'],'operation':{'action':'create','name':'Synthetic origin check'}}).encode()
+        base='http://127.0.0.1:'+str(self.api.server_port)
+        for origin,expected in [('https://foreign.invalid',403),(base,200)]:
+            request=urllib.request.Request(base+'/api/sidebar',data=body,headers={'X-WorkAnywhere-User':'alice','Origin':origin,'Content-Type':'application/json'})
+            try:response=urllib.request.urlopen(request,timeout=8)
+            except urllib.error.HTTPError as error:response=error
+            with response:
+                self.assertEqual(response.status,expected,response.read())
+        code,raw,_=self.call('/api/sidebar');self.assertEqual(code,200)
+        self.assertEqual([section['name'] for section in json.loads(raw)['sections']],['Synthetic origin check'])
 
     def test_large_image_and_file_share_exact_twenty_mib_budget(self):
         original = PNG + b'x' * (2 * 1024 * 1024 - len(PNG))

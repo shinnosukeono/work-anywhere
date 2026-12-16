@@ -33,8 +33,15 @@ def catalog_id(threads, source, default_provider='claude'):
     existing = threads.get(ident)
     if existing is None or identity_key(existing, default_provider) == identity_key(source, default_provider):
         return ident
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'workanywhere-catalog:' +
-                         json.dumps(identity_key(source, default_provider), ensure_ascii=False)))
+    identity = identity_key(source, default_provider)
+    seed = 'workanywhere-catalog:' + json.dumps(identity, ensure_ascii=False)
+    attempt = 0
+    while True:
+        alias = str(uuid.uuid5(uuid.NAMESPACE_URL, seed + (':' + str(attempt) if attempt else '')))
+        owner = threads.get(alias)
+        if owner is None or identity_key(owner, default_provider) == identity:
+            return alias
+        attempt += 1
 
 
 def select_native(state, sources=None, *, persist=None):

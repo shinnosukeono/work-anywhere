@@ -26,7 +26,8 @@ async function openCodex(browser, width=1280) {
     const req = route.request(), path = new URL(req.url()).pathname;
     if (path === '/') return route.fulfill({ contentType: 'text/html', body: fs.readFileSync('apps/mobile/index.html') });
     if (path === '/assets/markdown-it.min.js') return route.fulfill({ contentType: 'application/javascript', body: fs.readFileSync('apps/mobile/vendor/markdown-it.min.js') });
-    if (path === '/api/codex/projects') return route.fulfill({ json: { provider: 'multi', providers: [{ id: 'codex', ready: true }], projects: [
+    if(path==='/api/preferences')return route.fulfill({json:{user:'alice',revision:1,settings:{theme:'gemini-light',sendMode:'fast',runningSend:'queued',fastDelivery:'queue'}}});
+    if (path === '/api/codex/projects') return route.fulfill({ json: { machine:'alpha',machines:[{id:'alpha',label:'Alpha'}],provider: 'multi', providers: [{ id: 'codex', ready: true }], projects: [
       { id: 'p', name: 'Project', provider: 'codex', threads: [{ id: tid, title: 'Codex sync', provider: 'codex', status: { type: 'idle' }, updated_at: 100 }] }
     ] } });
     if (path.endsWith('/turns')) {
@@ -44,7 +45,7 @@ async function openCodex(browser, width=1280) {
     return route.fulfill({ json: {} });
   });
   await page.goto('http://workanywhere.test/');
-  await page.waitForFunction(() => projects.length);
+  await page.waitForFunction(() => projects.length&&accountPreferencesUser==='alice');
   await page.evaluate(id => {const found = findThread(id); return openThread(found.project, found.thread);}, tid);
   await page.locator('[data-message-id="answer"]').waitFor();
   return { page, state, messages, text, errors };
@@ -140,13 +141,13 @@ async function checkRepeatedHistoricalReceipt(browser) {
       rememberSent(tid,'same old text','b'.repeat(32));
       rememberSent(tid,'same old text','c'.repeat(32));
       const rows=[{id:'one-native-receipt',role:'user',text:'same old text'}];
-      const ids=()=>new Set(threadCache.get(tid).messages.filter(x=>x.pending).map(x=>x.id));
+      const ids=()=>new Set(cachedThreadEntry(tid).messages.filter(x=>x.pending).map(x=>x.id));
       reconcilePending(tid,rows,ids());
       const afterFirst=ids().size;
       reconcilePending(tid,rows,ids());
       const afterSecond=ids().size;
-      cacheThread(tid,threadCache.get(tid));
-      return {afterFirst,afterSecond,remaining:threadCache.get(tid).messages.find(x=>x.pending)};
+      cacheThread(tid,cachedThreadEntry(tid));
+      return {afterFirst,afterSecond,remaining:cachedThreadEntry(tid).messages.find(x=>x.pending)};
     },{tid});
     assert.equal(result.afterFirst,1);
     assert.equal(result.afterSecond,1,'one historical receipt confirms only one pending send across repeated scans');
@@ -154,7 +155,7 @@ async function checkRepeatedHistoricalReceipt(browser) {
     state.nextCursor='older-page';state.olderMessages=[{id:'one-native-receipt',role:'user',text:'same old text'}];
     await page.reload();await page.locator('[data-message-id="answer"]').waitFor();
     await page.waitForFunction(()=>[...olderPendingReads.values()].some(lane=>!lane.busy));
-    assert.equal(await page.evaluate(tid=>threadCache.get(tid).messages.filter(x=>x.pending).length,tid),1,'receipt ownership survives a reload and historical scan');
+    assert.equal(await page.evaluate(tid=>cachedThreadEntry(tid).messages.filter(x=>x.pending).length,tid),1,'receipt ownership survives a reload and historical scan');
     assert.equal(state.posts,0);
 
   } finally {await page.close()}
@@ -166,11 +167,12 @@ async function checkOldPending(browser, width) {
     state.nextCursor='older-page';state.olderMessages=[{id:'old-native',role:'user',text:'old confirmed message'}];
     await page.evaluate(({tid})=>{
       rememberSent(tid,'old confirmed message','b'.repeat(32));
-      const saved=threadCache.get(tid);cacheThread(tid,saved);
+      const saved=cachedThreadEntry(tid);cacheThread(tid,saved);
     },{tid});
     await page.reload();
     await page.locator('[data-message-id="answer"]').waitFor();
     await page.waitForFunction(()=>!document.querySelector('[data-message-id="local:'+ 'b'.repeat(32)+'"]'));
+    if(!state.oldReads)console.error('OLD DIAGNOSTIC',width,await page.evaluate(()=>({owner:accountPreferencesUser,machine:currentMachine,scope:selectedThread?.provider,cache:[...threadCache.values()].map(e=>({provider:e.cacheProvider,machine:e.cacheMachine,messages:e.messages.map(m=>({id:m.id,pending:m.pending}))})),snapshot:localStorage.getItem(machineKey('workanywhere-swr-thread')),lanes:[...olderPendingReads.values()]})));
     assert(state.oldReads>=1,'older native page was read for confirmation');
     assert.equal(await page.locator('[data-message-id="old-native"]').count(),0,'old confirmed message is not appended after recent answers');
     assert.equal(state.posts,0,'confirmation never resends');
@@ -204,7 +206,7 @@ async function checkKnownRepeatedAndActive(browser) {
     await page.evaluate(({tid,job,text})=>{
       rememberSent(tid,'same words','c'.repeat(32),true,['older-repeated']);
       rememberSent(tid,text,job);
-      trackedJobs[job]={threadId:tid,machine:currentMachine,status:'waiting',text};saveTrackedJobs();
+      trackedJobs[job]={threadId:tid,machine:currentMachine,user:'alice',provider:'codex',status:'waiting',text};saveTrackedJobs();
     },{tid,job,text});
     await page.reload();await page.locator('[data-message-id="answer"]').waitFor();
     await page.waitForFunction(()=>[...olderPendingReads.values()].some(lane=>!lane.busy));

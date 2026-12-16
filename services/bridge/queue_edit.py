@@ -1,4 +1,5 @@
 """Versioned edits to waiting jobs, without claiming or recreating them."""
+from urllib.parse import urlsplit, parse_qs
 import json
 import os
 import re
@@ -78,12 +79,21 @@ def read_payload(handler):
         raise EditError(400, '无效的编辑内容或内容过长') from None
 
 
-def handle(handler, path, edit, post=False):
+def handle(handler, path, edit, post=False, *, scoped=False):
     match = re.fullmatch(r'/jobs/([0-9a-f]{32})/edit', path)
     if not match:
         return False
     try:
-        result = edit(match[1], read_payload(handler) if post else None)
+        payload=read_payload(handler) if post else None
+        providers=parse_qs(urlsplit(handler.path).query,keep_blank_values=True).get('provider')
+        if providers is not None and (len(providers)!=1 or providers[0] not in ('codex','claude','gemini')):
+            raise EditError(400,'无效的任务来源')
+        provider=providers[0] if providers else None
+        if payload is not None and 'provider' in payload:
+            if payload['provider'] not in ('codex','claude','gemini') or provider not in (None,payload['provider']):
+                raise EditError(400,'无效或冲突的任务来源')
+            provider=payload['provider']
+        result = edit(match[1],payload,**({'provider':provider} if scoped else {}))
         handler.send_json(200, result)
     except EditError as exc:
         handler.send_json(exc.status, {'error': str(exc)})

@@ -1,0 +1,31 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('apps/mobile/index.html','utf8').replace(/\r\n/g,'\n');
+const start=html.indexOf('  function applyActivity('),end=html.indexOf('  function updateActivity(',start);
+const ctx=vm.createContext({Set,Map,JSON,isRunning:t=>t.status?.type==='active'});
+if(html.includes('// BEGIN ACTIVITY SOURCE IDENTITY'))vm.runInContext(html.split('// BEGIN ACTIVITY SOURCE IDENTITY')[1].split('// END ACTIVITY SOURCE IDENTITY')[0],ctx);
+vm.runInContext(html.slice(start,end),ctx);
+const id='11111111-1111-4111-8111-111111111111',state={seen:{},unread:{},runtime:new Map()};
+const rows=[{provider:'codex',threads:[{id,provider:'codex',desktop_unread:true,status:{type:'idle'},updated_at:10}]},{provider:'claude',threads:[{id,provider:'claude',status:{type:'active'},updated_at:20}]}];
+ctx.applyActivity(rows,state);
+assert.equal(Object.keys(state.unread).length,1,'Running Claude must not erase completed Codex with the same UUID');
+assert.equal(state.unread[ctx.activityThreadKey(id,'codex')],'10');
+ctx.applyActivity([{provider:'codex',threads:[{id,provider:'codex',status:{type:'active'},updated_at:11}]},rows[1]],state);
+assert.equal(Object.keys(state.unread).length,0);
+state.unread.legacy_unknown='old';ctx.applyActivity(rows,state);assert.equal(state.unread.legacy_unknown,'old','Unmapped legacy notice is preserved');
+console.log('PASS activity state isolates provider/thread and preserves unowned legacy notices');
+
+const storage=new Map(),owner=vm.createContext({Map,Set,JSON,currentMachine:'alpha',accountPreferencesUser:'alice',machineActivities:new Map(),normalizeSourceMachine:m=>m||'alpha',localStorage:{setItem:(k,v)=>storage.set(k,v)},readActivity:k=>JSON.parse(storage.get(k)||'{}')});
+vm.runInContext(html.split('// BEGIN ACTIVITY SOURCE IDENTITY')[1].split('// END ACTIVITY SOURCE IDENTITY')[0],owner);
+const alice=owner.activityStateFor('alpha');alice.unread[owner.activityThreadKey(id,'codex')]='10';owner.storeActivity(alice);
+owner.accountPreferencesUser='bob';assert.equal(Object.keys(owner.activityStateFor('alpha').unread).length,0,'Bob must not inherit Alice notices');
+owner.storeActivity(alice);assert.equal(Object.keys(owner.activityStateFor('alpha').unread).length,0,'Late Alice write stays in Alice storage');
+owner.accountPreferencesUser='alice';assert.equal(owner.activityStateFor('').unread[owner.activityThreadKey(id,'codex')],'10','Machine alias maps to the same identity');
+owner.machineActivities.clear();assert.equal(owner.activityStateFor('alpha').unread[owner.activityThreadKey(id,'codex')],'10','Confirmed scope persists');
+assert.equal(owner.activityThreadKey(id,'unknown'),null);
+console.log('PASS activity persistence isolates accounts, late writes and canonical machines');
+
+owner.projects=[{provider:'codex',threads:[{id}]},{provider:'claude',threads:[{id}]}];owner.selectedThread=null;owner.selectedProject=null;owner.sourceMachineId=()=> 'alpha';
+assert.equal(owner.activityNoticeKey(id,'alpha'),null,'Ambiguous UUID does not select first tool');
+assert.equal(owner.activityNoticeKey(id,'alpha','claude'),owner.activityThreadKey(id,'claude'));
+owner.selectedThread={id,provider:'codex'};assert.equal(owner.activityNoticeKey(id,'alpha'),owner.activityThreadKey(id,'codex'));
+console.log('PASS activity notice lookup refuses ambiguous source and retains explicit or selected provider');

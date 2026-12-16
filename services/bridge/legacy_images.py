@@ -24,7 +24,7 @@ def asset_id(thread_id, message_id, source, kind='image'):
     return uuid.uuid5(uuid.NAMESPACE_URL, 'legacy-' + kind + ':' + thread_id + '\0' + message_id + '\0' + str(source)).hex
 
 
-def bind_turn(thread_id, turn, messages, store, home):
+def bind_turn(thread_id, turn, messages, store, home, *, provider=None):
     candidates = []
     for message in messages:
         if message.get('role') != 'user' or message.get('_bridge_delivery') is not True:
@@ -68,10 +68,10 @@ def bind_turn(thread_id, turn, messages, store, home):
             continue
         origin = origins[0]
         end = next((index for index in boundaries if index > origin), len(items))
-        _bind_message(thread_id, message, body, paths, items[origin + 1:end], store, home, files)
+        _bind_message(thread_id, message, body, paths, items[origin + 1:end], store, home, files,provider=provider)
 
 
-def _bind_message(thread_id, message, body, paths, native_interval, store, home, file_refs=()):
+def _bind_message(thread_id, message, body, paths, native_interval, store, home, file_refs=(),*,provider=None):
     witnessed = {item.get('path') for item in native_interval
                  if item.get('type') == 'imageView' and isinstance(item.get('path'), str)}
     if not set(paths) <= witnessed:
@@ -107,9 +107,16 @@ def _bind_message(thread_id, message, body, paths, native_interval, store, home,
         except (ValueError, OSError):
             return
     known = store.for_message(thread_id, message['id'])
-    if known:
-        # Already copied bytes survive deletion of the legacy source.
-        message.update(store.enrich(thread_id, [message])[0])
+    expected={asset_id(thread_id,message['id'],source) for source in sources}
+    expected.update(asset_id(thread_id,message['id'],source,'file') for source,_ in files)
+    witnessed_known=[item for item in known if item['id'] in expected]
+    if expected and {item['id'] for item in witnessed_known}==expected:
+        # Re-reading the same native witness can add provenance to the copied
+        # bytes without reopening a removed or changed legacy source file.
+        if provider is not None:
+            job_id=uuid.uuid5(uuid.NAMESPACE_URL,'legacy-message:'+thread_id+'\0'+message['id']).hex
+            store.bind(witnessed_known,thread_id,job_id,message['id'],text=body,provider=provider)
+        message.update(store.enrich(thread_id, [message],provider=provider)[0])
         return
     images, budget = [], MAX_FILE_BYTES
     def unavailable(reason):
@@ -147,8 +154,8 @@ def _bind_message(thread_id, message, body, paths, native_interval, store, home,
             budget -= len(raw)
         bundle = store.prepare(body, images, recovered_files)
         job_id = uuid.uuid5(uuid.NAMESPACE_URL, 'legacy-message:' + thread_id + '\0' + message['id']).hex
-        store.bind(bundle['attachments'], thread_id, job_id, message['id'], text=body)
-        message.update(store.enrich(thread_id, [message])[0])
+        store.bind(bundle['attachments'], thread_id, job_id, message['id'], text=body,**({'provider':provider} if provider is not None else {}))
+        message.update(store.enrich(thread_id, [message],provider=provider)[0])
     except (FileNotFoundError, NotADirectoryError):
         unavailable('旧图片源文件不存在或已移动')
     except PermissionError:

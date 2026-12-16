@@ -21,11 +21,11 @@ const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222
    const context=await browser.newContext({viewport:{width,height:900}});await context.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}}});
    const one=await context.newPage(),two=await context.newPage(),errors=[],posts=[];
    for(const page of [one,two]){page.setDefaultTimeout(10000);page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.method()==='POST')posts.push(request.url())})}
-   const open=async(page,letter)=>{if(await page.locator('#back').isVisible())await page.locator('#back').click();await page.locator('.thread:visible').filter({hasText:'Draft '+letter}).first().click()};
+   const open=async(page,letter)=>{if(await page.locator('#back').isVisible())await page.locator('#back').click();await page.locator('details.project').first().evaluate(node=>{node.open=true});await page.locator('.thread:visible').filter({hasText:'Draft '+letter}).first().click()};
    const start=async page=>{await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>accountPreferencesUser==='alice');await open(page,'A')};
    const ready=page=>page.waitForFunction(()=>composerFiles()[0]?.data&&composerFiles()[0]?.stored&&!composerFiles()[0]?.staging&&!composerFiles()[0]?.storageError);
    const bytes=Buffer.alloc(2*1024*1024,91),hash=crypto.createHash('sha256').update(bytes).digest('hex');
-   const add=async page=>{await page.locator('#attachmentAdd').click();const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#attachmentFile').click()]);await chooser.setFiles({name:'合成跨窗口原件.bin',mimeType:'application/octet-stream',buffer:bytes})};
+   const add=async page=>{await page.locator('#attachmentAdd').click();const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#attachmentPhoto').click()]);await chooser.setFiles({name:'合成跨窗口原件.bin',mimeType:'application/octet-stream',buffer:bytes})};
    try{
     await start(one);await add(one);await ready(one);const oldId=await one.evaluate(()=>composerFiles()[0].id);
     await start(two);await ready(two);assert.equal(await two.evaluate(()=>composerFiles()[0].id),oldId);

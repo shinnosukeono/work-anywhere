@@ -1,0 +1,15 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('apps/mobile/index.html','utf8').replace(/\r\n/g,'\n'),id='11111111-1111-4111-8111-111111111111',cache=new Map(),bubbles=[];
+const ctx=vm.createContext({JSON,Map,Set,Date,accountPreferencesUser:'alice',currentMachine:'alpha',selectedThread:{id,provider:'claude'},selectedProject:{},projects:[],trackedJobs:{},stickToBottom:false,normalizeSourceMachine:m=>m||'alpha',sourceMachineId:()=> 'alpha',messageAssets:a=>a||[],sameMessageAssets:()=>true,bubble:(...a)=>bubbles.push(a),$:()=>({}),scrollToBottom(){},historyCacheIdentity:(thread,machine,provider)=>({user:ctx.accountPreferencesUser,machine:machine||'alpha',provider:provider||ctx.selectedThread.provider,thread})});
+const key=(user,provider)=>JSON.stringify([user,provider]);ctx.cachedThreadEntry=(thread,machine,provider)=>cache.get(key(ctx.accountPreferencesUser,provider||ctx.selectedThread.provider));ctx.cacheThread=(thread,entry,machine,provider)=>cache.set(key(ctx.accountPreferencesUser,provider||ctx.selectedThread.provider),entry);
+cache.set(key('alice','codex'),{messages:[]});cache.set(key('alice','claude'),{messages:[]});
+if(html.includes('// BEGIN SENT SOURCE IDENTITY'))vm.runInContext(html.split('// BEGIN SENT SOURCE IDENTITY')[1].split('// END SENT SOURCE IDENTITY')[0],ctx);
+vm.runInContext(html.split('// BEGIN TRACKED JOB IDENTITY')[1].split('// END TRACKED JOB IDENTITY')[0],ctx);
+const start=html.indexOf('  function rememberSent('),end=html.indexOf('  function reconcilePending(',start);vm.runInContext(html.slice(start,end),ctx);
+const source={user:'alice',machine:'alpha',provider:'codex'};ctx.rememberSent(id,'Synthetic Codex','job-a',true,[],[],source);
+assert.equal(cache.get(key('alice','codex')).messages.length,1,'Background Codex echo updates Codex cache');assert.equal(cache.get(key('alice','claude')).messages.length,0,'Other provider cache remains unchanged');assert.equal(bubbles.length,0,'Other provider view remains unchanged');
+ctx.accountPreferencesUser='bob';cache.set(key('bob','codex'),{messages:[]});ctx.rememberSent(id,'Late Alice','job-late',true,[],[],source);assert.equal(cache.get(key('bob','codex')).messages.length,0);
+ctx.accountPreferencesUser='alice';ctx.selectedThread={id,provider:'codex'};ctx.echoSent(id,'Second','job-b',[],true,[],source);assert.equal(bubbles.length,1);
+ctx.trackedJobs={own:{user:'alice',machine:'alpha',provider:'codex',threadId:id,text:'Second',priorUserIds:[]},other:{user:'alice',machine:'alpha',provider:'claude',threadId:id,text:'Second',priorUserIds:[]},legacy:{machine:'alpha',threadId:id,text:'Second',priorUserIds:[]}};
+ctx.claimSentRow(id,'Second','native-row','accepted',source);assert.equal(ctx.trackedJobs.own.priorUserIds[0],'native-row');assert.equal(ctx.trackedJobs.other.priorUserIds.length,0);assert.equal(ctx.trackedJobs.legacy.priorUserIds.length,0,'Unknown legacy receipt ownership is preserved, never guessed');
+console.log('PASS sent echoes and native receipt claims isolate source; foreign-account late echo and wrong-provider visible updates rejected');

@@ -16,7 +16,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    await context.addCookies([{name:'lab-session',value:fixture.session,domain:'127.0.0.1',path:'/',httpOnly:true,sameSite:'Lax'}]);
    const page=await context.newPage();page.setDefaultTimeout(7000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
    await page.addInitScript(provider=>localStorage.setItem('workanywhere-provider',provider),gemini?'gemini':'codex');
-   await page.goto(base);await page.locator('.thread').filter({hasText:'hello'}).first().click();
+   await page.goto(base);await page.waitForFunction(id=>accountPreferencesUser&&Boolean(findThread(id)),fixture.thread);await page.evaluate(id=>{const found=findThread(id);return openThread(found.project,found.thread)},fixture.thread);
    const turns=base+'/api/codex/threads/'+fixture.thread+'/turns?machine=host';
    const aid=crypto.randomBytes(16).toString('hex'),original='  原始排队文字 '+width+'\n第二行  ';
    const submitted=await context.request.post(turns,{data:{confirmed:true,mode:'queue',text:original,images:[{id:aid,name:'保留图片.png',data:'data:image/png;base64,'+fixture.png}]}});
@@ -75,7 +75,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     }else await entry.click();
     await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('context-race request was not observed')),7000);intercepted.then(()=>{clearTimeout(timer);resolve()})});
     await page.evaluate(()=>{window.queueTestOriginal=selectedThread;window.queueTestEpoch=machineEpoch;selectedThread={...selectedThread,id:'different-context'};machineEpoch++});
-    unblock();await page.waitForFunction(()=>document.querySelector('#queueEditError').textContent.includes('会话')&&!document.querySelector('#queueEditCancel').disabled);
+    unblock();try{await page.waitForFunction(()=>document.querySelector('#queueEditError').textContent.includes('会话')&&!document.querySelector('#queueEditCancel').disabled)}catch(error){console.error('QUEUE CONTEXT',method,await page.evaluate(()=>({state:queueEditState,user:accountPreferencesUser,error:document.querySelector('#queueEditError').textContent,cancel:document.querySelector('#queueEditCancel').disabled,tracked:trackedJobs})));throw error}
     assert.equal(await page.evaluate(()=>selectedThread.id),'different-context');
     if(method==='POST')assert.equal(await page.locator('#queueEditText').inputValue(),'原目标保存，不能污染新会话');
     else assert.equal(await page.locator('#queueEditText').inputValue(),'');

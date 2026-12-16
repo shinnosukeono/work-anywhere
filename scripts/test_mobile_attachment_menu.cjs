@@ -34,6 +34,8 @@ const tid='11111111-1111-4111-a111-111111111111';
     assert(header.text.right<=header.buttons.left+1||header.text.bottom<=header.buttons.top+1||header.buttons.bottom<=header.text.top+1,'painted brand must not cover header buttons: '+headerDetail);
     for(const id of ['planButton','inboxButton','settingsButton']) assert(await page.locator('.brand-actions #'+id).isVisible(),id+' remains visible');
     assert(!await page.locator('#feishuButton').isVisible(),'Feishu shortcut is opt-in');
+    // Idle sessions live inside Projects; upstream running shortcuts intentionally omit them.
+    await page.locator('details.project > summary').first().click();
     await page.locator('.thread').filter({hasText:'Menu test'}).first().click();
     await page.fill('#reply','Draft remains in place\nSecond draft line\nThird draft line');
     const before=await page.locator('#composerWrap').boundingBox();
@@ -49,10 +51,14 @@ const tid='11111111-1111-4111-a111-111111111111';
     assert.equal(await page.locator('#attachmentMenu [role=menuitem]').last().innerText(),'⊞ Add plugins');
     if(provider==='codex'){assert(await page.locator('#attachmentPlan').isDisabled());await page.waitForFunction(()=>!document.getElementById('attachmentPlanHint').textContent.includes('正在读取'));assert.match(await page.locator('#attachmentPlanHint').innerText(),/未提供|尚未接入/)}
     if(process.env.TEST_SCREENSHOTS&&theme==='gemini-dark'){fs.mkdirSync(process.env.TEST_SCREENSHOTS,{recursive:true});await page.screenshot({path:process.env.TEST_SCREENSHOTS+'/attachment-menu-'+provider+'-'+width+'.png',fullPage:true})}
-    await page.press('#attachmentPhoto','ArrowDown');assert.equal(await page.evaluate(()=>document.activeElement.id),'attachmentFile');await page.press('#attachmentFile','ArrowUp');assert.equal(await page.evaluate(()=>document.activeElement.id),'attachmentPhoto');
+    const next=provider==='codex'?'attachmentGoal':'attachmentPlugins';
+    assert.equal(await page.locator('#attachmentFile').count(),0);
+    assert.equal(await page.locator('#attachmentPhoto').innerText(),'上传图片');
+    assert.equal(await page.locator('#attachmentPhotoInput').getAttribute('accept'),null,'Unified picker must keep ordinary files');
+    await page.press('#attachmentPhoto','ArrowDown');assert.equal(await page.evaluate(()=>document.activeElement.id),next);await page.press('#'+next,'ArrowUp');assert.equal(await page.evaluate(()=>document.activeElement.id),'attachmentPhoto');
     await page.press('#attachmentPhoto','Escape');assert.equal(await page.locator('#attachmentMenu').isVisible(),false);assert.equal(await page.evaluate(()=>document.activeElement.id),'attachmentAdd');
     await page.press('#attachmentAdd','Enter');
-    const chooser=page.waitForEvent('filechooser');await page.click('#attachmentFile');await (await chooser).setFiles([]);
+    const chooser=page.waitForEvent('filechooser');await page.click('#attachmentPhoto');await (await chooser).setFiles([]);
     assert.equal(await page.locator('#attachmentMenu').isVisible(),false);assert.equal(await page.inputValue('#reply'),'Draft remains in place\nSecond draft line\nThird draft line');
     await page.click('#attachmentAdd');await page.click('#attachmentScreenshotHint');assert.equal(await page.locator('#attachmentMenu').isVisible(),true,'menu content is inside-click');
     await page.click('#threadTitle');assert.equal(await page.locator('#attachmentMenu').isVisible(),false);

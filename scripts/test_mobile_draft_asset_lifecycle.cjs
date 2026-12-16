@@ -21,9 +21,9 @@ const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222
    account='alice';const context=await browser.newContext({viewport:{width,height:900}}),page=await context.newPage(),errors=[],posts=[];page.setDefaultTimeout(7000);
    page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
    await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}}});
-   const open=async letter=>{if(await page.locator('#back').isVisible())await page.locator('#back').click();await page.locator('.thread:visible').filter({hasText:'Draft '+letter}).first().click()};
+   const open=async letter=>{if(await page.locator('#back').isVisible())await page.locator('#back').click();await page.locator('details.project').first().evaluate(node=>{node.open=true});await page.locator('.thread:visible').filter({hasText:'Draft '+letter}).first().click()};
    const bytes=Buffer.alloc(2*1024*1024,91),hash=crypto.createHash('sha256').update(bytes).digest('hex');
-   const add=async()=>{await page.locator('#attachmentAdd').click();const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#attachmentFile').click()]);await chooser.setFiles({name:'合成原件.bin',mimeType:'application/octet-stream',buffer:bytes})};
+   const add=async()=>{await page.locator('#attachmentAdd').click();const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#attachmentPhoto').click()]);await chooser.setFiles({name:'合成原件.bin',mimeType:'application/octet-stream',buffer:bytes})};
    const ready=()=>page.waitForFunction(()=>composerFiles()[0]?.data&&composerFiles()[0]?.stored&&!composerFiles()[0]?.staging);
    const checkBytes=async()=>{const encoded=await page.evaluate(()=>composerFiles()[0].data.split(',')[1]);assert.equal(crypto.createHash('sha256').update(Buffer.from(encoded,'base64')).digest('hex'),hash)};
    try{

@@ -13,6 +13,7 @@ import session_policy
 import native_sessions
 import queue_recovery
 import queue_edit
+import read_watermarks
 import current_turn
 import forward_export
 import forward_delivery
@@ -91,6 +92,12 @@ def uri_to_local_path(uri: str) -> str | None:
     return None
 
 
+def attachment_job_provider(thread_id,job_id):
+    with BRIDGE.lock:
+        job=BRIDGE.state.get('jobs',{}).get(job_id)
+        return 'gemini' if job and thread_id in (job.get('thread_id'),job.get('actual_thread_id')) else None
+
+
 def asset_store():
     return AttachmentStore(CFG_DIR / 'attachments')
 
@@ -111,6 +118,7 @@ class GeminiBridge:
         self.model_cache_at = 0.0
         self.usage_cache = None
         self.usage_cache_at = 0.0
+        self._reading_head_cache = {}
 
     def _load_state(self) -> dict:
         if STATE_FILE.exists():
@@ -368,10 +376,16 @@ class GeminiBridge:
             result.append(desktop_bucket)
         for proj in result:
             proj["threads"].sort(key=lambda t: t.get("updated_at") or 0, reverse=True)
+            for thread in proj['threads']:
+                thread.update(read_sync_available=False, read_head=None)
+                with self.lock:
+                    item = self.state['threads'].get(thread['id'])
+                    if item:
+                        thread.update(read_watermarks.cached_head(self._reading_head_cache, item))
         return {
             "provider": "multi", "desktop_ui": True, "device": DEVICE_NAME,
             "providers": [
-                {"id": "gemini", "name": "Gemini", "ready": True},
+                {"id": "gemini", "name": "Gemini", "ready": True, "image_paste":True, "file_attachments":True},
                 {"id": "codex", "name": "Codex", "ready": False},
                 {"id": "claude", "name": "Claude Code", "ready": False},
             ],
@@ -413,13 +427,30 @@ class GeminiBridge:
         records.sort(key=lambda r: r.pop("_step"))
         return records
 
-    def history(self, thread_id: str, cursor: str | None, limit: int = 20, *, export_text=False) -> dict:
+    def reading_snapshot(self, thread_id, provider, wanted):
+        with self.lock:
+            if provider != 'gemini' or thread_id not in self.state['threads']:
+                return None
+        return self.history(thread_id, None, 20, _reading_only=True, reading_wanted=wanted)
+
+    def history(self, thread_id: str, cursor: str | None, limit: int = 20, *, export_text=False,
+                _reading_only=False, reading_wanted=None) -> dict:
         with self.lock:
             item = self.state["threads"].get(thread_id)
             if not item:
                 raise KeyError("会话不存在")
             own = list(item.get("messages", []))
-            native = self._native_history(item, full_text=export_text, strict=export_text) if item.get("native_path") else []
+            try:
+                before_read = read_watermarks.source_stamp(item)
+            except (read_watermarks.WatermarkUnavailable, OSError):
+                before_read = None
+            native_available = True
+            try:
+                native = self._native_history(item, full_text=export_text, strict=True) if item.get("native_path") else []
+            except (forward_export.ExportError, OSError, ValueError, sqlite3.Error):
+                if export_text:
+                    raise
+                native, native_available = [], False
             if native:
                 first_user = next((m["text"] for m in own if m.get("role") == "user"), None)
                 if first_user:
@@ -428,6 +459,20 @@ class GeminiBridge:
                 messages = native + own
             else:
                 messages = own
+            reading = {'read_sync_available': False, 'read_head': None}
+            if _reading_only and (not native_available or before_read is None):
+                raise read_watermarks.WatermarkUnavailable('Native Gemini history unavailable')
+            if native_available and before_read is not None and not export_text:
+                source = repr(('gemini-standalone-v1', thread_id, item.get('native_id'), item.get('native_path')))
+                if _reading_only:
+                    proof = read_watermarks.ordered_page(source, messages, wanted=reading_wanted, only=True)
+                    if not read_watermarks.remember_head(self._reading_head_cache, item, proof, before_read):
+                        raise read_watermarks.WatermarkUnavailable('Native source changed during read')
+                    return proof
+                messages, reading = read_watermarks.ordered_page(source, messages)
+                if reading['read_sync_available']:
+                    if not read_watermarks.remember_head(self._reading_head_cache, item, {'head': reading['read_head']}, before_read):
+                        reading = {'read_sync_available': False, 'read_head': None}
             queued = []
             for job in sorted(self.state['jobs'].values(), key=lambda row: row.get('created_at', 0)):
                 if job.get('thread_id') == thread_id and job.get('status') == 'waiting':
@@ -437,7 +482,7 @@ class GeminiBridge:
                     messages.append({'id': job['id'] + ':waiting', 'role': 'system', 'text': '任务已收到，等待执行'})
         end = len(messages) if not cursor else min(len(messages), int(cursor))
         start = max(0, end - limit * 10)
-        return {"messages": messages[start:end], "next_cursor": str(start) if start else None, "queued_instructions": queued}
+        return {"messages": messages[start:end], "next_cursor": str(start) if start else None, "queued_instructions": queued, **reading}
 
     def export_forward(self, thread_id, payload):
         wanted, _ = forward_export.selection(payload)
@@ -480,7 +525,8 @@ class GeminiBridge:
             root=scope_root, title=thread.get('title', ''), allowed_roots=[] if scope_root else None,
             frozen_root=scope_root, allow_local_links=payload.get('allow_local_links') is not False)
 
-    def edit_waiting_job(self, job_id, payload=None):
+    def edit_waiting_job(self, job_id, payload=None, *, provider=None):
+        if provider not in (None,'gemini'):raise queue_edit.EditError(404,'任务来源不存在')
         with self.lock:
             job = self.state['jobs'].get(job_id)
             if payload is None: return queue_edit.snapshot(job, self.user_text)
@@ -527,7 +573,7 @@ class GeminiBridge:
             try:
                 if bundle and bundle['attachments']:
                     store = asset_store()
-                    store.bind(bundle['attachments'], thread_id, job_id, job_id + ':user', text=prompt)
+                    store.bind(bundle['attachments'], thread_id, job_id, job_id + ':user', text=prompt,provider='gemini')
                     store.register_delivery(thread_id, job_id, bundle['input_text'])
                 self._save()
             except Exception:
@@ -547,6 +593,8 @@ class GeminiBridge:
 
     def interrupt_current_turn(self, thread_id, payload):
         job_id, token = current_turn.target(payload)
+        if payload.get('provider','gemini')!='gemini':
+            raise current_turn.TurnError(404, '当前任务不属于此会话来源')
         with self.lock:
             job = self.state['jobs'].get(job_id)
             if not job or job.get('thread_id') != thread_id:
@@ -897,11 +945,23 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return self.send_json(403, {"error": "Forbidden"})
         url = urlsplit(self.path)
+        file_source=re.fullmatch(r'/threads/([0-9a-f-]{36})/(?:file|image|vector|pdf|download|attachments/[0-9a-f]{32})',url.path)
+        file_provider=None
+        if file_source:
+            values=parse_qs(url.query,keep_blank_values=True).get('provider')
+            if values is not None:
+                if len(values)!=1 or values[0] not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid file provider'})
+                file_provider=values[0]
+                if file_provider!='gemini':
+                    return self.send_json(404, {'error':'会话不存在或不可访问'})
+
         try:
+            if read_watermarks.handle(self, url.path, BRIDGE.reading_snapshot): return
             if queue_recovery.handle(self, urlsplit(self.path).path, BRIDGE.recovery_controller): return
             if forward_delivery.handle(self, url.path, forward_delivery_store(), accept_forward_delivery,
                                        forward_delivery_receipt, method='GET'): return
-            if queue_edit.handle(self, url.path, BRIDGE.edit_waiting_job): return
+            if queue_edit.handle(self, url.path, BRIDGE.edit_waiting_job, scoped=True): return
             file_match = re.fullmatch(r'/threads/([0-9a-f-]{36})/file', url.path)
             if file_match:
                 with BRIDGE.lock:
@@ -914,6 +974,11 @@ class Handler(BaseHTTPRequestHandler):
                 except PreviewError as exc:
                     return self.send_json(exc.status, {"error": str(exc)})
             if url.path == "/events":
+                providers=parse_qs(url.query,keep_blank_values=True).get('provider')
+                if providers is not None:
+                    if len(providers)!=1 or providers[0] not in ('codex','claude','gemini') or not parse_qs(url.query).get('thread',[''])[0]:
+                        return self.send_json(400, {'error':'Invalid event provider'})
+                    if providers[0]!='gemini':return self.send_json(404, {'error':'Event source not found'})
                 thread_id = parse_qs(url.query).get("thread", [""])[0]
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
@@ -947,7 +1012,7 @@ class Handler(BaseHTTPRequestHandler):
                 with BRIDGE.lock:
                     item = BRIDGE.state['threads'].get(tid)
                     return {'cwd': item.get('cwd')} if item else None
-            if serve_asset(self, url.path, asset_store(), lambda tid: tid in BRIDGE.state['threads']): return
+            if serve_asset(self, url.path, asset_store(), lambda tid: tid in BRIDGE.state['threads'],provider=file_provider,resolve_job=attachment_job_provider): return
             if serve_image(self, url, image_context): return
             if serve_file(self, url, image_context): return
             if url.path == "/projects":
@@ -959,11 +1024,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {**gu, "checkedAt": time.time(), "usageByProvider": {"gemini": gu}})
             m = re.fullmatch(r"/threads/([0-9a-f-]{36})", url.path)
             if m:
+                providers = parse_qs(url.query, keep_blank_values=True).get('provider')
+                if providers is not None:
+                    if len(providers) != 1 or providers[0] not in ('codex','claude','gemini'):
+                        return self.send_json(400, {'error':'Invalid history provider'})
+                    if providers[0] != 'gemini':
+                        return self.send_json(404, {'error':'Thread not found'})
                 cursor = parse_qs(url.query).get("cursor", [None])[0]
                 limit = int(parse_qs(url.query).get("limit", ["20"])[0])
                 return self.send_json(200, BRIDGE.history(m.group(1), cursor, max(1, min(20, limit))))
             m = re.fullmatch(r"/jobs/([0-9a-f]{32})", url.path)
             if m:
+                providers=parse_qs(url.query,keep_blank_values=True).get('provider')
+                if providers is not None:
+                    if len(providers)!=1 or providers[0] not in ('codex','claude','gemini'):
+                        return self.send_json(400, {'error':'Invalid job provider'})
+                    if providers[0]!='gemini':return self.send_json(404, {'error':'Job source not found'})
                 with BRIDGE.lock:
                     job = BRIDGE.state["jobs"].get(m.group(1))
                 if not job:
@@ -979,14 +1055,25 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self.authorized():
             return self.send_json(403, {"error": "Forbidden"})
+        if read_watermarks.handle(self, urlsplit(self.path).path, BRIDGE.reading_snapshot, post=True): return
         if current_turn.handle(self, urlsplit(self.path).path, BRIDGE.interrupt_current_turn): return
         if queue_recovery.handle(self, urlsplit(self.path).path, BRIDGE.recovery_controller, post=True): return
         if forward_delivery.handle(self, urlsplit(self.path).path, forward_delivery_store(), accept_forward_delivery,
                                    forward_delivery_receipt): return
         if forward_export.handle(self, urlsplit(self.path).path, BRIDGE.export_forward): return
-        if queue_edit.handle(self, urlsplit(self.path).path, BRIDGE.edit_waiting_job, post=True): return
+        if queue_edit.handle(self, urlsplit(self.path).path, BRIDGE.edit_waiting_job, post=True, scoped=True): return
         m = re.fullmatch(r"/threads/([0-9a-f-]{36})/stop", self.path)
         if m:
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0 <= length <= 4096:raise ValueError()
+                payload=json.loads(self.rfile.read(length)) if length else {}
+                if not isinstance(payload,dict):raise ValueError()
+                provider=payload.get('provider')
+                if 'provider' in payload and provider not in ('codex','claude','gemini'):raise ValueError()
+            except (ValueError,UnicodeError):
+                return self.send_json(400, {'error':'Invalid stop source or body'})
+            if provider is not None and provider!='gemini':return self.send_json(404, {'error':'Thread source unavailable'})
             cancelled = BRIDGE.stop_thread(m.group(1))
             return self.send_json(200, {"stopped": True, "cancelled": cancelled})
         m = re.fullmatch(r"/threads/([0-9a-f-]{36})/(fork|rename)", self.path)
@@ -1020,6 +1107,14 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/jobs/([0-9a-f]{32})/(cancel|run)", self.path)
         if m:
             jid, action = m.groups()
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0 <= length <= 4096:raise ValueError()
+                payload=json.loads(self.rfile.read(length)) if length else {}
+                if not isinstance(payload,dict):raise ValueError()
+                if 'provider' in payload and payload['provider'] not in ('codex','claude','gemini'):raise ValueError()
+            except (ValueError,TypeError):return self.send_json(400, {'error':'Invalid queue source'})
+            if payload.get('provider','gemini')!='gemini':return self.send_json(404, {'error':'Job source not found'})
             with BRIDGE.lock:
                 job = BRIDGE.state["jobs"].get(jid)
                 if job and action == 'cancel' and job.get('status') == 'cancelled':
@@ -1048,6 +1143,12 @@ class Handler(BaseHTTPRequestHandler):
             if length < 1:
                 raise ValueError("Invalid length")
             payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload,dict): raise ValueError('Invalid task')
+            if cont_m and 'provider' in payload:
+                if payload['provider'] not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid task provider'})
+                if payload['provider'] != 'gemini':
+                    return self.send_json(404, {'error':'会话不存在或不可访问'})
             prompt, model, mode = payload["text"], payload.get("model") or None, payload.get("mode", "immediate")
             if payload.get("confirmed") is not True or not isinstance(prompt, str) or len(prompt.encode("utf-8")) > 32000:
                 raise ValueError("Invalid task")

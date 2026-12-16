@@ -46,7 +46,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     const url=origin+'/api/codex/threads/'+fixture.thread+'/vector?'+new URLSearchParams({machine:'host',path:fixture.malicious});
     const response=await context.request.get(url);assert.equal(response.status(),200);const sanitized=await response.text();
     assert(!sanitized.includes('svg-test.invalid'));assert(!sanitized.includes('<script'));assert(response.headers()['content-security-policy'].includes("sandbox; default-src 'none'"));
-    assert(requests.length>=3,'Both inline and file panel must use SVG image transport');assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+    assert(requests.length>=3,'Both inline and file panel must use SVG image transport');const sourceProvider=await page.evaluate(()=>selectedThread.provider);assert(requests.every(url=>new URL(url).searchParams.get('provider')===sourceProvider),'All inline/panel SVG reads bind provider');assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
     console.log('PASS actual SVG HTTP/browser',width,theme,'inline/panel, static isolation, zoom/fit/fullscreen, original-byte download, reload/draft; no external requests/models');
    }catch(error){console.error('SVG DEBUG',await page.locator('#messages').innerText(),await page.locator('#history').innerText(),stderr.slice(-4000));throw error}finally{await context.close()}
   }

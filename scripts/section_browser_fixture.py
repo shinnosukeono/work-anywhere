@@ -15,6 +15,7 @@ from user_preferences import PreferenceStore
 
 MATRIX = '--matrix' in sys.argv
 MATRIX_STATE = {'offline': False, 'revoked': False, 'requests': []}
+FLAT_LONG_NAMES = False
 
 
 def catalog(self):
@@ -39,6 +40,11 @@ def catalog(self):
                          {'id': 'p3', 'name': 'Three', 'root': 'p3', 'provider': 'claude', 'threads': []}]}
     if self.path.startswith('/models'):
         data = {'models': [{'id': 'default', 'provider': 'codex', 'name': 'Default'}]}
+    if FLAT_LONG_NAMES and self.path.startswith('/projects'):
+        data['projects'][0]['name'] = 'One 中文 long project ' * 12
+        data['projects'][0]['threads'][0].update(title='中文长会话标题需要能够辨认其具体内容', status={'type':'active'}, queued_count=99)
+        data['projects'][1]['threads'] = [{**threads[0], 'id':'22222222-2222-4222-8222-'+str(n).zfill(12),
+                                          'title':'Synthetic extra '+str(n)} for n in range(1,13)]
     if MATRIX:
         path = urlsplit(self.path).path
         if path == '/projects':
@@ -113,6 +119,7 @@ try:
             if command['op'] == 'online': MATRIX_STATE['offline'] = False
             if command['op'] == 'revoke': MATRIX_STATE['revoked'] = True
             if command['op'] == 'grant': MATRIX_STATE['revoked'] = False
+            if command['op'] == 'long_names': FLAT_LONG_NAMES = True
             if command['op'] == 'reorder':
                 registry['alice']['machines'].reverse()
                 fixture.app.WORKSPACES.write_text(json.dumps(registry))

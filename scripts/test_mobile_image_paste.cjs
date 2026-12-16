@@ -12,7 +12,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  page.on('dialog',d=>{dialogs.push(d.message());void d.dismiss()});
  await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};localStorage.setItem('workanywhere-provider','claude');localStorage.setItem('workanywhere-running-send','steer')});
  const idle='11111111-1111-1111-1111-111111111111',busy='22222222-2222-2222-2222-222222222222',local='12121212-1212-1212-1212-121212121212';
- const listing={desktop_ui:!!process.env.IMAGE_DESKTOP,image_paste:true,provider:'multi',device:'217',providers:[{id:'claude',name:'Claude Code',ready:true},{id:'codex',name:'Codex',ready:true},{id:'gemini',name:'Gemini',ready:true}],projects:[
+ const listing={viewer_user:'alice',desktop_ui:!!process.env.IMAGE_DESKTOP,image_paste:true,provider:'multi',device:'217',providers:[{id:'claude',name:'Claude Code',ready:true},{id:'codex',name:'Codex',ready:true},{id:'gemini',name:'Gemini',ready:true}],projects:[
   {id:'claude-mat',name:'mat_llm',provider:'claude',root:'/home/u/mat_llm',threads:[
    {id:idle,title:'Idle chat',provider:'claude',model:'sonnet',status:{type:'idle'},runtime_phase:'idle',queued_count:0,updated_at:300},
    {id:busy,title:'Busy chat',provider:'claude',model:'sonnet',status:{type:'active'},runtime_phase:'running',queued_count:0,updated_at:400},
@@ -24,7 +24,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const request=route.request(),path=new URL(request.url()).pathname;
   if(path==='/')return route.fulfill({contentType:'text/html',body:fs.readFileSync('apps/mobile/index.html','utf8')});
   if(path==='/assets/markdown-it.min.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('apps/mobile/vendor/markdown-it.min.js','utf8')});
-  if(path==='/api/codex/projects')return route.fulfill({json:listing});
+  if(path==='/api/codex/projects')return route.fulfill({json:{...listing,providers:listing.providers.map(p=>({...p,image_paste:listing.image_paste,file_attachments:listing.file_attachments===true}))}});
   if(path==='/api/codex/models')return route.fulfill({json:models});
   if(request.method()==='POST'){
    posts.push({path,machine:new URL(request.url()).searchParams.get('machine'),body:JSON.parse(request.postData())});
@@ -64,7 +64,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   document.querySelector('#reply').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
  },{png,count,plain,size});await page.waitForFunction(()=>composerImages().every(image=>image.data))}
  if(process.env.ATTACHMENT_FEATURES){
-  const choose=async files=>{await page.click('#attachmentAdd');await page.click('#attachmentFile');await page.locator('#attachmentFileInput').setInputFiles(files,{timeout:30000})};
+  const choose=async files=>{await page.click('#attachmentAdd');await page.click('#attachmentPhoto');await page.locator('#attachmentPhotoInput').setInputFiles(files,{timeout:30000})};
   let confirmationError='';
   const confirmIfNeeded=async()=>{if(await confirmOpen()){await page.click('#confirmSend');await page.waitForFunction(()=>!document.querySelector('#confirmSend').disabled);if(await confirmOpen()){confirmationError=await page.locator('#rewriteError').innerText();await page.click('#confirmBack')}}};
   const send=async()=>{await page.click('#send');await confirmIfNeeded()};
@@ -86,15 +86,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.waitForFunction(()=>composerFiles().length===2&&composerFiles().every(file=>file.data));
   assert.equal(await page.locator('.file-attachment').count(),2);assert.match(await page.locator('.file-attachment').first().innerText(),/中文 notes.txt.*text\/plain.*B.*已就绪/s);
   await choose([]);assert.equal(await page.locator('.file-attachment').count(),2,'file picker cancellation keeps drafts');
-  assert.equal(await page.locator('#attachmentFileInput').getAttribute('accept'),null);
+  assert.equal(await page.locator('#attachmentPhotoInput').getAttribute('accept'),null);
   await choose([{name:'archive.zip',mimeType:'application/zip',buffer:Buffer.from([0,255,128])}]);await page.waitForFunction(()=>composerFiles().length===3&&composerFiles().every(file=>file.data));
   assert.equal(await page.evaluate(()=>composerFiles()[2].data.split(',')[1]),'AP+A');
   await page.locator('.file-attachment button[aria-label="移除文件"]').last().click();assert.equal(await page.locator('.file-attachment').count(),2);
   await choose([{name:'too-large.txt',mimeType:'text/plain',buffer:Buffer.alloc(20*1024*1024+1)}]);assert.equal(await page.locator('.file-attachment').count(),2);
   assert.match(await page.locator('#composeError').innerText(),/20 MiB/);
-  await page.evaluate(()=>fileAttachmentsSupported=false);await send();await page.waitForSelector('#composeError:not(.hidden)');
+  listing.file_attachments=false;await page.evaluate(()=>attachmentCapabilities.clear());await send();await page.waitForSelector('#composeError:not(.hidden)');
   assert.equal(posts.length,0);assert.match(confirmationError||await page.locator('#composeError').innerText(),/不支持文件附件/);
-  await page.evaluate(()=>fileAttachmentsSupported=true);failNext='暂时断线';await send();await posted(1);
+  listing.file_attachments=true;failNext='暂时断线';await send();await posted(1);
   await page.waitForSelector('#composeError:not(.hidden)');assert.equal(await page.locator('.file-attachment').count(),2);
   assert.equal(posts[0].body.files.length,2);assert.equal(posts[0].body.images.length,2);assert.equal(posts[0].body.files[0].name,note.name);
   assert.equal(Buffer.from(posts[0].body.files[0].data.split(',')[1],'base64').toString(),'file answer 7429');
@@ -237,7 +237,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.locator('.image-attachment button[aria-label="删除图片"]').click();
  await paste(1,'',20*1024*1024+1);assert.equal(await page.locator('#imageAttachments img').count(),0);
  assert.match(await page.locator('#composeError').innerText(),/20 MiB/);
- listing.image_paste=false;await paste();await page.evaluate(()=>{imagePasteSupported=false});const beforeOld=posts.length;await page.click('#send');await page.waitForSelector('#composeError:not(.hidden)');assert.equal(posts.length,beforeOld);assert.match(await page.locator('#composeError').innerText(),/更新桥接/);
+ listing.image_paste=false;await paste();await page.evaluate(()=>attachmentCapabilities.clear());const beforeOld=posts.length;await page.click('#send');await page.waitForSelector('#composeError:not(.hidden)');assert.equal(posts.length,beforeOld);assert.match(await page.locator('#composeError').innerText(),/更新.*桥接/);
  assert.deepEqual(errors,[]);console.log('PASS: paste previews, delete, mixed text, session isolation, retry, image-only Enter, busy send, count/size limits');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

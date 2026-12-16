@@ -8,6 +8,7 @@ import gzip
 import hmac
 import json
 import queue_recovery
+import read_watermarks
 import queue_edit
 import os
 import queue
@@ -71,6 +72,17 @@ PROJECTS_SNAPSHOT_AT = 0.0
 PROJECTS_SNAPSHOT_GENERATION = 0
 PROJECTS_SNAPSHOT_LOCK = threading.Lock()
 PROJECTS_REFRESHING = False
+
+
+def attachment_job_provider(thread_id,job_id):
+    sources=set()
+    with JOBS_LOCK:
+        job=JOBS.get(job_id)
+        if job and thread_id in (job.get('thread_id'),job.get('actual_thread_id')):sources.add('codex')
+    with GEMINI.lock:
+        job=GEMINI.state.get('jobs',{}).get(job_id)
+        if job and thread_id in (job.get('thread_id'),job.get('actual_thread_id')):sources.add('gemini')
+    return next(iter(sources)) if len(sources)==1 else None
 
 
 def asset_store():
@@ -220,8 +232,10 @@ def cancel_waiting_job(job_id):
         return 200, {'job_id': job_id, 'thread_id': job['thread_id'], 'status': 'cancelled'}
 
 
-def edit_waiting_job(job_id, payload=None):
-    if GEMINI.has_job(job_id):
+def edit_waiting_job(job_id, payload=None, *, provider=None):
+    if provider=='claude' or (provider=='gemini' and not GEMINI.has_job(job_id)):
+        raise queue_edit.EditError(404,'任务来源不存在')
+    if provider!='codex' and GEMINI.has_job(job_id):
         return GEMINI.edit_waiting_job(job_id, payload)
     with JOBS_LOCK:
         job = JOBS.get(job_id)
@@ -237,7 +251,11 @@ def edit_waiting_job(job_id, payload=None):
 
 
 def interrupt_current_turn(thread_id, payload):
-    if GEMINI.has_thread(thread_id):
+    current_turn.target(payload)
+    provider=payload.get('provider')
+    if provider=='claude' or (provider=='gemini' and not GEMINI.has_thread(thread_id)):
+        raise current_turn.TurnError(404, '会话来源不存在')
+    if provider!='codex' and GEMINI.has_thread(thread_id):
         return GEMINI.interrupt_current_turn(thread_id, payload)
     if not visible_thread(thread_id):
         raise current_turn.TurnError(404, '会话不存在')
@@ -683,6 +701,7 @@ def threads_snapshot(include_cwd: bool = False) -> dict:
     by_id = {p["id"]: p for p in public}
     private_threads = {}
     cwd_cache: dict[str, dict | None] = {}
+    reading_index_unavailable = False
     for thread in _codex_thread_metadata():
         cwd = thread.get("cwd") or ""
         if cwd not in cwd_cache:
@@ -699,6 +718,16 @@ def threads_snapshot(include_cwd: bool = False) -> dict:
             "can_accept_input": thread.get("canAcceptDirectInput", True),
             "model": thread.get("model"), "provider": "codex",
         }
+        if reading_index_unavailable:
+            entry['read_sync_available'] = False
+        else:
+            try:
+                entry['read_head'] = read_watermarks.codex_snapshot(CODEX_HOME, thread['id'], wanted=set())['head']
+                entry['read_sync_available'] = True
+            except read_watermarks.WatermarkUnavailable as error:
+                entry['read_sync_available'] = False
+                # One missing/locked index must not cost its timeout per thread.
+                reading_index_unavailable = error.index_unavailable
         origin = codex_native.session_origin(thread['id'], thread.get('source'), thread.get('path'),
                                              thread.get('originator'))
         entry['session_origin'] = origin or 'unknown'
@@ -762,8 +791,8 @@ def threads_snapshot(include_cwd: bool = False) -> dict:
         "can_manage_projects": True,
         "device": os.environ.get("COMPUTERNAME") or "Windows",
         "providers": [
-            {"id": "codex", "name": "Codex", "ready": True},
-            {"id": "gemini", "name": "Gemini", "ready": gemini_on},
+            {"id": "codex", "name": "Codex", "ready": True, "image_paste": True, "file_attachments": True},
+            {"id": "gemini", "name": "Gemini", "ready": gemini_on, "image_paste": True, "file_attachments": True},
             {"id": "claude", "name": "Claude Code", "ready": False},
         ],
         "projects": public,
@@ -785,6 +814,17 @@ def visible_thread(thread_id: str) -> dict | None:
 
 class HistoryIdentityError(RuntimeError):
     pass
+
+
+def reading_snapshot(thread_id, provider, wanted):
+    if provider == 'gemini':
+        return GEMINI.reading_snapshot(thread_id, provider, wanted)
+    if provider != "codex" or not visible_thread(thread_id):
+        return None
+    # A well-formed marker from another provider can have a different ID
+    # syntax. It is a proof mismatch, not an unavailable Codex source.
+    wanted = {key for key in wanted if ':' in key}
+    return read_watermarks.codex_snapshot(CODEX_HOME, thread_id, wanted=wanted)
 
 
 def history(thread_id: str, cursor: str | None, limit: int = 20, *, export_text=False) -> dict:
@@ -834,7 +874,7 @@ def history(thread_id: str, cursor: str | None, limit: int = 20, *, export_text=
                                      "text": text if export_text else text[:30000], 'questions': item.get('questions') or [],
                                      **({'_bridge_reply_text': text} if len(text) <= 32000 else {'_bridge_reply_oversize': True})})
         try:
-            legacy_images.bind_turn(thread_id, turn, messages[message_start:], asset_store(), HOME)
+            legacy_images.bind_turn(thread_id, turn, messages[message_start:], asset_store(), HOME, provider='codex')
         except (OSError, sqlite3.Error, AttachmentError):
             attachment_failed = True
         ending = {"completed": "本轮已完成", "failed": "本轮执行失败", "interrupted": "本轮已中断"}.get(turn.get("status"))
@@ -850,15 +890,27 @@ def history(thread_id: str, cursor: str | None, limit: int = 20, *, export_text=
             row['_bridge_turn_completed'] = turn.get('status') == 'completed' and turn.get('completedAt') is not None
             row['_bridge_turn_ended'] = turn.get('completedAt') is not None
             row['_bridge_turn_status'] = turn.get('status')
+    reading = None
+    try:
+        reading = read_watermarks.codex_page(CODEX_HOME, thread_id, result.get('data', []))
+        for message in messages:
+            marker = reading['messages'].get(message.get('id'))
+            if marker:
+                message['read_marker'] = marker
+    except read_watermarks.WatermarkUnavailable:
+        pass  # Reading sync cannot hide a history that is otherwise available.
     def attachment_error():
         nonlocal attachment_failed
         attachment_failed = True
     try:
         messages = question_replies.annotate(reply_identity_store().enrich(
-            thread_id, messages, asset_store(), attachment_error=attachment_error))
+            thread_id, messages, asset_store(), attachment_error=attachment_error,
+            attachment_provider='codex', resolve_attachment_job=attachment_job_provider))
     except (OSError, sqlite3.Error) as error:
         raise HistoryIdentityError('History identity index unavailable') from error
     return {"messages": messages, "next_cursor": result.get("nextCursor"),
+            "read_sync_available": reading is not None,
+            "read_head": reading["head"] if reading else None,
             "unconfirmed_end_ids": unconfirmed_end_ids,
             **({"attachment_warning": "附件索引暂不可用，正文已加载；附件恢复后请刷新重试。"} if attachment_failed else {})}
 
@@ -1047,7 +1099,7 @@ def run_turn(job_id: str, thread_id: str | None, cwd: str, prompt: str) -> None:
         if thread_id and job.get('attachments'):
             try:
                 if job.get('edit_version'):
-                    asset_store().bind(job['attachments'],thread_id,job_id,job_id+':user',text=user_text(job))
+                    asset_store().bind(job['attachments'],thread_id,job_id,job_id+':user',text=user_text(job),provider='codex')
                 asset_store().register_delivery(thread_id,job_id,prompt)
             except (OSError,sqlite3.Error):
                 raise RuntimeError('附件投递关联保存失败，尚未发送到桌面，请稍后重试') from None
@@ -1076,6 +1128,7 @@ def run_turn(job_id: str, thread_id: str | None, cwd: str, prompt: str) -> None:
             reply_identity_store().confirm(job_id, actual_thread)
         if job.get('attachments') and actual_thread != thread_id:
             try:
+                asset_store().bind(job['attachments'],actual_thread,job_id,job_id+':user',text=user_text(job),provider='codex')
                 asset_store().register_delivery(actual_thread,job_id,prompt,mode='file_tool_create')
             except (OSError,sqlite3.Error):
                 with JOBS_LOCK: job['thread_id']=actual_thread
@@ -1121,7 +1174,7 @@ def queue_codex_task(thread_id, cwd, prompt, payload, model, mode, *, delivery=N
                         'draft_text':original_prompt,'attachments':bundle['attachments'],'attachment_schema':1,
                         **({'_forward_delivery': delivery['fingerprint']} if delivery else {})}
         try:
-            asset_store().bind(bundle['attachments'],thread_id,job_id,job_id+':user',text=original_prompt)
+            asset_store().bind(bundle['attachments'],thread_id,job_id,job_id+':user',text=original_prompt,provider='codex')
         except (OSError,sqlite3.Error,AttachmentError):
             del JOBS[job_id]
             return (503,{'error':'附件关联保存失败，请稍后重试'})
@@ -1414,11 +1467,28 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return self.send_json(403, {"error": "Forbidden"})
         url = urlsplit(self.path)
+        file_source=re.fullmatch(r'/threads/([0-9a-f-]{36})/(?:file|image|vector|pdf|download|attachments/[0-9a-f]{32})',url.path)
+        file_provider=None
+        if file_source:
+            values=parse_qs(url.query,keep_blank_values=True).get('provider')
+            if values is not None:
+                if len(values)!=1 or values[0] not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid file provider'})
+                file_provider=values[0]
+                if file_provider=='claude' or file_provider=='gemini' and not GEMINI.has_thread(file_source[1]):
+                    return self.send_json(404, {'error':'会话不存在或不可访问'})
+
         try:
             if forward_delivery.handle(self, url.path, forward_delivery_store(), accept_forward_delivery, forward_delivery_receipt,
                                        method='GET', schedule=schedule_forward_delivery): return
             if url.path == '/events':
                 thread_id = parse_qs(url.query).get('thread', [''])[0]
+                providers=parse_qs(url.query,keep_blank_values=True).get('provider')
+                if providers is not None:
+                    if len(providers)!=1 or providers[0] not in ('codex','claude','gemini') or not thread_id:
+                        return self.send_json(400, {'error':'Invalid event provider'})
+                    if providers[0]=='claude' or (providers[0]=='codex' and not visible_thread(thread_id)) or (providers[0]=='gemini' and not GEMINI.has_thread(thread_id)):
+                        return self.send_json(404, {'error':'Event source not found'})
                 if thread_id and (not UUID.fullmatch(thread_id) or (not visible_thread(thread_id) and not GEMINI.has_thread(thread_id))):
                     return self.send_json(404, {'error': 'Thread unavailable'})
                 self.send_response(200)
@@ -1455,6 +1525,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/capabilities":
                 force = parse_qs(url.query).get("refresh", [""])[0] == "1"
                 return self.send_json(200, codex_native.probe_capabilities(CODEX, force=force))
+            if read_watermarks.handle(self, url.path, reading_snapshot): return
             if queue_recovery.handle(self, url.path, recovery_controller): return
             if plan_control.handle(self, url.path, plan_controller): return
             if goal_control.handle(self, url.path, goal_controller, operation_id=parse_qs(url.query).get('operation_id', [None])[0]):
@@ -1489,10 +1560,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(502, {"error": str(exc)})
             if url.path == "/models":
                 return self.send_json(200, model_catalog())
-            if serve_asset(self,url.path,asset_store(),lambda tid:GEMINI.has_thread(tid) or bool(visible_thread(tid))):
+            if serve_asset(self,url.path,asset_store(),lambda tid:GEMINI.has_thread(tid) or bool(visible_thread(tid)),provider=file_provider,resolve_job=attachment_job_provider):
                 return
             def image_context(tid):
-                if GEMINI.has_thread(tid):
+                if file_provider != 'codex' and GEMINI.has_thread(tid):
                     item = GEMINI.get_thread(tid)
                     return {'cwd': item.get('cwd')} if item else None
                 item = visible_thread(tid)
@@ -1509,7 +1580,7 @@ class Handler(BaseHTTPRequestHandler):
             if serve_file(self, url, image_context): return
             file_match = re.fullmatch(r"/threads/([0-9a-f-]{36})/file", url.path)
             if file_match:
-                if GEMINI.has_thread(file_match.group(1)):
+                if file_provider != 'codex' and GEMINI.has_thread(file_match.group(1)):
                     gthread = GEMINI.get_thread(file_match.group(1))
                     cwd = (gthread or {}).get('cwd') or ''
                     if not cwd or not Path(cwd).is_dir():
@@ -1548,8 +1619,14 @@ class Handler(BaseHTTPRequestHandler):
                 requested = parse_qs(url.query).get("limit", ["20"])[0]
                 if not requested.isdecimal() or not 1 <= int(requested) <= 20:
                     return self.send_json(400, {"error": "Invalid limit"})
-                if GEMINI.has_thread(match.group(1)):
+                providers = parse_qs(url.query, keep_blank_values=True).get('provider')
+                if providers is not None and (len(providers) != 1 or providers[0] not in ('codex','gemini')):
+                    return self.send_json(400, {'error':'Invalid history provider'})
+                provider = providers[0] if providers else None
+                if provider != 'codex' and GEMINI.has_thread(match.group(1)):
                     return self.send_json(200, GEMINI.history(match.group(1), cursor, int(requested)))
+                if provider == 'gemini':
+                    return self.send_json(404, {'error':'Thread not found'})
                 if visible_thread(match.group(1)):
                     try:
                         data = history(match.group(1), cursor, int(requested))
@@ -1565,14 +1642,20 @@ class Handler(BaseHTTPRequestHandler):
                             for job in sorted(JOBS.values(), key=lambda job: job.get('started_at', 0))
                             if job['thread_id'] == match[1] and job['status'] == 'waiting']
                     return self.send_json(200, data)
-            if queue_edit.handle(self, url.path, edit_waiting_job):
+            if queue_edit.handle(self, url.path, edit_waiting_job, scoped=True):
                 return
             match = re.fullmatch(r"/jobs/([0-9a-f]{32})", url.path)
             if match:
                 after = parse_qs(url.query).get("after", ["0"])[0]
                 if not after.isdecimal() or len(after) > 8:
                     return self.send_json(400, {"error": "Invalid cursor"})
-                gjob = GEMINI.get_job(match.group(1))
+                providers=parse_qs(url.query,keep_blank_values=True).get('provider')
+                if providers is not None and (len(providers)!=1 or providers[0] not in ('codex','claude','gemini')):
+                    return self.send_json(400, {'error':'Invalid job provider'})
+                provider=providers[0] if providers else None
+                if provider=='claude':return self.send_json(404, {'error':'Job source not found'})
+                gjob = GEMINI.get_job(match.group(1)) if provider!='codex' else None
+                if provider=='gemini' and gjob is None:return self.send_json(404, {'error':'Job source not found'})
                 if gjob is not None:
                     return self.send_json(200, gjob)
                 with JOBS_LOCK:
@@ -1628,7 +1711,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "请输入 1 至 200 字的单行会话名称"})
             try:
                 thread_id = rename_match.group(1)
-                if GEMINI.has_thread(thread_id):
+                provider=payload.get('provider')
+                if 'provider' in payload and provider not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid thread provider'})
+                if provider=='claude' or (provider=='gemini' and not GEMINI.has_thread(thread_id)):
+                    return self.send_json(404, {'error':'Thread source unavailable'})
+                if provider!='codex' and GEMINI.has_thread(thread_id):
                     return self.send_json(200, GEMINI.rename_thread(thread_id, title))
                 if not visible_thread(thread_id):
                     return self.send_json(404, {"error": "Thread unavailable"})
@@ -1645,6 +1733,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(503, {"error": str(exc)[:300] or "无法保存名称，请稍后重试"})
             invalidate_projects_snapshot()
             return self.send_json(200, {"ok": True, "title": title})
+        if read_watermarks.handle(self, urlsplit(self.path).path, reading_snapshot, post=True): return
         if queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller, post=True): return
         if plan_control.handle(self, urlsplit(self.path).path, plan_controller, post=True): return
         if goal_control.handle(self, urlsplit(self.path).path, goal_controller, post=True):
@@ -1671,7 +1760,18 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 return self.send_json(415, {"error": "JSON required"})
             thread_id = delete_match.group(1)
-            if GEMINI.has_thread(thread_id):
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0 <= length <= 4096:raise ValueError()
+                payload=json.loads(self.rfile.read(length)) if length else {}
+                if not isinstance(payload,dict):raise ValueError()
+                provider=payload.get('provider')
+                if 'provider' in payload and provider not in ('codex','claude','gemini'):raise ValueError()
+            except (ValueError,TypeError):
+                return self.send_json(400, {'error':'Invalid delete source'})
+            if provider=='claude' or (provider=='gemini' and not GEMINI.has_thread(thread_id)):
+                return self.send_json(404, {'error':'Thread source unavailable'})
+            if provider!='codex' and GEMINI.has_thread(thread_id):
                 try:
                     res = GEMINI.delete_thread(thread_id)
                 except KeyError:
@@ -1697,8 +1797,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         stop_match = re.fullmatch(r"/threads/([0-9a-f-]{36})/stop", self.path)
         if stop_match:
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0 <= length <= 4096:raise ValueError()
+                payload=json.loads(self.rfile.read(length)) if length else {}
+                if not isinstance(payload,dict):raise ValueError()
+                provider=payload.get('provider')
+                if 'provider' in payload and provider not in ('codex','claude','gemini'):raise ValueError()
+            except (ValueError,UnicodeError):
+                return self.send_json(400, {'error':'Invalid stop source or body'})
             thread_id = stop_match.group(1)
-            if GEMINI.has_thread(thread_id):
+            if provider=='claude' or (provider=='gemini' and not GEMINI.has_thread(thread_id)):
+                return self.send_json(404, {'error':'Thread source unavailable'})
+            if provider!='codex' and GEMINI.has_thread(thread_id):
                 try:
                     if not GEMINI.stop_thread(thread_id):
                         return self.send_json(409, {"stopped": False, "error": "网页无法停止当前任务，请同步状态或在原窗口停止"})
@@ -1747,7 +1858,12 @@ class Handler(BaseHTTPRequestHandler):
                 title = title.strip()
             except (ValueError, TypeError):
                 return self.send_json(400, {'error': '请输入 1 至 200 字的会话名称'})
-            if GEMINI.has_thread(thread_id):
+            provider=payload.get('provider')
+            if 'provider' in payload and provider not in ('codex','claude','gemini'):
+                return self.send_json(400, {'error':'Invalid thread provider'})
+            if provider=='claude' or (provider=='gemini' and not GEMINI.has_thread(thread_id)):
+                return self.send_json(404, {'error':'会话来源不存在'})
+            if provider!='codex' and GEMINI.has_thread(thread_id):
                 if action == 'fork':
                     return self.send_json(201, GEMINI.fork_thread(thread_id, title))
                 return self.send_json(200, GEMINI.rename_thread(thread_id, title))
@@ -1765,14 +1881,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(504, {'error': '分叉结果暂未确认，请查看会话列表，勿重复点击'})
             except (OSError, ValueError):
                 return self.send_json(503, {'error': '无法读取分叉结果，请查看会话列表'})
-        if queue_edit.handle(self, urlsplit(self.path).path, edit_waiting_job, post=True):
+        if queue_edit.handle(self, urlsplit(self.path).path, edit_waiting_job, post=True, scoped=True):
             return
         queue_action = re.fullmatch(r"/jobs/([0-9a-f]{32})/(cancel|run)", self.path)
         if queue_action:
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 return self.send_json(415, {"error": "JSON required"})
             job_id, action = queue_action.groups()
-            if GEMINI.has_job(job_id):
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0 <= length <= 4096:raise ValueError()
+                payload=json.loads(self.rfile.read(length)) if length else {}
+                if not isinstance(payload,dict):raise ValueError()
+                provider=payload.get('provider')
+                if 'provider' in payload and provider not in ('codex','claude','gemini'):raise ValueError()
+            except (ValueError,TypeError):return self.send_json(400, {'error':'Invalid queue source'})
+            if provider=='claude' or (provider=='gemini' and not GEMINI.has_job(job_id)):
+                return self.send_json(404, {'error':'Job source not found'})
+            if provider!='codex' and GEMINI.has_job(job_id):
                 try:
                     res = GEMINI.queue_action(job_id, action)
                 except OSError:
@@ -1804,6 +1930,10 @@ class Handler(BaseHTTPRequestHandler):
             if length < 1:
                 raise ValueError("Invalid length")
             payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload,dict): raise ValueError('Invalid task')
+            requested_provider = payload.get('provider')
+            if continue_match and 'provider' in payload and requested_provider not in ('codex','gemini'):
+                return self.send_json(400, {'error':'Invalid task provider'})
             mentions = codex_native.validate_mentions(payload.get("mentions"))
             prompt = codex_native.format_prompt_with_mentions(payload["text"], mentions) if isinstance(payload.get("text"), str) else payload["text"]
             model = payload.get("model") or None
@@ -1852,7 +1982,7 @@ class Handler(BaseHTTPRequestHandler):
                 cwd = project["root"]
                 thread_id = None
             else:
-                if GEMINI.has_thread(continue_match.group(1)):
+                if requested_provider != 'codex' and GEMINI.has_thread(continue_match.group(1)):
                     try:
                         return self.send_json(202, submit_gemini(continue_match.group(1), "", mode))
                     except ValueError as exc:
@@ -1861,6 +1991,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json(404, {"error": "会话不存在"})
                     except RuntimeError as exc:
                         return self.send_json(409, {"error": str(exc)})
+                if requested_provider == 'gemini':
+                    return self.send_json(404, {'error':'会话不存在或不可访问'})
                 thread = visible_thread(continue_match.group(1))
                 if not thread or not Path(thread["cwd"]).exists():
                     return self.send_json(404, {"error": "Thread or workspace unavailable"})

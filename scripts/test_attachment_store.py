@@ -18,6 +18,73 @@ class AttachmentStoreTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name)/'assets # 中文';self.store=AttachmentStore(self.root)
 
+    def test_provider_binding_survives_actual_thread_and_cannot_be_overridden(self):
+        bundle=self.store.prepare('synthetic',[image()]);self.store.bind(bundle['attachments'],'thread-a','job-a','native-a',provider='codex')
+        self.assertEqual(self.store.read('thread-a',AID,provider='codex')[1],PNG)
+        with self.assertRaises(AttachmentError) as caught:self.store.read('thread-a',AID,provider='gemini',resolve_job=lambda *args:'gemini')
+        self.assertEqual(caught.exception.status,404,'Later job metadata cannot override explicit native binding proof')
+        self.store.bind_message('job-a','actual-thread','actual-message')
+        self.assertEqual(self.store.read('actual-thread',AID,provider='codex')[1],PNG)
+        self.assertEqual(self.store.read('thread-a',AID)[1],PNG,'Original binding and bytes stay intact')
+
+    def test_old_registry_source_read_is_readonly_and_never_guesses(self):
+        bundle=self.store.prepare('synthetic',[image()]);self.store.bind(bundle['attachments'],'thread-a','old-job','native-a')
+        with sqlite3.connect(self.store.database) as db:db.execute('DROP TABLE binding_sources')
+        with self.assertRaises(AttachmentError) as caught:self.store.read('thread-a',AID,provider='gemini')
+        self.assertEqual(caught.exception.status,409)
+        self.assertEqual(self.store.read('thread-a',AID,provider='codex',resolve_job=lambda tid,jid:'codex' if (tid,jid)==('thread-a','old-job') else None)[1],PNG)
+        self.assertEqual(self.store.read('thread-a',AID)[1],PNG)
+        with sqlite3.connect(self.store.database) as db:self.assertIsNone(db.execute("SELECT name FROM sqlite_master WHERE name='binding_sources'").fetchone(),'Read must not migrate or rewrite old registry')
+
+    def test_history_metadata_and_text_are_scoped_even_when_ids_collide(self):
+        for provider, aid, text in [('codex', 'b'*32, 'Codex original'), ('gemini', 'c'*32, 'Gemini original')]:
+            bundle=self.store.prepare(text,[image(aid=aid)])
+            self.store.bind(bundle['attachments'],'same-thread',provider+'-job','same-message',text=text,provider=provider)
+        for provider, aid, text in [('codex', 'b'*32, 'Codex original'), ('gemini', 'c'*32, 'Gemini original')]:
+            rows=self.store.enrich('same-thread',[{'id':'same-message','text':'native body'}],provider=provider)
+            self.assertEqual([a['id'] for a in rows[0]['attachments']],[aid])
+            self.assertEqual(rows[0]['text'],text)
+            self.assertEqual([a['id'] for a in self.store.for_message('same-thread','same-message',provider=provider)],[aid])
+        self.assertEqual(len(self.store.for_message('same-thread','same-message')),2,'Legacy records remain intact')
+
+    def test_delivery_match_requires_one_job_of_the_requested_source(self):
+        for provider, aid in [('codex','f'*32),('gemini','1'*32)]:
+            bundle=self.store.prepare(provider+' public',[image(aid=aid)])
+            self.store.bind(bundle['attachments'],'same-thread',provider+'-job',provider+'-message',text=provider+' public',provider=provider)
+            self.store.register_delivery('same-thread',provider+'-job','same wire prompt')
+        for provider, aid in [('codex','f'*32),('gemini','1'*32)]:
+            native={'id':provider+'-native','text':'same wire prompt','_bridge_delivery':True}
+            row=self.store.enrich_delivery('same-thread',[native],provider=provider)[0]
+            self.assertEqual(row['text'],provider+' public')
+            self.assertEqual([a['id'] for a in row['attachments']],[aid])
+        with self.assertRaises(AttachmentError) as caught:
+            self.store.enrich_delivery('same-thread',[{'id':'unknown','text':'same wire prompt','_bridge_delivery':True}],provider='claude')
+        self.assertEqual(caught.exception.status,409)
+        self.assertEqual(self.store.for_message('same-thread','unknown'),[],'Rejected receipt must not create a binding')
+
+    def test_actual_message_rebind_keeps_each_source_body(self):
+        for provider, aid in [('codex','d'*32),('gemini','e'*32)]:
+            bundle=self.store.prepare(provider+' body',[image(aid=aid)])
+            self.store.bind(bundle['attachments'],'original',provider+'-job','same-message',text=provider+' body',provider=provider)
+            self.store.bind_message(provider+'-job','actual','actual-message')
+        for provider, aid in [('codex','d'*32),('gemini','e'*32)]:
+            row=self.store.enrich('actual',[{'id':'actual-message','text':'native'}],provider=provider)[0]
+            self.assertEqual(row['text'],provider+' body')
+            self.assertEqual([asset['id'] for asset in row['attachments']],[aid])
+        # An asset shared by two messages does not confer the other message's provenance.
+        same=self.store.for_message('actual','actual-message',provider='codex')
+        self.store.bind(same,'actual','other-job','foreign-message',provider='gemini')
+        self.assertEqual(self.store.for_message('actual','foreign-message',provider='codex'),[])
+        self.assertEqual(len(self.store.for_message('actual','foreign-message',provider='gemini')),1)
+
+    def test_scoped_history_unknown_source_keeps_native_body_and_hides_metadata(self):
+        bundle=self.store.prepare('legacy secret',[image()])
+        self.store.bind(bundle['attachments'],'thread-a','unknown-job','native-a',text='legacy secret')
+        original={'id':'native-a','text':'authoritative native body'}
+        self.assertEqual(self.store.enrich('thread-a',[original],provider='codex'),[original])
+        self.assertEqual(self.store.for_message('thread-a','native-a',provider='codex'),[])
+        self.assertEqual(self.store.enrich('thread-a',[original])[0]['text'],'legacy secret')
+
     def test_duplicate_identity_in_one_message_is_rejected(self):
         with self.assertRaises(AttachmentError) as error:
             self.store.prepare('',[image(),image()])

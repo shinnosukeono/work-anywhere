@@ -24,6 +24,15 @@ class StandaloneInterruptTests(unittest.TestCase):
         self.path = '/threads/' + fixture.TID + '/interrupt'
         self.payload = {'job_id': self.job['id'], 'turn_id': self.job['id']}
 
+    def test_legacy_stop_source_guard_precedes_native_control(self):
+        path='/threads/'+fixture.TID+'/stop'
+        with patch.object(self.bridge,'stop_thread',return_value=[]) as stop:
+            for provider in ('codex','claude'):
+                self.assertEqual(self.fx.call(path,{'provider':provider})[0],404)
+            stop.assert_not_called()
+            self.assertEqual(self.fx.call(path,{'provider':'gemini'})[0],200)
+            stop.assert_called_once_with(fixture.TID)
+
     def test_http_interrupt_finishes_worker_preserves_output_queue_assets_and_replay(self):
         real_popen = subprocess.Popen
         children = []

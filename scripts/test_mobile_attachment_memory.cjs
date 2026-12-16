@@ -41,6 +41,8 @@ const tid='11111111-1111-4111-a111-111111111111';
     assert(header.text.right<=header.buttons.left+1||header.text.bottom<=header.buttons.top+1||header.buttons.bottom<=header.text.top+1,'painted brand must not cover header buttons: '+headerDetail);
     for(const id of ['planButton','inboxButton','settingsButton']) assert(await page.locator('.brand-actions #'+id).isVisible(),id+' remains visible');
     assert(!await page.locator('#feishuButton').isVisible(),'Feishu shortcut is opt-in');
+    const group=page.locator('details.project').first();await group.waitFor({state:'visible'});
+    if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
     await page.locator('.thread').filter({hasText:'Menu test'}).first().click();
     await page.fill('#reply','Draft remains in place\nSecond draft line\nThird draft line');
     const cdp=await context.newCDPSession(page),samples=[];

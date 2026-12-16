@@ -56,7 +56,8 @@ def projects():
     providers = [p for p in data.get('providers', []) if p['id'] != 'claude']
     if not any(p['id'] == 'codex' for p in providers):
         providers.insert(0, {'id': 'codex', 'name': 'Codex', 'ready': True})
-    providers.append({'id': 'claude', 'name': 'Claude Code', 'ready': True})
+    providers.append({'id': 'claude', 'name': 'Claude Code', 'ready': True,
+                      **{field:other[field] for field in ('image_paste','file_attachments') if type(other.get(field)) is bool}})
     data.update(provider='multi', device=CONFIG.get('device_name', 'CBCR-C14'),
                 shared_project_exports=1, message_image_exports=1,
                 providers=providers, can_manage_projects=bool(data.get('can_manage_projects') and other.get('can_manage_projects')),
@@ -107,6 +108,15 @@ class Handler(codex.Handler):
             thread = parse_qs(url.query).get('thread', [''])[0]
             return thread in claude.STATE['threads'] or url.path.startswith(('/relays', '/relay/'))
 
+    def reading_target(self):
+        url = urlsplit(self.path)
+        if not re.fullmatch(r'/threads/[0-9a-f-]{36}/read-progress', url.path):
+            return None
+        # This protocol is explicitly provider scoped. UUID membership alone
+        # cannot choose its owner when two native stores contain the same UUID.
+        provider = parse_qs(url.query).get('provider', ['codex'])[0]
+        return claude.Handler if provider == 'claude' else codex.Handler
+
     def do_GET(self):
         if not self.authorized():
             return self.send_json(403, {'error': 'Forbidden'})
@@ -123,7 +133,15 @@ class Handler(codex.Handler):
             if path == '/usage':
                 usage = codex.rpc('account/rateLimits/read', {})
                 return self.send_json(200, {**usage, 'usageByProvider': {'codex': usage, 'claude': claude.ACCOUNT.usage}})
-            return self.delegate(claude.Handler if self.is_claude() else codex.Handler, 'do_GET')
+            if re.fullmatch(r'/threads/[0-9a-f-]{36}(?:/(?:file|image|vector|pdf|download|attachments/[0-9a-f]{32}))?', path) or re.fullmatch(r'/jobs/[0-9a-f]{32}(?:/edit)?',path) or path=='/events':
+                providers = parse_qs(urlsplit(self.path).query, keep_blank_values=True).get('provider')
+                if providers is not None:
+                    if len(providers) != 1 or providers[0] not in ('codex','claude','gemini'):
+                        return self.send_json(400, {'error':'Invalid history provider'})
+                    # Gemini belongs to the desktop adapter's dedicated Gemini integration.
+                    target = claude.Handler if providers[0] == 'claude' else codex.Handler
+                    return self.delegate(target, 'do_GET')
+            return self.delegate(self.reading_target() or (claude.Handler if self.is_claude() else codex.Handler), 'do_GET')
         except (OSError, ValueError, KeyError, RuntimeError) as exc:
             return self.send_json(503, {'error': str(exc)[:200]})
 
@@ -133,6 +151,29 @@ class Handler(codex.Handler):
         if codex.forward_delivery.handle(self, urlsplit(self.path).path, codex.forward_delivery_store(), accept_forward_delivery,
                 forward_delivery_receipt, schedule=codex.schedule_forward_delivery): return
         if codex.queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller, post=True): return
+        if re.fullmatch(r'/threads/[0-9a-f-]{36}/(?:turns|rename|fork|delete|stop|interrupt|approvals/[A-Za-z0-9_-]{1,80})', urlsplit(self.path).path) or re.fullmatch(r'/jobs/[0-9a-f]{32}/(?:edit|cancel|run)',urlsplit(self.path).path):
+            if self.headers.get('Content-Type','').split(';')[0] != 'application/json':
+                return self.send_json(415, {'error':'JSON required'})
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if length > MAX_REQUEST_BYTES:
+                    return self.send_json(413, {'error':'请求过大（上限 32 MiB）'})
+                if length < 1: raise ValueError('Invalid request size')
+                raw=self.rfile.read(length);payload=json.loads(raw)
+                if not isinstance(payload,dict): raise ValueError('Invalid request')
+                if 'provider' in payload:
+                    if payload['provider'] not in ('codex','claude','gemini'): raise ValueError('Invalid provider')
+                    target=claude.Handler if payload['provider']=='claude' else codex.Handler
+                else:
+                    target=claude.Handler if self.is_claude() else codex.Handler
+            except (ValueError,TypeError):
+                return self.send_json(400, {'error':'Invalid request provider or body'})
+            stream=self.rfile
+            try:
+                self.rfile=io.BytesIO(raw)
+                return self.delegate(target,'do_POST')
+            finally:
+                self.rfile=stream
         if urlsplit(self.path).path == '/quick-chat':
             try:
                 length = int(self.headers.get('Content-Length', '0'))
@@ -153,7 +194,7 @@ class Handler(codex.Handler):
                 return self.delegate(target, 'do_POST')
             finally:
                 self.rfile = stream
-        return self.delegate(claude.Handler if self.is_claude() else codex.Handler, 'do_POST')
+        return self.delegate(self.reading_target() or (claude.Handler if self.is_claude() else codex.Handler), 'do_POST')
 
 
 def start_workers():

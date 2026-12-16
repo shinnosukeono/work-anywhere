@@ -1,0 +1,10 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('apps/mobile/index.html','utf8'),jid='a'.repeat(32),tid='11111111-1111-4111-8111-111111111111';
+const ctx=vm.createContext({trackedJobs:{},accountPreferencesUser:'alice',currentMachine:'alpha',machineEpoch:1,selectedThread:null,pendingNewJobId:jid,pendingNewThreadId:tid,pendingNewSource:{user:'alice',machine:'alpha',sourceMachine:'alpha',provider:'claude'},normalizeSourceMachine:m=>m||'alpha'});
+vm.runInContext(html.split('// BEGIN TRACKED JOB IDENTITY')[1].split('// END TRACKED JOB IDENTITY')[0],ctx);vm.runInContext(html.split('// BEGIN EVENT TARGET IDENTITY')[1].split('// END EVENT TARGET IDENTITY')[0],ctx);
+for(const provider of ['codex','claude'])ctx.storeTrackedJob(jid,{user:'alice',machine:'alpha',provider,isNew:true,threadId:tid});
+assert.equal(ctx.pendingJobMatches(jid,{user:'alice',machine:'alpha',provider:'codex'}),false);assert.equal(ctx.pendingJobMatches(jid,{user:'alice',machine:'alpha',provider:'claude'}),true);assert.equal(ctx.eventSourceTarget().provider,'claude');
+const original=ctx.eventContextIdentity();ctx.pendingNewSource={...ctx.pendingNewSource,provider:'codex'};assert.notEqual(ctx.eventContextIdentity(),original);assert.equal(ctx.eventSourceTarget().provider,'codex');
+ctx.accountPreferencesUser='bob';assert.equal(ctx.eventSourceTarget().id,'');ctx.accountPreferencesUser='alice';ctx.pendingNewSource={machine:'alpha',provider:'codex'};assert.equal(ctx.eventSourceTarget().id,'');
+ctx.selectedThread={id:tid,provider:'claude'};assert.equal(ctx.eventSourceTarget().provider,'claude');
+console.log('PASS event target: proven pending job source, same-ID provider context changes, foreign/unknown owner refused, explicit selected source');

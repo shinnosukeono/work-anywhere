@@ -1,0 +1,29 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const id='11111111-1111-4111-8111-111111111111';
+(async()=>{let server,browser,account='alice';const writes=[];
+try{server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost');res.setHeader('Cache-Control','no-store');
+ if(url.pathname==='/'){res.setHeader('Content-Type','text/html');return res.end(fs.readFileSync('apps/mobile/index.html'))}
+ if(url.pathname==='/assets/markdown-it.min.js'){res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync('apps/mobile/vendor/markdown-it.min.js'))}
+ res.setHeader('Content-Type','application/json');if(req.method==='POST'&&/turns|inbox|goal/.test(url.pathname))writes.push(url.pathname);
+ if(url.pathname==='/api/preferences')return res.end(JSON.stringify({user:account,revision:1,settings:{theme:'gemini-light',sendMode:'confirm',runningSend:'queued',fastDelivery:'queue'}}));
+ if(url.pathname==='/api/codex/projects')return res.end(JSON.stringify({provider:'multi',machine:'alpha',machines:[{id:'alpha',label:'Alpha'}],desktop_ui:true,providers:[{id:'codex',ready:true},{id:'claude',ready:true}],projects:['codex','claude'].map(provider=>({id:provider,name:provider==='codex'?'Codex project':'Claude project',root:'C:/synthetic/'+provider,provider,threads:[{id,provider,title:provider==='codex'?'Codex draft chat':'Claude draft chat',status:{type:'idle'}}]}))}));
+ if(url.pathname==='/api/codex/models')return res.end(JSON.stringify({models:['codex','claude'].map(provider=>({id:provider+'-default',provider,name:provider}))}));
+ if(url.pathname.includes('/threads/'))return res.end(JSON.stringify({messages:[],next_cursor:null}));res.end('{}');});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ for(const width of [1280,390]){account='alice';const context=await browser.newContext({viewport:{width,height:900}}),page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',e=>console.error('PAGE ERROR',e.message));await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}}});
+ try{await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>accountPreferencesUser==='alice');
+ const open=async tool=>{if(width===390&&await page.getByRole('button',{name:'返回会话列表',exact:true}).isVisible())await page.getByRole('button',{name:'返回会话列表',exact:true}).click();const title=await page.evaluate(({id,tool})=>findThread(id,currentMachine,tool)?.thread.title,{id,tool}),button=page.getByRole('button',{name:new RegExp('^'+title)});if(!await button.isVisible())await page.locator('details.project > summary').filter({hasText:(tool==='codex'?'Codex':'Claude')+' project'}).click();await button.click();await page.waitForFunction(provider=>selectedThread?.provider===provider,tool)};
+
+
+ const jid='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';let completed=false;
+ await page.route('**/api/codex/jobs/*',route=>{const provider=new URL(route.request().url()).searchParams.get('provider');return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({id:jid,thread_id:id,status:completed&&provider==='codex'?'completed':'waiting',input_text:provider+' text',events:[],next:0})})});
+ await open('codex');await page.evaluate(({id,jid})=>{selectedThread.can_cancel_queued=true;for(const provider of ['codex','claude'])trackJob(jid,{user:'alice',machine:currentMachine,provider,threadId:id,status:'waiting',text:provider+' original',queuedAt:1});trackedJobs.unknown={nativeJobId:'f'.repeat(32),machine:currentMachine,text:'unknown original'};saveTrackedJobs()},{id,jid});
+ const inspect=()=>page.evaluate(jid=>({count:trackedJobEntries().filter(([id,j])=>id===jid&&j.user==='alice').length,codex:findTrackedJob(jid,{user:'alice',machine:currentMachine,provider:'codex'})?.text,claude:findTrackedJob(jid,{user:'alice',machine:currentMachine,provider:'claude'})?.text,unknown:trackedJobs.unknown?.text}),jid);
+ assert.deepEqual(await inspect(),{count:2,codex:'codex original',claude:'claude original',unknown:'unknown original'});
+ await page.evaluate(({id,jid})=>{paneSession.setItem('working996-job',jid);paneSession.setItem('working996-job-source',JSON.stringify({jobId:jid,user:'alice',machine:currentMachine,sourceMachine:normalizeSourceMachine(currentMachine),provider:'codex'}));paneSession.setItem('working996-job-thread',id);paneSession.setItem('working996-job-new','false')},{id,jid});
+ await page.reload();await page.waitForFunction(()=>accountPreferencesUser==='alice'&&!projectBusy);await page.waitForFunction(()=>!paneSession.getItem('working996-job'));assert.equal((await inspect()).count,2);assert.equal((await inspect()).unknown,'unknown original');
+ completed=true;await page.evaluate(()=>pollTrackedJobs());const result=await inspect();assert.equal(result.count,1);assert.equal(result.codex,undefined);assert.equal(result.claude,'claude original');assert.equal(result.unknown,'unknown original');
+ const legacy=await page.evaluate(()=>{const id='f'.repeat(32);paneSession.setItem('working996-job',id);paneSession.removeItem('working996-job-source');restoreForegroundJob();return {pointer:paneSession.getItem('working996-job'),active:jobId}});assert.equal(legacy.pointer,'f'.repeat(32));assert.equal(legacy.active,null);
+ assert.deepEqual(writes,[]);console.log('PASS tracked job browser',width,'same ID two tools, JSON reload, exact terminal removal, unknown records preserved, zero sends');
+ }finally{await context.close()}}
+}finally{await browser?.close();await new Promise(r=>server?server.close(r):r())}})().catch(e=>{console.error(e);process.exitCode=1});

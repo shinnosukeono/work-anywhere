@@ -62,14 +62,15 @@ const observedWithin=promise=>new Promise((resolve,reject)=>{const timer=setTime
     await page.waitForFunction(jid=>selectedThread?.interrupt_control?.job_id===jid,fresh.job_id);
     let unsupportedPosts=0;const countUnsupported=req=>{if(req.url().includes('/interrupt'))unsupportedPosts++};page.on('request',countUnsupported);
     // Inject and exercise the unsupported state before a real projects event can replace the mock.
-    await page.evaluate(()=>{
+    const unsupportedMessage=await page.evaluate(()=>{
      window.stopOriginalControl=selectedThread.interrupt_control;
      selectedThread.can_stop_current=false;selectedThread.interrupt_control=null;
      selectedThread.stop_reason='原生窗口未提供可确认的中断能力';refreshComposerMode();
      const stop=document.querySelector('#stop');if(!stop.getClientRects().length)throw new Error('missing stop button');
      stop.click();
+     return document.querySelector('#composeError').textContent;
     });
-    assert((await page.locator('#composeError').innerText()).includes('未提供'));assert.equal(unsupportedPosts,0);page.off('request',countUnsupported);
+    assert(unsupportedMessage.includes('未提供'));assert.equal(unsupportedPosts,0);page.off('request',countUnsupported);
     await page.evaluate(()=>{selectedThread.can_stop_current=true;selectedThread.interrupt_control=window.stopOriginalControl;refreshComposerMode()});
     // Deliver an old response after a controlled machine/thread navigation. Its status must not overwrite the new context.
     let releaseLate,seeLate;const lateGate=new Promise(resolve=>releaseLate=resolve),lateObserved=new Promise(resolve=>seeLate=resolve);

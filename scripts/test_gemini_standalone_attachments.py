@@ -44,6 +44,34 @@ class StandaloneAttachments(unittest.TestCase):
             raw = response.read()
             return response.status, json.loads(raw) if response.headers.get_content_type() == 'application/json' else raw, dict(response.headers)
 
+    def test_turn_rejects_other_provider_before_attachment_or_submit(self):
+        with patch.object(self.module,'asset_store') as store, patch.object(self.bridge,'submit',return_value={'job_id':'synthetic'}) as submit:
+            for provider in ['codex','claude','unknown','',None,[],{}]:
+                code,_,_=self.call('/threads/'+TID+'/turns',{'text':'synthetic','confirmed':True,'provider':provider})
+                self.assertEqual(code,404 if provider in ('codex','claude') else 400)
+            store.assert_not_called();submit.assert_not_called()
+            for extra in ({'provider':'gemini'},{}):
+                self.assertEqual(self.call('/threads/'+TID+'/turns',{'text':'synthetic','confirmed':True,**extra})[0],202)
+            self.assertEqual(submit.call_count,2)
+
+    def test_file_endpoints_reject_other_source_before_read(self):
+        with patch.object(self.module,'serve_file') as files,patch.object(self.module,'serve_image') as images:
+            for endpoint in ['file','image','vector','pdf','download']:
+                for provider in ['codex','claude','unknown','']:
+                    self.assertEqual(self.call('/threads/'+TID+'/'+endpoint+'?path=notes.md&provider='+provider)[0],404 if provider in ('codex','claude') else 400)
+            files.assert_not_called();images.assert_not_called()
+
+    def test_history_rejects_another_explicit_provider(self):
+        with patch.object(self.bridge,'history',return_value={'messages':[]}) as history:
+            for query in ['', '?provider=gemini']:
+                self.assertEqual(self.call('/threads/'+TID+query)[0],200)
+            count=history.call_count
+            for provider in ['codex','claude']:
+                self.assertEqual(self.call('/threads/'+TID+'?provider='+provider)[0],404)
+            for query in ['provider=unknown','provider=','provider=gemini&provider=codex']:
+                self.assertEqual(self.call('/threads/'+TID+'?'+query)[0],400)
+            self.assertEqual(history.call_count,count,'Rejected source cannot read native history')
+
     def test_original_file_download_and_pdf_remain_authenticated(self):
         from urllib.parse import urlencode
         target=self.root/'原始 文件.docx';raw=b'PK original bytes';target.write_bytes(raw)

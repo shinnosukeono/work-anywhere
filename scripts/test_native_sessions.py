@@ -590,6 +590,7 @@ class NativeTests(unittest.TestCase):
             self.assertIsNone(native.allowed_root('/tmp/unrelated'))
             self.assertEqual(native.allowed_root(str(Path(directory) / 'project')), str(Path(directory) / 'project'))
 
+
     def test_gemini_history_repeated_prompt_does_not_truncate_middle(self):
         import sqlite3
         with tempfile.TemporaryDirectory() as directory:
@@ -599,7 +600,7 @@ class NativeTests(unittest.TestCase):
             native_path = conv_dir / 'gem-1.db'
             native_path.write_text('')
             db_path = base / 'conversation_summaries.db'
-            with sqlite3.connect(db_path) as db:
+            with closing(sqlite3.connect(db_path)) as db, db:
                 db.execute('CREATE TABLE conversations_fts (conversation_id TEXT, chunk_index TEXT, user_body TEXT, agent_body TEXT, user_step_byte_offsets TEXT, agent_step_byte_offsets TEXT)')
                 user_body = '继续分析一下继续'
                 agent_body = '回复1回复2回复3'
@@ -626,7 +627,7 @@ class NativeTests(unittest.TestCase):
             native_path = conv_dir / 'gem-live.db'
             native_path.write_text('')
             db_path = base / 'conversation_summaries.db'
-            with sqlite3.connect(db_path) as db:
+            with closing(sqlite3.connect(db_path)) as db, db:
                 db.execute('CREATE TABLE conversations_fts (conversation_id TEXT, chunk_index TEXT, user_body TEXT, agent_body TEXT, user_step_byte_offsets TEXT, agent_step_byte_offsets TEXT)')
             log_dir = base / 'brain' / 'gem-live' / '.system_generated' / 'logs'
             log_dir.mkdir(parents=True)
@@ -1133,7 +1134,7 @@ class NativeTests(unittest.TestCase):
             log_dir = base / 'brain' / 'gem-untitled' / '.system_generated' / 'logs'
             log_dir.mkdir(parents=True)
             (log_dir / 'transcript.jsonl').write_text(json.dumps(
-                {'step_index': 0, 'type': 'USER_INPUT', 'content': '<USER_REQUEST>\n搭建 gym 环境\n第二行\n</USER_REQUEST>'}, ensure_ascii=False) + '\n')
+                {'step_index': 0, 'type': 'USER_INPUT', 'content': '<USER_REQUEST>\n搭建 gym 环境\n第二行\n</USER_REQUEST>'}, ensure_ascii=False) + '\n', encoding='utf-8')
             found = {item['id']: item['title'] for item in native.gemini_discover()}
         self.assertEqual(found, {'gem-named': 'Named', 'gem-untitled': '搭建 gym 环境', 'gem-empty': 'Gemini 会话'})
 
@@ -1202,7 +1203,7 @@ class NativeTests(unittest.TestCase):
         self.assertTrue(found['quiet']['external_active'])
         self.assertFalse(found['dead']['external_active'])
 
-    def test_gemini_discover_only_lists_cli_store(self):
+    def test_gemini_discover_retains_desktop_without_claiming_cli_resume(self):
         import sqlite3
         with tempfile.TemporaryDirectory() as directory, patch.object(native, 'HOME', Path(directory)):
             project = Path(directory) / '项目 空格'
@@ -1219,6 +1220,11 @@ class NativeTests(unittest.TestCase):
             # The agy CLI cannot resume conversations saved by the Antigravity desktop app.
             self.assertNotIn('desk-1', found)
             self.assertFalse(found['cli-1']['desktop_only'])
+            desktop = next(row for row in found.values() if row['native_id']=='desk-1')
+            self.assertTrue(desktop['desktop_only'])
+            self.assertFalse(desktop['resumable'])
+            self.assertEqual(desktop['native_store'],'desktop')
+            self.assertEqual(len(found),2)
 
     def test_gemini_discover_stops_showing_a_long_quiet_conversation_as_running(self):
         # The desktop app or a terminal agy that went away can leave a conversation marked running. agy writes the

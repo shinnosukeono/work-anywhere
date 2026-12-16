@@ -107,7 +107,7 @@ class ReplyIdentityStore:
                     result[snapshot['id']] = snapshot
         return result
 
-    def enrich(self, thread_id, messages, assets, *, attachment_error=None):
+    def enrich(self, thread_id, messages, assets, *, attachment_error=None, attachment_provider=None, resolve_attachment_job=None):
         rows = [dict(row) for row in messages]; known = {}
         if self.database.is_file():
             candidates = {}
@@ -155,7 +155,7 @@ class ReplyIdentityStore:
                              if len(text) > 32000 or chosen.get('_bridge_reply_oversize') is True else snapshot)
                     db.execute('UPDATE receipts SET reply=? WHERE job_id=?', (json.dumps(reply, ensure_ascii=False), job_id))
         try:
-            rows = assets.enrich_delivery(thread_id, rows)
+            rows = assets.enrich_delivery(thread_id, rows, **({'provider': attachment_provider, 'resolve_job': resolve_attachment_job} if attachment_provider is not None else {}))
         except (OSError, sqlite3.Error, AttachmentError):
             # Without an independent public-text receipt, a bridge input may
             # still contain private attachment paths. Do not publish its wire

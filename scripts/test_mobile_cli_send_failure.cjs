@@ -80,7 +80,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.locator('#composeError').innerText(),'发送失败：会话不存在');
  const before=posts.length;await page.click('#send');
  await posted(before+1);
- assert.deepEqual(posts.at(-1).body,{text:'第二条回复',confirmed:true,model:'sonnet',mode:'queue'});
+ assert.deepEqual(posts.at(-1).body,{text:'第二条回复',confirmed:true,provider:'claude',model:'sonnet',mode:'queue'});
  await page.waitForFunction(()=>document.querySelector('#reply').value==='');
  await page.click('#back');
  assert.equal(await failure.isVisible(),false);

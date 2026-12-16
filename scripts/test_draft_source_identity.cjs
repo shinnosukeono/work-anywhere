@@ -1,0 +1,7 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('apps/mobile/index.html','utf8').replace(/\r\n/g,'\n'),start=html.indexOf('  const closedThreadDrafts='),end=html.indexOf("  try{\n    const savedList",start),id='11111111-1111-4111-8111-111111111111';
+const reply={value:''},ctx=vm.createContext({Map,JSON,paneHost:null,accountPreferencesUser:'alice',currentMachine:'alpha',selectedThread:{id,provider:'codex'},normalizeSourceMachine:m=>m||'alpha',$:()=>reply});vm.runInContext(html.slice(start,end)+'\nthis.drafts=closedThreadDrafts;',ctx);
+reply.value='Codex draft';ctx.stashReply();ctx.selectedThread={id,provider:'claude'};reply.value='Claude draft';ctx.stashReply();assert.equal(ctx.drafts.size,2,'Two tools same UUID keep independent drafts');
+assert.equal(ctx.drafts.get(ctx.draftSourceKey(id,'alpha','codex')),'Codex draft');assert.equal(ctx.drafts.get(ctx.draftSourceKey(id,'alpha','claude')),'Claude draft');
+assert.notEqual(ctx.draftSourceKey(id,'alpha','codex'),ctx.draftSourceKey(id,'beta','codex'));assert.notEqual(ctx.draftSourceKey(id,'alpha','codex'),ctx.draftSourceKey(id,'alpha','codex','bob'));assert.equal(ctx.draftSourceKey(id,'','codex'),ctx.draftSourceKey(id,'alpha','codex'),'Single-machine alias maps to the same actual source');
+console.log('PASS unsent drafts isolate account, actual machine, provider and thread across shared panes');

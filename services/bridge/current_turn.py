@@ -13,6 +13,8 @@ class TurnError(ValueError):
 def target(payload):
     if not isinstance(payload, dict):
         raise TurnError(400, '缺少当前任务和轮次标识')
+    if 'provider' in payload and payload['provider'] not in ('codex','claude','gemini'):
+        raise TurnError(400, '无效的当前轮次来源')
     job, turn = payload.get('job_id'), payload.get('turn_id')
     if not isinstance(job, str) or not re.fullmatch(r'[0-9a-f]{32}', job) or not isinstance(turn, str) or not 1 <= len(turn) <= 256 or any(ord(c) < 32 for c in turn):
         raise TurnError(400, '当前任务或轮次标识无效，请刷新状态')

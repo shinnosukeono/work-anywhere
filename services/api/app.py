@@ -21,6 +21,7 @@ from machine_names import MachineNames
 from project_archive import ArchiveFull, ArchiveStore
 from thread_pins import PinFull, PinStore
 from sidebar_sections import SectionMixin, SectionStore
+from read_progress import ProgressStore, ReadProgressMixin
 from user_preferences import PreferenceMixin, PreferenceStore
 from push import Notifier, PushMixin, PushStore
 from web_auth import LOGOUT_HTML, WebAuthMixin
@@ -222,7 +223,7 @@ def known_task(task_id: str) -> bool:
     )
 
 
-class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShareMixin, PushMixin, RewriteMixin, InboxMixin, MeetingMixin, WebAuthMixin, BaseHTTPRequestHandler):
+class Handler(FeishuMixin, ReadProgressMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShareMixin, PushMixin, RewriteMixin, InboxMixin, MeetingMixin, WebAuthMixin, BaseHTTPRequestHandler):
     package_dispatch_supported = True
     session_store = SessionStore(os.environ.get("VOICEIDE_SESSIONS", "/var/lib/voiceide/auth-sessions.sqlite3"))
     allowed_origin = ALLOWED_ORIGIN
@@ -230,6 +231,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
     pin_store = PinStore(PREFERENCES / "pinned-threads")
     project_pin_store = PinStore(PREFERENCES / "pinned-projects", field="pinned_projects", newest_first=True)
     section_store = SectionStore(PREFERENCES / "sidebar-sections")
+    read_progress_store = ProgressStore(PREFERENCES / "read-progress")
     allowed_sidebar_origin = ALLOWED_ORIGIN
     preference_store = PreferenceStore(PREFERENCES / "settings")
     machine_names = MachineNames(PREFERENCES)
@@ -409,7 +411,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             kept_projects.append(proj)
         return {**data, "projects": kept_projects}
 
-    def _prepare_guest_projects(self, login, machine, code, data):
+    def _prepare_guest_projects(self, login, machine, code, data, *, provision=True):
         share = machine["shared_share"]
         allowed_provs = set(share["providers"])
         sandbox = effective_project_name(share, login)
@@ -430,7 +432,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             }
             can_create = data.get("can_manage_projects") is True
             cached_no_create = (not can_create) and (time.monotonic() - NO_CREATE_PROJECTS.get(host_key, 0.0) < 300)
-            if (ready_allowed0 - sandbox_provs) and not cached_no_create:
+            if provision and (ready_allowed0 - sandbox_provs) and not cached_no_create:
                 c_code, _ = bridge_request(
                     "/projects", {"action": "create", "name": sandbox},
                     base=machine["base"], token_file=machine["token_file"],
@@ -617,8 +619,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             return False
         return True
 
-    def _serve_bound_attachment(self, machine, thread_id, asset_id):
-        return self._serve_bridge_attachment(machine, '/threads/' + thread_id + '/attachments/' + asset_id)
+    def _serve_bound_attachment(self, machine, thread_id, asset_id, provider=None):
+        return self._serve_bridge_attachment(machine, '/threads/' + thread_id + '/attachments/' + asset_id + ('?provider='+provider if provider else ''))
 
     def _serve_bridge_attachment(self, machine, path, *, raster_only=False, vector_only=False, inline_pdf=False, pdf_only=False, download=False):
         if not ATTACHMENT_TRANSFERS.acquire(timeout=1):
@@ -770,6 +772,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             return
         if onboarding_handle(self,path):
             return
+        if self.read_progress_request(path):
+            return
         if self.sections_request(path):
             return
         if self.preferences_request(path):
@@ -805,11 +809,20 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             denied = self._check_shared_thread(machine, thread_id) if thread_id else None
             if denied:
                 return self.send_json(*denied)
+            providers=parse_qs(url.query,keep_blank_values=True).get('provider')
+            if providers is not None and (len(providers)!=1 or providers[0] not in ('codex','claude','gemini') or not thread_id):
+                return self.send_json(400, {'error':'Invalid event provider'})
+            provider=providers[0] if providers else None
             share = machine.get("shared_share")
             login = self.workspace()[0]
+            if share and thread_id:
+                recorded=self.team_store.thread_provider(login,share['id'],thread_id)
+                if recorded not in share.get('providers',[]) or provider not in (None,recorded):
+                    return self.send_json(403, {'error':'无权订阅此会话来源'})
+                provider=recorded
             try:
                 token = machine["token_file"].read_text(encoding='ascii').strip()
-                request = urllib.request.Request(machine["base"] + '/events?' + urlencode({'thread': thread_id}),
+                request = urllib.request.Request(machine["base"] + '/events?' + urlencode({'thread':thread_id,**({'provider':provider} if provider else {})}),
                     headers={'X-Voiceide-Bridge-Token': token})
                 upstream = urllib.request.urlopen(request, timeout=25)
                 if getattr(upstream, 'fp', None) and getattr(upstream.fp, 'raw', None) and getattr(upstream.fp.raw, '_sock', None):
@@ -849,19 +862,24 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                             if line in (b'\n', b'\r\n'):
                                 raw_ev = b''.join(buf)
                                 buf.clear()
-                                if b'event: stream' in raw_ev:
-                                    allow_ev = False
-                                    for ln in raw_ev.splitlines():
-                                        if ln.startswith(b'data:'):
-                                            try:
-                                                ev_obj = json.loads(ln[5:].decode('utf-8'))
-                                                ev_tid = ev_obj.get('thread_id') or ev_obj.get('threadId') or ''
-                                                if ev_tid and self.team_store.owns_thread(login, share['id'], ev_tid):
-                                                    allow_ev = True
-                                            except ValueError:
-                                                pass
-                                    if not allow_ev:
-                                        continue
+                                active_share=self.team_store.get_share_for_guest(login,share['id'])
+                                if not active_share or (provider and provider not in active_share.get('providers',[])):
+                                    break
+                                kinds=[ln[6:].strip() for ln in raw_ev.splitlines() if ln.startswith(b'event:')]
+                                kind=kinds[-1] if kinds else b'message'
+                                if kind==b'stream':
+                                    # A global subscription has no proven native source. Its status notifications remain,
+                                    # while private content requires the exact admitted thread/provider subscription.
+                                    allow_ev=False
+                                    try:
+                                        event_data=b'\n'.join(ln[5:].lstrip(b' ') for ln in raw_ev.splitlines() if ln.startswith(b'data:'))
+                                        ev_obj=json.loads(event_data.decode('utf-8'))
+                                        ev_tid=(ev_obj.get('thread_id') or ev_obj.get('threadId') or '') if isinstance(ev_obj,dict) else ''
+                                        if thread_id and provider and isinstance(ev_tid,str) and ev_tid==thread_id and self.team_store.owns_thread(login,share['id'],ev_tid):
+                                            allow_ev=self.team_store.thread_provider(login,share['id'],ev_tid)==provider
+                                    except (ValueError,UnicodeError,TypeError):
+                                        pass
+                                    if not allow_ev:continue
                                 self.wfile.write(raw_ev)
                                 self.wfile.flush()
             except (OSError, ConnectionError):
@@ -950,6 +968,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                 code, data = self.bridge_request("/projects", with_machines=True)
             if isinstance(data, dict) and code != 404:
                 user = self.workspace()[0]
+                backend_provider = data.get('provider') or 'codex'
                 if machine and machine.get("shared_share"):
                     code, data = self._prepare_guest_projects(user, machine, code, data)
                     data["machines"] = self.machine_list(machines)
@@ -959,6 +978,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                 data["archived_projects"] = self.archive_store.get(user)
                 data["pinned_threads"] = self.pin_store.get(user)
                 data["pinned_projects"] = self.project_pin_store.get(user)
+                data['viewer_user'] = user
                 if user != "jontyhuang":
                     data["desktop_ui"] = True
                     orig_provider = data.get("provider") or "codex"
@@ -976,6 +996,14 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                                 for thread in project.get("threads") or []:
                                     if isinstance(thread, dict):
                                         thread.setdefault("provider", project["provider"])
+                # A single-provider declaration belongs to that provider only.
+                # Never spread a merged machine flag to unrelated backends.
+                if backend_provider != 'multi':
+                    for info in data.get('providers') or []:
+                        if isinstance(info, dict) and info.get('id') == backend_provider:
+                            for field in ('image_paste','file_attachments'):
+                                if type(data.get(field)) is bool:
+                                    info.setdefault(field,data[field])
             return self.send_json(code, data)
         settings = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/settings", path)
         if settings:
@@ -1010,9 +1038,34 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             denied = self._check_shared_thread(machine, attachment[1])
             if denied:
                 return self.send_json(*denied)
+            providers=parse_qs(url.query,keep_blank_values=True).get('provider')
+            if providers is not None and (len(providers)!=1 or providers[0] not in ('codex','claude','gemini')):
+                return self.send_json(400, {'error':'Invalid attachment provider'})
+            provider=providers[0] if providers else None
+            share=machine.get('shared_share')
+            if share:
+                recorded=self.team_store.thread_provider(self.workspace()[0],share['id'],attachment[1])
+                if provider is None:provider=recorded
+                if provider!=recorded or provider not in share.get('providers',[]):
+                    return self.send_json(403, {'error':'无权访问此会话来源'})
             if parse_qs(url.query).get('inline', ['0'])[0] == '1':
-                return self._serve_bridge_attachment(machine, '/threads/' + attachment[1] + '/attachments/' + attachment[2], inline_pdf=True)
-            return self._serve_bound_attachment(machine, attachment[1], attachment[2])
+                return self._serve_bridge_attachment(machine, '/threads/' + attachment[1] + '/attachments/' + attachment[2] + ('?provider='+provider if provider else ''), inline_pdf=True)
+            return self._serve_bound_attachment(machine, attachment[1], attachment[2], provider)
+        asset_provider_query={}
+        asset_source=re.fullmatch(r'/api/codex/threads/([0-9a-f-]{36})/(?:file|image|vector|pdf|download)',path)
+        if asset_source:
+            values=parse_qs(url.query,keep_blank_values=True).get('provider')
+            if values is not None:
+                if len(values)!=1 or values[0] not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid file provider'})
+                asset_provider_query={'provider':values[0]}
+                asset_machine,_,asset_error=self.machine_target()
+                if asset_error:return self.send_json(*asset_error)
+                share=asset_machine.get('shared_share')
+                if share:
+                    recorded=self.team_store.thread_provider(self.workspace()[0],share['id'],asset_source[1])
+                    if values[0]!=recorded or values[0] not in share.get('providers',[]):
+                        return self.send_json(403, {'error':'无权访问此会话来源'})
         image_match = re.fullmatch(r'/api/codex/threads/([0-9a-f-]{36})/image', path)
         if image_match:
             machine, _, error = self.machine_target()
@@ -1033,7 +1086,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             target = parse_qs(url.query).get('path', [''])[0]
             if not target or len(target) > 4096: return self.send_json(400, {'error': '无效图片路径'})
             return self._serve_bridge_attachment(machine,
-                '/threads/' + image_match[1] + '/image?' + urlencode({'path': target}), raster_only=True)
+                '/threads/' + image_match[1] + '/image?' + urlencode({'path': target, **asset_provider_query}), raster_only=True)
         vector_match = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/vector", path)
         if vector_match:
             machine, _, error = self.machine_target()
@@ -1045,7 +1098,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             if not target or len(target) > 4096:
                 return self.send_json(400, {'error': '无效图片路径'})
             return self._serve_bridge_attachment(machine,
-                '/threads/' + vector_match[1] + '/vector?' + urlencode({'path': target}), vector_only=True)
+                '/threads/' + vector_match[1] + '/vector?' + urlencode({'path': target, **asset_provider_query}), vector_only=True)
         download_match = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/download", path)
         if download_match:
             machine, _, error = self.machine_target()
@@ -1056,7 +1109,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             target = parse_qs(url.query).get('path', [''])[0]
             if not target or len(target)>4096:
                 return self.send_json(400, {'error': '无效文件路径'})
-            route = '/threads/' + download_match[1] + '/download?' + urlencode({'path': target})
+            route = '/threads/' + download_match[1] + '/download?' + urlencode({'path': target, **asset_provider_query})
             return self._serve_bridge_attachment(machine, route, download=True)
         pdf_match = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/pdf", path)
         if pdf_match:
@@ -1070,7 +1123,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             if not target or len(target) > 4096:
                 return self.send_json(400, {"error": "无效文件路径"})
             return self._serve_bridge_attachment(m_chk,
-                '/threads/' + pdf_match.group(1) + '/pdf?' + urlencode({'path': target}),
+                '/threads/' + pdf_match.group(1) + '/pdf?' + urlencode({'path': target, **asset_provider_query}),
                 pdf_only=True, download=qs.get('download', ['0'])[0] == '1')
         file_match = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/file", path)
         if file_match:
@@ -1082,7 +1135,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             target = parse_qs(url.query).get('path', [''])[0]
             if not target or len(target) > 4096:
                 return self.send_json(400, {'error': '无效文件路径'})
-            code, data = self.bridge_request('/threads/' + file_match.group(1) + '/file?' + urlencode({'path': target}))
+            code, data = self.bridge_request('/threads/' + file_match.group(1) + '/file?' + urlencode({'path': target, **asset_provider_query}))
             return self.send_json(code, data)
         match = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})", path)
         if match:
@@ -1097,12 +1150,28 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             limit = params.get("limit", ["20"])[0]
             if not limit.isdecimal() or not 1 <= int(limit) <= 20:
                 return self.send_json(400, {"error": "Invalid limit"})
-            query = "?" + urlencode({"limit": limit, **({"cursor": cursor} if cursor else {})})
+            providers = parse_qs(url.query, keep_blank_values=True).get('provider')
+            if providers is not None and (len(providers) != 1 or providers[0] not in ('codex','claude','gemini')):
+                return self.send_json(400, {'error':'Invalid history provider'})
+            if m_chk.get('shared_share'):
+                share = m_chk['shared_share']
+                recorded = self.team_store.thread_provider(self.workspace()[0], share['id'], match.group(1))
+                if providers is None:
+                    providers = [recorded]
+                if providers[0] not in share.get('providers', []) or providers[0] != recorded:
+                    return self.send_json(403, {'error':'无权访问此会话来源'})
+            query = "?" + urlencode({"limit": limit, **({"cursor": cursor} if cursor else {}),
+                                     **({'provider':providers[0]} if providers is not None else {})})
             if params.get("queue") == ["separate"]:
                 query += "&queue=separate"
             if params.get("commands") == ["1"]:
                 query += "&commands=1"
             code, data = self.bridge_request("/threads/" + match.group(1) + query)
+            if code == 200 and isinstance(data, dict):
+                # Bind the reply to the authenticated proxy context, never a
+                # native bridge's claimed account or mutable browser state.
+                data = {**data, 'history_identity': {'user':self.workspace()[0], 'machine':m_chk['id'],
+                        'provider':providers[0] if providers else None, 'thread':match.group(1)}}
             return self.send_json(code, data)
         match = re.fullmatch(r"/api/codex/jobs/([0-9a-f]{32})(/edit)?", path)
         if match:
@@ -1116,10 +1185,25 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             if not after.isdecimal() or len(after) > 8:
                 return self.send_json(400, {"error": "Invalid cursor"})
             suffix = "/edit" if match.group(2) else "?after=" + after
+            job_provider=None
+            providers=parse_qs(url.query,keep_blank_values=True).get('provider')
+            if providers is not None:
+                if len(providers)!=1 or providers[0] not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid job provider'})
+                job_provider=providers[0]
+            share=m_chk.get('shared_share')
+            if share:
+                login=self.workspace()[0]
+                bound_thread=self.team_store.job_thread(login,share['id'],match.group(1))
+                recorded=self.team_store.thread_provider(login,share['id'],bound_thread) if bound_thread else self.inbox_delivery_provider(match.group(1))
+                if recorded not in share.get('providers',[]) or job_provider not in (None,recorded):
+                    return self.send_json(403, {'error':'无法确认此任务来源，未读取任务内容'})
+                job_provider=recorded
+            if job_provider:suffix+=('?' if match.group(2) else '&')+'provider='+job_provider
             code, data = self.bridge_request("/jobs/" + match.group(1) + suffix)
             share = m_chk.get("shared_share")
-            if share and code == 200 and isinstance(data, dict) and data.get("thread_id"):
-                try: provider = self.inbox_delivery_provider(match.group(1)) or share['providers'][0]
+            if share and not match.group(2) and code == 200 and isinstance(data, dict) and data.get("thread_id"):
+                try: provider = job_provider or self.inbox_delivery_provider(match.group(1))
                 except (OSError, sqlite3.Error): return self.send_json(503, {'error': '无法确认共享任务来源，未更改会话归属'})
                 self.team_store.record_thread(data["thread_id"], share, provider, guest_user=self.workspace()[0])
             return self.send_json(code, data)
@@ -1278,6 +1362,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             return
         path = urlsplit(self.path).path
         if onboarding_handle(self,path,post=True):
+            return
+        if self.read_progress_request(path, post=True):
             return
         if self.sections_request(path, post=True):
             return
@@ -1439,7 +1525,25 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             denied = self._check_shared_thread(m_chk, delete_match.group(1))
             if denied:
                 return self.send_json(*denied)
-            code, data = self.bridge_request('/threads/' + delete_match.group(1) + '/delete', {})
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0 <= length <= 4096:raise ValueError()
+                payload=json.loads(self.rfile.read(length)) if length else {}
+                if not isinstance(payload,dict):raise ValueError()
+                if 'provider' in payload and payload['provider'] not in ('codex','claude','gemini'):raise ValueError()
+            except (ValueError,TypeError):
+                return self.send_json(400, {'error':'Invalid delete source'})
+            if 'expected_user' in payload and payload['expected_user']!=self.workspace()[0]:
+                return self.send_json(409, {'error':'登录账号已变化，请刷新后重试'})
+            outgoing={}
+            share=m_chk.get('shared_share')
+            if share:
+                recorded=self.team_store.thread_provider(self.workspace()[0],share['id'],delete_match.group(1))
+                if payload.get('provider',recorded)!=recorded or recorded not in share.get('providers',[]):
+                    return self.send_json(403, {'error':'无权访问此会话来源'})
+                outgoing['provider']=recorded
+            elif 'provider' in payload:outgoing['provider']=payload['provider']
+            code, data = self.bridge_request('/threads/' + delete_match.group(1) + '/delete', outgoing)
             if m_chk.get("shared_share") and code == 200:
                 self.team_store.forget_thread(delete_match.group(1), self.workspace()[0])
             return self.send_json(code, data)
@@ -1465,10 +1569,22 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                     raise ValueError()
             except (ValueError, TypeError, AttributeError):
                 return self.send_json(400, {'error': '请输入 1 至 200 字的会话名称'})
-            code, data = self.bridge_request('/threads/' + fork_match.group(1) + '/' + fork_match.group(2), {'title': title.strip()})
+            if 'expected_user' in payload and payload['expected_user'] != self.workspace()[0]:
+                return self.send_json(409, {'error':'登录账号已变化，请刷新后重试'})
+            if 'provider' in payload and payload['provider'] not in ('codex','claude','gemini'):
+                return self.send_json(400, {'error':'Invalid thread provider'})
+            outgoing={'title':title.strip()}
+            share=m_chk.get('shared_share')
+            if share:
+                recorded=self.team_store.thread_provider(self.workspace()[0],share['id'],fork_match.group(1))
+                if payload.get('provider',recorded)!=recorded or recorded not in share.get('providers',[]):
+                    return self.send_json(403, {'error':'无权访问此会话来源'})
+                outgoing['provider']=recorded
+            elif 'provider' in payload:outgoing['provider']=payload['provider']
+            code, data = self.bridge_request('/threads/' + fork_match.group(1) + '/' + fork_match.group(2), outgoing)
             share = m_chk.get("shared_share")
             if share and fork_match.group(2) == 'fork' and code == 200 and isinstance(data, dict) and data.get('thread_id'):
-                self.team_store.record_thread(data['thread_id'], share, share['providers'][0], guest_user=self.workspace()[0])
+                self.team_store.record_thread(data['thread_id'], share, outgoing['provider'], guest_user=self.workspace()[0])
             return self.send_json(code, data)
         queue_action = re.fullmatch(r"/api/codex/jobs/([0-9a-f]{32})/(cancel|run|edit)", path)
         if queue_action:
@@ -1495,6 +1611,25 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                         raise ValueError()
                 except (ValueError, UnicodeError):
                     return self.send_json(400, {'error': '无效的编辑内容或内容过长'})
+            if queue_action.group(2)!='edit':
+                try:
+                    length=int(self.headers.get('Content-Length','0'))
+                    if not 0 <= length <= 4096:raise ValueError()
+                    payload=json.loads(self.rfile.read(length)) if length else {}
+                    if not isinstance(payload,dict):raise ValueError()
+                except (ValueError,TypeError):return self.send_json(400, {'error':'Invalid queue action'})
+            if queue_action:
+                if 'expected_user' in payload and payload.pop('expected_user')!=self.workspace()[0]:
+                    return self.send_json(409, {'error':'登录账号已变化，请刷新后重试'})
+                if 'provider' in payload and payload['provider'] not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid job provider'})
+                share=m_chk.get('shared_share')
+                if share:
+                    login=self.workspace()[0];tid=self.team_store.job_thread(login,share['id'],queue_action.group(1))
+                    recorded=self.team_store.thread_provider(login,share['id'],tid) if tid else self.inbox_delivery_provider(queue_action.group(1))
+                    if recorded not in share.get('providers',[]) or payload.get('provider',recorded)!=recorded:
+                        return self.send_json(403, {'error':'无法确认此任务来源，未修改任务'})
+                    payload['provider']=recorded
             code, data = self.bridge_request("/jobs/" + queue_action.group(1) + "/" + queue_action.group(2), payload)
             return self.send_json(code, data)
         if path == "/api/codex/relays" or re.fullmatch(r"/api/codex/relays/[a-z0-9][a-z0-9-]{0,23}/remove", path):
@@ -1512,7 +1647,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                 length = int(self.headers.get("Content-Length", "0"))
                 if not 1 <= length <= 1000:
                     raise ValueError("Invalid length")
-                decision = json.loads(self.rfile.read(length)).get("decision")
+                payload=json.loads(self.rfile.read(length))
+                decision=payload.get('decision')
                 if decision not in ("allow", "allow_session", "deny"):
                     raise ValueError("Invalid decision")
             except (ValueError, TypeError, AttributeError):
@@ -1523,7 +1659,18 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             denied = self._check_shared_thread(m_chk, approval.group(1))
             if denied:
                 return self.send_json(*denied)
-            code, data = self.bridge_request("/threads/" + approval.group(1) + "/approvals/" + approval.group(2), {"decision": decision})
+            if 'expected_user' in payload and payload['expected_user']!=self.workspace()[0]:
+                return self.send_json(409, {'error':'登录账号已变化，请刷新后重试'})
+            if 'provider' in payload and payload['provider'] not in ('codex','claude','gemini'):
+                return self.send_json(400, {'error':'Invalid approval source'})
+            outgoing={'decision':decision};share=m_chk.get('shared_share')
+            if share:
+                recorded=self.team_store.thread_provider(self.workspace()[0],share['id'],approval.group(1))
+                if recorded not in share.get('providers',[]) or payload.get('provider',recorded)!=recorded:
+                    return self.send_json(403, {'error':'无权访问此审批来源'})
+                outgoing['provider']=recorded
+            elif 'provider' in payload:outgoing['provider']=payload['provider']
+            code, data = self.bridge_request("/threads/" + approval.group(1) + "/approvals/" + approval.group(2), outgoing)
             return self.send_json(code, data)
         stop = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/(stop|interrupt)", path)
         if stop:
@@ -1539,7 +1686,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             if denied:
                 return self.send_json(*denied)
             payload = {}
-            if stop.group(2) == 'interrupt':
+            if stop.group(2) == 'interrupt' or self.headers.get('Content-Length', '0') != '0':
                 try:
                     length = int(self.headers.get('Content-Length', '0'))
                     if not 1 <= length <= 4096:
@@ -1550,6 +1697,16 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                     json.dumps(payload, ensure_ascii=False).encode('utf-8')
                 except (ValueError, UnicodeError):
                     return self.send_json(400, {'error': '无效的当前轮次请求'})
+            if 'expected_user' in payload and payload.pop('expected_user')!=self.workspace()[0]:
+                return self.send_json(409, {'error':'登录账号已变化，请刷新后重试'})
+            if 'provider' in payload and payload['provider'] not in ('codex','claude','gemini'):
+                return self.send_json(400, {'error':'Invalid interrupt source'})
+            share=m_chk.get('shared_share')
+            if share:
+                recorded=self.team_store.thread_provider(self.workspace()[0],share['id'],stop.group(1))
+                if payload.get('provider',recorded)!=recorded or recorded not in share.get('providers',[]):
+                    return self.send_json(403, {'error':'无权访问此会话来源'})
+                payload['provider']=recorded
             code, data = self.bridge_request("/threads/" + stop.group(1) + "/" + stop.group(2), payload)
             return self.send_json(code, data)
         quick_chat = path == "/api/codex/quick-chat"
@@ -1578,6 +1735,11 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                                 'error': '大消息上传较多，本次未提交，请稍后重试；草稿和附件保留'})
                         upload_slot = True
                     payload = json.loads(self.rfile.read(length))
+                    if isinstance(payload, dict) and 'expected_user' in payload:
+                        expected_user = payload.pop('expected_user')
+                        if expected_user != self.workspace()[0]:
+                            return self.send_json(409, {'code':'identity_changed','submitted':False,
+                                'error':'登录账号已变化，本次未提交；请重新核对目标'})
                     # 新建会话 (CLI workspace): a name and no text creates an empty session; its first message starts the CLI.
                     if new_match and isinstance(payload, dict) and "text" not in payload and "title" in payload:
                         title = payload["title"]
@@ -1588,6 +1750,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                         raise ValueError("Confirmation required")
                 except (ValueError, TypeError):
                     return self.send_json(400, {"error": "Invalid task"})
+                if match and 'provider' in payload and payload['provider'] not in ('codex','claude','gemini'):
+                    return self.send_json(400, {'error':'Invalid task provider'})
                 share = m_chk.get("shared_share")
                 chosen_provider = share["providers"][0] if share else "codex"
                 bridge_path = ("/quick-chat" if quick_chat else
@@ -1600,6 +1764,12 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                         denied = self._check_shared_thread(m_chk, match.group(1))
                         if denied:
                             return self.send_json(*denied)
+                        recorded=self.team_store.thread_provider(self.workspace()[0],share['id'],match.group(1))
+                        requested=payload.get('provider',recorded)
+                        if requested != recorded or requested not in share.get('providers',[]):
+                            return self.send_json(403, {'error':'无权访问此会话来源'})
+                        payload={**payload,'provider':recorded}
+                        chosen_provider=recorded
                     elif new_match:
                         req_pid = new_match.group(1)
                         sandbox = effective_project_name(share, self.workspace()[0])
