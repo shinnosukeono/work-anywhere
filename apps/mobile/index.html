@@ -9901,14 +9901,16 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(paneTabs.dataset.state===key)return;
     paneTabs.dataset.state=key;paneTabs.replaceChildren();
     const row=document.createElement('div');row.className='pane-tab-row';paneTabs.append(row);
-    for(const [i,id] of ids.entries()){
+    for(const id of ids){
       const button=document.createElement('button');button.type='button';button.className='pane-tab';
       const title=id==='primary'?selectedThread?.title:paneRecords.get(id)?.title;
-      button.textContent=(i+1)+' · '+(title||'选择会话');button.title='切换到窗格 '+(i+1)+(title?'：'+title:'');
+      button.textContent=title||'选择会话';button.title=title?'切换到：'+title:'选择会话';
       button.setAttribute('aria-pressed',String(id===activePane));button.onclick=()=>focusPane(id);row.append(button);
     }
-    const status=document.createElement('span');status.className='pane-tab-status';
-    status.textContent=autoPaneZoom?'空间较小，单窗格显示':'当前：窗格 '+(ids.indexOf(activePane)+1);row.append(status);
+    if(autoPaneZoom){
+      const status=document.createElement('span');status.className='pane-tab-status';
+      status.textContent='空间较小，单窗格显示';row.append(status);
+    }
     const actions=document.createElement('div');actions.className='pane-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','分屏操作');
     const entries=[['add-columns','右侧拆分','向右拆分当前窗格'],['add-rows','下方拆分','向下拆分当前窗格'],
       ['rotate','换方向','切换当前区域的分屏方向'],['zoom',paneZoom?'还原':'放大',paneZoom?'还原布局':'放大当前窗格'],
