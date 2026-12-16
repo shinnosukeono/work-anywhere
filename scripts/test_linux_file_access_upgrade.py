@@ -131,6 +131,7 @@ if __name__ == '__main__':
             bridge = case.stack.b
             bridge.STATE['threads'][case.stack.thread].update(provider='claude', title='SVG safety fixture')
             text = ('![Inline diagram](<' + safe.as_posix() + '>)\n\n[Safe SVG](<' + safe.as_posix() + '>)\n\n[Untrusted SVG](<' + malicious.as_posix() + '>)')
+            text += '\n\n| Original | Description |\n| --- | --- |\n| [Table SVG](<' + safe.as_posix() + '>) | ' + ('Long description ' * 20) + ' |'
             bridge.STATE['threads'][case.stack.thread]['messages'] = [{'id':'svg-source','role':'assistant','text':text,'created_at':1}]
             session = case.stack.api_module.Handler.session_store.create('alice', False)
             import base64

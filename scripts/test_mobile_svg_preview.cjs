@@ -21,7 +21,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     await page.waitForFunction(()=>{const image=document.querySelector('#messages img[data-local-image-path]');return image?.complete&&image.naturalWidth>0});
     await page.evaluate(theme=>applyTheme(theme,false),theme);
     await page.fill('#reply','Preserve SVG draft');
-    for(const label of ['Safe SVG','Untrusted SVG']){
+    for(const label of ['Safe SVG','Untrusted SVG','Table SVG']){
      await page.locator('#messages').getByRole('link',{name:label,exact:true}).click();
      await page.waitForFunction(()=>{const image=document.querySelector('#filePreviewBody img');return image?.complete&&image.naturalWidth>0&&!document.querySelector('#fileImageZoom').hidden});
      assert.equal(await page.locator('#filePreviewBody svg, #filePreviewBody iframe, #filePreviewBody object, #filePreviewBody script').count(),0);
