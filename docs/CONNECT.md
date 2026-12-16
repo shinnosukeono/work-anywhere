@@ -1,0 +1,110 @@
+# Work Anywhere 自助接入版
+
+客户在自己的电脑或服务器上运行 Agent。网站负责账号、设备授权和请求中转。当前安装命令适用于 Linux 和运行 Linux CLI 的 WSL，需普通账号、Bash、curl、Python 3.10+、base64、sha256sum。WSL 内只能直接发现该 Linux 用户的会话。原生 Windows、macOS 尚未适配这套安装流程。
+
+## 给客户的操作步骤
+
+1. 在 Work Anywhere 自助接入站点选择「创建账户」，或直接打开该站点的 `/register`。填写邮箱，点击「发送验证码」，输入邮件中的 10 位验证码并设置至少 10 个字符的密码。验证码 10 分钟内有效，60 秒后可以重发。点击「创建账户」后会自动登录，在「我的设备」选择「添加设备」。
+2. 在已登录 Claude Code、Codex 或 Antigravity CLI 的 Linux 终端进入常用项目，执行网站生成的命令。无需 sudo、SSH 密钥或开放入站端口。检查下载域名和 `--server` 均属于刚才登录的网站。
+3. 终端会显示六位设备绑定码。核对网页上的主机名和检测到的工具，在自己的网页输入这六位数字，点击「确认绑定」。无需扫码。绑定码不要发给别人。
+4. 等终端提示已绑定，网页设备状态变成在线后点击「打开工作台」。在手机上登录同一账号也可以直接打开。设备需保持运行和联网。
+5. 首次测试优先打开一条已结束的会话。原终端仍占用会话时，请先完成和退出原会话。发送新消息会使用客户已有的模型账号、权限和额度。
+
+每次点击「添加设备」会生成一个独立请求。每个账号同一时间保留一个待绑定请求，10 分钟内有效。命令里的 `--pair` 只是请求编号，不能代替登录凭据或控制设备。一个请求只接受一次设备申领，连续输错五次确认码后作废。若命令已被别人执行、设备信息不符或安装中断，请取消并重新添加。
+
+### 客户机管理
+
+```bash
+~/.local/bin/workanywhere-connect status
+~/.local/bin/workanywhere-connect doctor
+~/.local/bin/workanywhere-connect stop
+~/.local/bin/workanywhere-connect start
+~/.local/bin/workanywhere-connect uninstall
+```
+
+- `doctor` 检测命令路径和服务状态，不代替真实模型登录检查。安装新工具后重启客户端。检查 CLI 的默认用户目录和登录状态，特别注意通过 shell 临时导出的变量不会自动写入用户服务。
+- 默认命令包含 `--autostart`，会尝试启用 `workanywhere-connect.service` 用户服务。需要只在当前环境运行时，可先去掉该参数。没有可用的 systemd 用户服务时会使用独立后台进程，机器重启后需再运行 `start`。用户服务何时随系统启动取决于机器的登录和 lingering 设置。
+- 使用用户服务时查看 `journalctl --user -u workanywhere-connect.service`，普通后台模式查看 `~/.local/share/workanywhere-connect/service.log`。不要向他人发送完整日志、绑定码、凭据文件或含客户内容的截图。
+- 网页改名只改变显示名称。解绑会撤销服务器上的设备授权并断开中转，不会撤销已发送的操作，也不会自动终止已经在客户机运行的任务。网页有运行中或排队任务时，客户端会拒绝主动停止或卸载。
+- 换账号或结束试用前，先确认任务已处理完，在网页解绑，再在设备上运行 `uninstall`。这会删除客户端、受管启动服务和本机设备凭据，保留 `~/.local/share/workanywhere-connect/` 内的索引、设置、草稿和附件，也会保留原 CLI 文件。更换使用者时请换独立 Linux 用户。浏览器使用完请退出登录。
+
+### 数据和权限
+
+首次连接建议使用单独的普通系统用户和测试项目。工作台可发现该用户主目录内受支持的 CLI 会话及工作区项目，默认项目不构成沙箱。账号持有人可查看会话、读写文件和发起命令。Codex 和 Claude Code 的个人工作台界面默认选择询问模式，Gemini 的现有执行方式为完全放权。仅对信任的项目和设备授权。
+
+模型登录凭据留在客户机。设备凭据以用户私有文件保存，服务器保存其摘要。浏览器经 HTTPS 访问网站，设备经 WSS 主动连接同一站点。VPS 会处理请求正文、会话内容、账号用量信息和附件，传输未实现端到端加密。服务端数据库持久保存账号、登录状态和设备元数据等，不将中转的会话正文作为历史库保存。设备端与浏览器仍会缓存内容。中转掉线时不会自动重发提交请求，先检查原会话以免重复操作。
+
+## VPS 部署
+
+建议使用独立域名和独立系统账号。自助版的数据库和账号体系独立于原有内测站，不会自动迁移内测账号。运行单个服务进程，活跃的设备连接位于进程内存中。不要在同一数据库上启动多个互不通信的进程或负载均衡副本。
+
+### 构建和本地试跑
+
+在源码仓库中使用 Python 3.11 构建。已拿到部署包时可直接从下方部署步骤开始。
+
+```bash
+python3.11 -m venv .venv-connect
+.venv-connect/bin/python -m pip install -r services/connect/requirements.txt
+.venv-connect/bin/python scripts/build_connect.py
+.venv-connect/bin/python scripts/test_connect.py -v
+.venv-connect/bin/python dist/workanywhere-connect/server.py --demo
+```
+
+浏览器访问 `http://127.0.0.1:19770/register`。演示模式将邮箱验证码写入服务端当前用户的 `~/.local/share/wa-vps/test-mail.txt`，不发送邮件。该模式仅用于本机测试，不可挂到公网。添加设备的本机测试命令里包含回环地址，应在同一主机执行。要额外执行移动端和桌面浏览器验收，需能在 Node.js 中加载 Playwright 并安装 Chromium，可用 `CHROME_PATH` 指定浏览器，再运行 `scripts/test_connect.py -v --ui`。
+
+### 配置独立站点
+
+在 VPS 上准备 Python 3.11、Nginx、有效 TLS 证书及一个可用于验证注册和重置密码的 SMTP 账号。以下示例在 Debian 系的全新测试 VPS 上由管理员执行。已有同名用户或目录时请先确认归属。不要把状态目录、配置文件和服务端源码暴露为静态下载。
+
+```bash
+sha256sum -c workanywhere-connect.tar.gz.sha256
+sudo useradd --system --user-group --home-dir /var/lib/workanywhere-connect --shell /usr/sbin/nologin workanywhere
+sudo tar -xzf workanywhere-connect.tar.gz -C /opt
+cd /opt/workanywhere-connect
+sudo python3.11 -m venv .venv
+sudo .venv/bin/python -m pip install -r requirements.txt
+sudo install -m 0644 connect.service /etc/systemd/system/workanywhere-connect.service
+sudo test -e /etc/workanywhere-connect.env || sudo install -m 0600 /dev/null /etc/workanywhere-connect.env
+sudoedit /etc/workanywhere-connect.env
+```
+
+填写管理员私有配置文件，示例域名和占位值需要替换。不要把实际密码放入仓库。端口 465 使用 SMTP TLS，其他端口使用 STARTTLS。正式部署需要能收到验证邮件。
+
+```ini
+WA_ORIGIN=https://work.example.com
+WA_SMTP_HOST=smtp.example.com
+WA_SMTP_PORT=465
+WA_SMTP_USER=mailbox@example.com
+WA_SMTP_PASSWORD=replace-this-value
+WA_MAIL_FROM=mailbox@example.com
+```
+
+按需配置 `WA_GITHUB_ID`、`WA_GITHUB_SECRET` 或 `WA_GOOGLE_ID`、`WA_GOOGLE_SECRET`。每组 ID 和密钥都存在时才显示相应登录按钮。回调分别为 `https://work.example.com/oauth/github/callback` 和 `https://work.example.com/oauth/google/callback`。本站通过已验证邮箱匹配同一账号。授权配置可参考 [GitHub OAuth 应用授权](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)、[GitHub 邮箱权限](https://docs.github.com/en/rest/users/emails) 和 [Google Web OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)。
+
+将包内 `nginx.conf` 作为片段放入对应域名已有的 HTTPS `server` 块。该片段保留 Host，覆盖客户端来源地址，为 `/link/socket` 启用 WebSocket 升级，并支持工作台事件流。请确保域名与 `WA_ORIGIN` 一致，不带结尾斜杠。只需对外提供 HTTPS 站点，后端固定监听回环地址。避免上游代理记录授权头、OAuth 回调参数和请求正文。
+
+```bash
+sudo chmod 600 /etc/workanywhere-connect.env
+sudo systemctl daemon-reload
+sudo systemctl enable --now workanywhere-connect.service
+sudo systemctl status workanywhere-connect.service
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+服务状态目录为 `/var/lib/workanywhere-connect`，由 systemd 创建并限制为服务账号访问。升级前备份 SQLite 数据及关联的 WAL 文件，停止服务后再换部署包，保留独立配置和状态目录。回退可恢复之前的部署包及对应数据库备份。不要在客户设备上重复执行安装命令来修复 VPS 侧配置。
+
+首次部署也可以采用包内的 `site.nginx.example` 独立站点模板。先设置 DNS 和签发证书，将模板中的示例域名、证书及 ACME 路径换成实际值，并确认 Nginx 加载该配置。保留现有工作区站点及其发布模板。正式站点应只运行一个后端实例，切勿使用 `--demo`。通过反向代理检查 `/api/auth/session` 的 `demo` 为 `false`，匿名访问 `/api/devices` 应返回 401。检查注册页和安装脚本属于本次发布版本，再验证真实邮箱收信。
+
+### 从原工作区登录页引导个人用户
+
+先在自助接入站点验证 `/register` 收信、创建账户、退出和 `/login` 重新登录。可以直接发送自助接入站点的 `/register` 链接给客户。已登录的用户再次访问该链接会回到自己的设备列表。
+
+如需在原工作区的 `/login` 显示「创建账户」和「个人账户登录」，另行发布仓库内的 `services/api/login_page.py` 和 `services/api/web_auth.py`，在原工作区 API 服务环境设置 `WORKANYWHERE_CONNECT_ORIGIN` 为与上方 `WA_ORIGIN` 一致的独立 HTTPS 站点地址，重启该 API 服务。留空可关闭这两个入口。自助接入部署包不包含原工作区 API。个人账户只管理自行绑定的设备，无法凭注册邮箱取得原工作区权限。
+
+### 客户试用前验收
+
+- 用独立邮箱注册，验证邮件、登录、退出、重置密码。配置第三方登录后再分别完成一次真实授权。
+- 从另一台授权的测试设备运行网页命令，确认主机名、工具和绑定码。用第二个账号确认无法读取或解绑第一台设备。
+- 用手机移动网络打开已有会话，核对标题和最后一条消息。经设备所有人同意后，在测试项目发一条低风险指令，核对是否出现在原会话。
+- 断网恢复后确认设备重新上线，检查没有重复投递。最后在网页解绑，确认旧链接无法继续访问，并在测试机卸载。

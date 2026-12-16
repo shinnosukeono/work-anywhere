@@ -51,6 +51,8 @@ TOKEN = Path(CONFIG['token_file']).read_text().strip()
 PROJECT_ID = str(uuid.uuid5(uuid.NAMESPACE_URL, str(ROOT)))
 MULTI = CONFIG.get('multi_provider', False)
 GEMINI = CONFIG.get('gemini_enabled', False)
+# Personal installs use the multi-provider workspace even with just one CLI.
+ENABLED = set(CONFIG.get('enabled_providers', ['claude', 'codex', 'gemini']))
 LOCK = threading.Condition(threading.RLock())
 STATE = json.loads(STATE_FILE.read_text(encoding='utf-8')) if STATE_FILE.exists() else {'threads': {}, 'jobs': {}, 'revision': 0}
 _SOURCE_MIGRATION_PENDING = not STATE.get('source_retention_version')
@@ -68,10 +70,10 @@ ACCOUNT = ClaudeAccount(CONFIG['claude'], str(ROOT), state_file=STATE_FILE.with_
 GEMINI_ACCOUNT = GeminiAccount(CONFIG['gemini'], str(ROOT)) if GEMINI and CONFIG.get('gemini') else None
 # Internal-network devices this machine passes requests on to (settings 「内网设备」).
 RELAYS = relays.Relays(STATE_FILE.with_name('relays.json'))
-CODEX_ACCOUNT = CodexAccount(native_sessions.codex_binary) if MULTI else None
+CODEX_ACCOUNT = CodexAccount(native_sessions.codex_binary) if MULTI and 'codex' in ENABLED else None
 ACCOUNT_DETAILS = AccountDetails({
-    'claude': lambda: read_claude(CONFIG['claude'], str(ROOT)),
-    **({'codex': lambda: read_codex(native_sessions.codex_binary)} if MULTI else {}),
+    **({'claude': lambda: read_claude(CONFIG['claude'], str(ROOT))} if 'claude' in ENABLED else {}),
+    **({'codex': lambda: read_codex(native_sessions.codex_binary)} if CODEX_ACCOUNT else {}),
     **({'gemini': lambda: read_gemini(signed_out=bool(GEMINI_ACCOUNT.usage.get('signedOut')))} if GEMINI_ACCOUNT is not None else {}),
 })
 CLAUDE_COMMANDS = claude_commands.Catalog()
@@ -391,7 +393,8 @@ def manage_project(payload):
         else:
             raise ValueError('未知的项目操作')
         root = str(native_sessions.HOME / path)
-        return {'root': root, 'projects': [p for p in catalog().values() if p['root'] == root]}
+        return {'root': root, 'projects': [p for p in catalog().values()
+                                           if p['root'] == root and p['provider'] in ENABLED]}
 
 
 def catalog():
@@ -426,7 +429,9 @@ def gemini_models():
 
 def model_catalog():
     result = ACCOUNT.models or [{**m, 'provider': 'claude'} for m in MODELS]
-    return result + (native_sessions.models() if MULTI else []) + (gemini_models() if GEMINI else [])
+    return ((result if 'claude' in ENABLED else []) +
+            (native_sessions.models() if MULTI and 'codex' in ENABLED else []) +
+            (gemini_models() if GEMINI else []))
 
 
 def codex_session_id(item):
@@ -553,9 +558,11 @@ def snapshot():
     signed_out = bool(GEMINI and GEMINI_ACCOUNT is not None and GEMINI_ACCOUNT.usage.get('signedOut'))
     gemini = {'id': 'gemini', 'name': 'Gemini · 待登录', 'ready': False, 'status': 'signed_out'} if signed_out else \
         {'id': 'gemini', 'name': 'Gemini', 'ready': GEMINI}
+    providers = [{'id': 'claude', 'name': 'Claude Code', 'ready': True},
+                 {'id': 'codex', 'name': 'Codex', 'ready': MULTI}, gemini]
     return {'image_paste': True, 'file_attachments': True, 'attachment_schema': 1, 'shared_project_exports': 1, 'message_image_exports': 1, 'provider': 'multi' if MULTI else 'claude', 'device': CONFIG['device_name'], 'online': True, 'can_manage_projects': MULTI,
-            'providers': [{'id': 'claude', 'name': 'Claude Code', 'ready': True}, {'id': 'codex', 'name': 'Codex', 'ready': MULTI},
-                          gemini], 'projects': list(projects.values()),
+            'providers': [p for p in providers if p['id'] in ENABLED],
+            'projects': [p for p in projects.values() if p['provider'] in ENABLED],
             **({'relays': RELAYS.listing()} if RELAYS.items else {})}
 
 
@@ -584,6 +591,7 @@ def refresh_native():
                 row['codex_queue_available'] = supported
     if GEMINI:
         found += native_sessions.gemini_discover()
+    found = [row for row in found if row['provider'] in ENABLED]
     with LOCK:
         if STATE.get('excluded_threads'):
             queue_recovery.backup_file(STATE_FILE)
@@ -808,14 +816,14 @@ def preread_worker():
 def account_monitor():
     while True:
         # One provider's failure must not stop usage updates for the others.
-        for account in (ACCOUNT, GEMINI_ACCOUNT, CODEX_ACCOUNT):
+        for account in (ACCOUNT if 'claude' in ENABLED else None, GEMINI_ACCOUNT, CODEX_ACCOUNT):
             if account is None:
                 continue
             try:
                 account.refresh()
             except Exception as exc:
                 print('Usage refresh failed:', type(exc).__name__, flush=True)
-        if MULTI:
+        if CODEX_ACCOUNT is not None:
             try:
                 native_sessions.refresh_codex_models()
             except Exception as exc:
@@ -3273,7 +3281,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {'error': str(exc)})
             except codex_native.CodexRpcError as exc:
                 return self.send_json(502, {'error': str(exc)})
-        if MULTI and url.path == '/models':
+        if CODEX_ACCOUNT is not None and url.path == '/models':
             native_sessions.refresh_codex_models()
         data = None
         with LOCK:
@@ -3282,7 +3290,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == '/models':
                 data = {'models': model_catalog()}
             elif url.path == '/usage':
-                usage = {'claude': ACCOUNT.usage}
+                usage = {'claude': ACCOUNT.usage} if 'claude' in ENABLED else {}
                 if CODEX_ACCOUNT is not None:
                     usage['codex'] = CODEX_ACCOUNT.usage
                 if GEMINI_ACCOUNT is not None:
@@ -3421,8 +3429,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(202, response)
 
 
-if __name__ == '__main__':
-    os.umask(0o077)
+def start_workers():
     fail_interrupted_jobs()
     refresh_native()
     if MULTI:
@@ -3433,5 +3440,10 @@ if __name__ == '__main__':
     threading.Thread(target=account_monitor, daemon=True).start()
     for _ in range(MAX_WORKERS):
         threading.Thread(target=worker, daemon=True).start()
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    start_workers()
     RELAYS.start()
     BridgeHTTPServer(('127.0.0.1', CONFIG.get('port', 18998)), Handler).serve_forever()

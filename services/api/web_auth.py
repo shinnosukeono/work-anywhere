@@ -3,7 +3,7 @@
 import json
 import sqlite3
 
-from login_page import LOGIN_HTML
+from login_page import login_html
 from web_sessions import BROWSER_COOKIE, cookie_token, session_cookie
 
 LOGOUT_HTML = '''<button type="button" id="signOut" style="min-height:44px;padding:10px 20px">退出登录</button>
@@ -35,7 +35,7 @@ class WebAuthMixin:
                     self._write_body(303, "text/plain", b"", extra_headers=[
                         ("Location", "/"), ("Set-Cookie", BROWSER_COOKIE)])
                 else:
-                    self._write_body(200, "text/html; charset=utf-8", LOGIN_HTML.encode("utf-8"),
+                    self._write_body(200, "text/html; charset=utf-8", login_html().encode("utf-8"),
                                      extra_headers=[("X-Frame-Options", "DENY"),
                                                     ("Referrer-Policy", "no-referrer"),
                                                     ("Set-Cookie", BROWSER_COOKIE)])
