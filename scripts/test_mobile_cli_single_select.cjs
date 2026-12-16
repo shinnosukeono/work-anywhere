@@ -58,11 +58,11 @@ const listing=(machine,desktop,claude=true)=>({provider:'multi',...(desktop?{des
  assert.deepEqual(await held(page),['217'],'only the machine on screen is read into the list');
  assert.ok((await titles(page)).every(t=>!t.includes('可多选')),'no 可多选 on the CLI\'s buttons');
 
- // Rows look as they did: in a project group the title alone (the tool's icon before it), no project line and no machine.
+ // In a CLI project group the agent avatar precedes a single title, without a project or machine line.
  await page.locator('#projects .project summary').first().click();
  const row=page.locator(`#projects .project .thread[data-thread-id="${id(1)}"]`);
- assert.deepEqual(await row.evaluate(b=>({context:!!b.querySelector('.thread-project'),device:!!b.querySelector('.thread-device'),icon:!!b.querySelector('.thread-title .thread-provider'),title:b.querySelector('.thread-title').textContent})),
-  {context:false,device:false,icon:true,title:'Claude on 217'},'a CLI row as before 190ee17');
+ assert.deepEqual(await row.evaluate(b=>({context:!!b.querySelector('.thread-project'),device:!!b.querySelector('.thread-device'),icon:b.firstElementChild.matches('.thread-provider[data-provider=claude]'),title:b.querySelector('.thread-title').textContent})),
+  {context:false,device:false,icon:true,title:'Claude on 217'},'the avatar sits beside the CLI title');
 
  // A second tool switches: only it is pressed and listed, and it is remembered (the desktop page's list is left alone).
  await page.locator('#providerSwitch button[data-provider="codex"]').click();

@@ -155,15 +155,18 @@
     .thread-name{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:3px;flex:1;min-width:0}
     .thread-title{grid-column:1;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
     .thread-meta{grid-column:2;display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.4;color:var(--muted);white-space:nowrap}
-    .thread.active .thread-meta,.thread.active .thread-project,.thread.active .thread-provider{color:inherit}
+    .thread.active .thread-meta,.thread.active .thread-project{color:inherit}
     .thread.active .thread-title{font-weight:500}
     .thread-archived{padding:0 7px;border-radius:999px;background:var(--surface-strong);color:var(--ink-2);font-size:11px;line-height:18px}
     .thread.archived .thread-title{color:var(--muted)}
     .thread-project{grid-column:1/-1;display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;color:var(--muted);letter-spacing:.01em}
-    .thread-provider{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--ink-2)}
-    .thread-provider svg{width:13px;height:13px;flex:none}
-    .thread-provider[data-provider="gemini"] svg{color:var(--prov-gemini)}
-    .thread-provider[data-provider="claude"] svg{color:var(--prov-claude)}
+    /* Keep the brand artwork on a light disc across all sidebar themes. */
+    .thread-provider{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:#fff;color:#525965;overflow:hidden}
+    .project .thread-provider{width:22px;height:22px}
+    .thread-provider svg{width:76%;height:76%}
+    .thread-provider[data-provider="codex"] svg{width:100%;height:100%}
+    .thread-project .thread-time{flex:none;margin-left:auto;white-space:nowrap}
+    .thread-title:last-child{grid-column:1/-1}
     .thread-project-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
     .thread-device-sep{flex:none;opacity:.65}
     .thread-device{flex:none;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -588,7 +591,7 @@
     @keyframes fade-in{from{opacity:0}to{opacity:1}}
     @media(prefers-reduced-motion:reduce){.model-menu,.model-backdrop,.project-menu{animation:none}.project.swiping>summary{transition:none}}
     .compose-error.send-failure{display:block;width:calc(100% - 32px);margin:0 16px 10px;text-align:left}
-    .compose-error{font-size:12px;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:16px;padding:10px 14px;margin:0 0 8px;line-height:1.55}.new-tool{margin:0}#newError{margin:14px 0 0}.cli-mode:not(.desktop-multi) #refresh,.cli-mode:not(.desktop-multi) .side-foot{display:none!important}.status.retry{cursor:pointer;text-decoration:underline;text-underline-offset:3px}.thread-title>.thread-provider{margin-right:6px;vertical-align:-2px}
+    .compose-error{font-size:12px;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:16px;padding:10px 14px;margin:0 0 8px;line-height:1.55}.new-tool{margin:0}#newError{margin:14px 0 0}.cli-mode:not(.desktop-multi) #refresh,.cli-mode:not(.desktop-multi) .side-foot{display:none!important}.status.retry{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 
     .brand-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.brand-row .brand{flex:0 0 auto;min-width:0;white-space:nowrap}.brand-row .settings-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:10px;margin-left:auto}.brand-row .settings-button span{display:none}
 
@@ -1615,10 +1618,6 @@ html.file-preview-resizing iframe{pointer-events:none}
     @media(hover:none),(pointer:coarse){.project-section-btn{opacity:1;pointer-events:auto;width:36px;min-height:40px}.sidebar-section-heading button{min-height:40px}}
 </style>
 <style>
-    .thread[data-tool="gemini"]{--tool-bar:#3478ed}
-    .thread[data-tool="codex"]{--tool-bar:#8993a3}
-    .thread[data-tool="claude"]{--tool-bar:#f18332}
-    .thread[data-tool]::before{content:"";display:block;flex:0 0 4px;align-self:stretch;min-height:18px;border-radius:4px;background:var(--tool-bar);pointer-events:none}
 #history[data-tool="gemini"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202c1.2%206%204%208.8%2010%2010-6%201.2-8.8%204-10%2010-1.2-6-4-8.8-10-10%206-1.2%208.8-4%2010-10Z%22%2F%3E%3C%2Fsvg%3E")}
 #history[data-tool="codex"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m8%207-5%205%205%205m8-10%205%205-5%205M14%204l-4%2016%22%2F%3E%3C%2Fsvg%3E")}
 #history[data-tool="claude"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202v20M2%2012h20M5%205l14%2014M5%2019%2019%205M8%203l8%2018M3%208l18%208M3%2016l18-8M8%2021%2016%203%22%2F%3E%3C%2Fsvg%3E")}
@@ -1862,6 +1861,53 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
 </style>
 </head>
 <body>
+<!-- Agent logos from https://github.com/lobehub/lobe-icons (packages/static-svg/icons/*-color.svg)
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+  <defs>
+    <linearGradient gradientUnits="userSpaceOnUse" id="agent-codex" x1="12" x2="12" y1="3" y2="21"><stop stop-color="#B1A7FF"/><stop offset=".5" stop-color="#7A9DFF"/><stop offset="1" stop-color="#3941FF"/></linearGradient>
+    <symbol id="thread-logo-codex" viewBox="0 0 24 24">
+      <path d="M19.503 0H4.496A4.496 4.496 0 000 4.496v15.007A4.496 4.496 0 004.496 24h15.007A4.496 4.496 0 0024 19.503V4.496A4.496 4.496 0 0019.503 0z" fill="#fff"/>
+      <path d="M9.064 3.344a4.578 4.578 0 012.285-.312c1 .115 1.891.54 2.673 1.275.01.01.024.017.037.021a.09.09 0 00.043 0 4.55 4.55 0 013.046.275l.047.022.116.057a4.581 4.581 0 012.188 2.399c.209.51.313 1.041.315 1.595a4.24 4.24 0 01-.134 1.223.123.123 0 00.03.115c.594.607.988 1.33 1.183 2.17.289 1.425-.007 2.71-.887 3.854l-.136.166a4.548 4.548 0 01-2.201 1.388.123.123 0 00-.081.076c-.191.551-.383 1.023-.74 1.494-.9 1.187-2.222 1.846-3.711 1.838-1.187-.006-2.239-.44-3.157-1.302a.107.107 0 00-.105-.024c-.388.125-.78.143-1.204.138a4.441 4.441 0 01-1.945-.466 4.544 4.544 0 01-1.61-1.335c-.152-.202-.303-.392-.414-.617a5.81 5.81 0 01-.37-.961 4.582 4.582 0 01-.014-2.298.124.124 0 00.006-.056.085.085 0 00-.027-.048 4.467 4.467 0 01-1.034-1.651 3.896 3.896 0 01-.251-1.192 5.189 5.189 0 01.141-1.6c.337-1.112.982-1.985 1.933-2.618.212-.141.413-.251.601-.33.215-.089.43-.164.646-.227a.098.098 0 00.065-.066 4.51 4.51 0 01.829-1.615 4.535 4.535 0 011.837-1.388zm3.482 10.565a.637.637 0 000 1.272h3.636a.637.637 0 100-1.272h-3.636zM8.462 9.23a.637.637 0 00-1.106.631l1.272 2.224-1.266 2.136a.636.636 0 101.095.649l1.454-2.455a.636.636 0 00.005-.64L8.462 9.23z" fill="url(#agent-codex)"/>
+    </symbol>
+    <symbol id="thread-logo-claude" viewBox="0 0 24 24">
+      <path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" fill="#D97757" fill-rule="nonzero"/>
+    </symbol>
+    <linearGradient gradientUnits="userSpaceOnUse" id="agent-gemini-0" x1="7" x2="11" y1="15.5" y2="12"><stop stop-color="#08B962"/><stop offset="1" stop-color="#08B962" stop-opacity="0"/></linearGradient>
+    <linearGradient gradientUnits="userSpaceOnUse" id="agent-gemini-1" x1="8" x2="11.5" y1="5.5" y2="11"><stop stop-color="#F94543"/><stop offset="1" stop-color="#F94543" stop-opacity="0"/></linearGradient>
+    <linearGradient gradientUnits="userSpaceOnUse" id="agent-gemini-2" x1="3.5" x2="17.5" y1="13.5" y2="12"><stop stop-color="#FABC12"/><stop offset=".46" stop-color="#FABC12" stop-opacity="0"/></linearGradient>
+    <symbol id="thread-logo-gemini" viewBox="0 0 24 24">
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="#3186FF"/>
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#agent-gemini-0)"/>
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#agent-gemini-1)"/>
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#agent-gemini-2)"/>
+    </symbol>
+    <symbol id="thread-logo-unknown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m5 6 6 6-6 6m8-1h6"/>
+    </symbol>
+  </defs>
+</svg>
 <div class="rp-backdrop" aria-hidden="true">
   <svg class="rp-bamboo" viewBox="0 0 240 200" fill="none">
     <path d="M228 -4C198 34 166 72 126 116" stroke="#6c8961" stroke-width="4" stroke-linecap="round"/>
@@ -4606,28 +4652,48 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     }
   }
   const archivedSuffix=' · 已归档';
-  // The tool that ran a session, as a small labelled icon.
-  function providerBadge(project,thread){
-    const provider=thread.provider,brand=document.createElement('span');
-    brand.className='thread-provider';brand.dataset.provider=provider;brand.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(providerIcons[provider]||'')+'</svg>';
-    brand.title=providerNames[provider]||'后端身份待确认';brand.setAttribute('aria-label',brand.title);brand.setAttribute('role','img');return brand;
+  function providerBadge(provider){
+    const brand=document.createElement('span');
+    brand.className='thread-provider';brand.dataset.provider=provider;
+    brand.title=providerNames[provider]||'后端身份待确认';
+    brand.setAttribute('role','img');brand.setAttribute('aria-label',brand.title);
+    brand.innerHTML='<svg aria-hidden="true" focusable="false"><use href="#thread-logo-'+provider+'"/></svg>';
+    return brand;
   }
-  function threadButton(project,thread,showProject=false,toolIcon=false,time=activityTime(thread)){
+  function threadButton(project,thread,showProject=false,time=activityTime(thread)){
     const button=document.createElement('button'),name=document.createElement('span'),archived=(thread.title||'').endsWith(archivedSuffix);
     const pinKey=threadPinKey(thread,project),pinned=Boolean(pinKey&&pinnedThreads.has(pinKey));
     button.dataset.sourceMachine=sourceMachineId(project,thread);
-    const rowTool=thread.provider||project?.provider;
-    if(Object.hasOwn(providerNames,rowTool))button.dataset.tool=rowTool;
+    const rowTool=thread.provider||project?.provider||workspaceProvider;
+    const knownTool=Object.hasOwn(providerNames,rowTool);
+    const avatar=providerBadge(knownTool?rowTool:'unknown');
+    if(knownTool)button.dataset.tool=rowTool;
+    button.setAttribute('aria-description',avatar.title);
     const splitMatch=openPaneTargets().some(target=>target.id===thread.id&&button.dataset.sourceMachine===normalizeSourceMachine(target.machine));
     button.type='button';button.dataset.threadId=thread.id;if(pinKey)button.dataset.pinKey=pinKey;button.className='thread'+(thread.id===selectedThread?.id&&button.dataset.sourceMachine===normalizeSourceMachine(currentMachine)?' active':'')+(splitMatch?' split-active':'')+(isRunning(thread)?' running':'')+(archived?' archived':'')+(pinned?' pinned':'');
-    // The CLI workspace's rows as they were: the project line only where asked (lists across projects), the tool's icon
-    // before the title in a folder (toolIcon). The desktop workspace's rows always name the tool, project and machine.
     const cli=cliBridge(),withContext=!cli||showProject&&!thread.plain_chat&&!project?.plain_chat;
-    name.className='thread-name';if(withContext){const context=document.createElement('span'),projectLabel=document.createElement('span'),devName=cli?'':threadMachineLabel(project,thread),projText=(thread.plain_chat||project?.plain_chat)?'普通会话':(project?.name||'');context.className='thread-project';projectLabel.className='thread-project-name';projectLabel.textContent=projText;context.append(providerBadge(project,thread),projectLabel);if(devName){const sep=document.createElement('span'),dev=document.createElement('span');sep.className='thread-device-sep';sep.textContent='·';dev.className='thread-device';dev.textContent=devName;context.append(sep,dev)}name.append(context)}const title=document.createElement('span');title.className='thread-title';title.textContent=archived?thread.title.slice(0,-archivedSuffix.length):thread.title;if(cli&&toolIcon)title.prepend(providerBadge(project,thread));name.append(title);
+    name.className='thread-name';
+    const context=withContext?document.createElement('span'):null;
+    if(context){
+      const projectLabel=document.createElement('span');
+      context.className='thread-project';projectLabel.className='thread-project-name';
+      projectLabel.textContent=(thread.plain_chat||project?.plain_chat)?'普通会话':(project?.name||'');
+      context.append(projectLabel);
+      const devName=cli?'':threadMachineLabel(project,thread);
+      if(devName){
+        const sep=document.createElement('span'),dev=document.createElement('span');
+        sep.className='thread-device-sep';sep.textContent='·';dev.className='thread-device';dev.textContent=devName;
+        context.append(sep,dev);
+      }
+      name.append(context);
+    }
+    const title=document.createElement('span');title.className='thread-title';
+    title.textContent=archived?thread.title.slice(0,-archivedSuffix.length):thread.title;
+    name.append(title);
     const meta=document.createElement('span');meta.className='thread-meta';let state='';
     if(splitMatch){const st=document.createElement('span');st.className='thread-split-tag';st.textContent='分屏';meta.append(st)}
     if(pinned){const pin=document.createElement('span');pin.className='thread-pin-badge';pin.title='已置顶';pin.setAttribute('aria-hidden','true');pin.innerHTML=pinIconSvg;meta.append(pin)}
-    if(time){const stamp=document.createElement('span');stamp.className='thread-time';stamp.dataset.time=String(time);stamp.textContent=relativeTime(time);meta.append(stamp)}
+    if(time){const stamp=document.createElement('span');stamp.className='thread-time';stamp.dataset.time=String(time);stamp.textContent=relativeTime(time);(context||meta).append(stamp)}
     if(archived){const tag=document.createElement('span');tag.className='thread-archived';tag.textContent='已归档';meta.append(tag)}
     const mId=thread._machine??project?._machine??currentMachine,awaitingReply=awaitsAnswer(thread.id,mId),formNews=hasPendingForm(thread.id,mId);
     const running=isRunning(thread);
@@ -4643,7 +4709,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       meta.append(label);
       if(priority)state='，'+priority;
     }
-    if(meta.childNodes.length)name.append(meta);button.append(name);
+    if(meta.childNodes.length)name.append(meta);button.append(avatar,name);
     button.title=executing?thread.title+' · 运行中':thread.title;
     if(formNews||(!isRunning(thread)&&isThreadUnread(thread.id,mId))){const dot=document.createElement('span');dot.className='done-dot';dot.textContent='1';dot.title=formNews?'有新消息':'任务已结束，尚未查看';button.append(dot);state='，'+dot.title}
     button.setAttribute('aria-label',thread.title+(pinned?'，已置顶':'')+state);
@@ -4834,8 +4900,8 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   }
   // A redraw outside loadProjects() leaves the list fingerprint behind, so the next list redraws as well.
   function redrawArchive(){projectFingerprint='';renderSidebar();syncPinButton()}
-  function projectThreadRow(project,thread,toolIcon=false){
-    const row=document.createElement('div'),button=threadButton(project,thread,false,toolIcon);
+  function projectThreadRow(project,thread){
+    const row=document.createElement('div'),button=threadButton(project,thread);
     const key=threadPinKey(thread,project),pinned=Boolean(key&&pinnedThreads.has(key));
     row.className='thread-item'+(pinned?' pinned':'');row.dataset.threadId=thread.id;if(key)row.dataset.pinKey=key;
     const pinBtn=document.createElement('button');pinBtn.type='button';pinBtn.className='thread-pin-btn';
@@ -4847,8 +4913,8 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   }
   function populateProjectGroup(group,project){
     if(group._populated)return;group._populated=true;
-    // A folder group's cards open each session with its own project, and show the tool instead of the project name.
-    const card=thread=>project.owners?projectThreadRow(project.owners.get(thread.id),thread,true):projectThreadRow(project,thread,false);
+    // Resolve the owner for each session in a folder shared by several agents.
+    const card=thread=>projectThreadRow(project.owners?.get(thread.id)||project,thread);
     const threads=project.threads.slice().sort((a,b)=>{const pa=isThreadPinned(a,project.owners?.get(a.id)||project)?1:0,pb=isThreadPinned(b,project.owners?.get(b.id)||project)?1:0;return pb-pa||byRecent(a,b)});
     const limit=expandedProjects.has(project.id)||threads.findIndex(thread=>thread.id===selectedThread?.id)>=groupPreview?threads.length:groupPreview;
     const frag=document.createDocumentFragment();
@@ -6057,7 +6123,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     $('activityTitle').textContent='近期会话';
     const list=$('activityItems');list.replaceChildren();
     for(const {project,thread} of items){
-      const button=threadButton(project,thread,true,false,lastMessageTime(thread));
+      const button=threadButton(project,thread,true,lastMessageTime(thread));
       const label=button.querySelector('.task-label');
       const mId=thread._machine??project?._machine??currentMachine;
       const activityState=label?.textContent||(!isRunning(thread)&&isThreadUnread(thread.id,mId)?'已完成':'');
