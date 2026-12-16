@@ -23,9 +23,6 @@ def identity_key(item, default_provider='claude'):
             store = 'cli'
         elif '/antigravity/conversations/' in path:
             store = 'desktop'
-    if provider == 'gemini' and store is None and not item.get('imported') and not item.get('desktop_only'):
-        # Bridge-created Gemini conversations are created by our CLI runner.
-        store = 'cli'
     return (item.get('account_id'), item.get('machine_id'), provider,
             item.get('native_id') or item['id'], store)
 
