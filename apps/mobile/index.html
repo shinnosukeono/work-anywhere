@@ -1608,6 +1608,17 @@ html.file-preview-resizing iframe{pointer-events:none}
     .project-section-btn{flex:none;border:0;background:transparent;color:var(--muted);padding:3px;width:28px;min-height:28px;font-size:18px;opacity:0;pointer-events:none}
     .project>summary:hover .project-section-btn,.project>summary:focus-within .project-section-btn{opacity:1;pointer-events:auto}
     .project-section-label{font-size:10px;color:var(--muted);max-width:65px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    /* Reserve the first line for the project name and actions; source/time never squeeze it to zero. */
+    .project>summary{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto auto;column-gap:4px;row-gap:2px}
+    .project>summary:before{grid-column:1;grid-row:1}
+    .project>summary>.project-name{grid-column:2;grid-row:1}
+    .project>summary>.project-pin-btn{grid-column:3;grid-row:1}
+    .project>summary>.project-section-btn{grid-column:4;grid-row:1}
+    .project>summary>.project-count{grid-column:5;grid-row:1}
+    .project>summary>.project-device{grid-column:2;grid-row:2;max-width:100%}
+    .project>summary>.project-time{grid-column:3/6;grid-row:2;text-align:right}
+    .project>summary>.project-archive{grid-column:3/6;grid-row:2;justify-self:end}
+    .project>summary>.project-section-label{grid-column:2/6;grid-row:3;max-width:100%}
     #sidebarSectionDialog{max-width:min(420px,calc(100vw - 32px));width:100%;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
     #sidebarSectionDialog form{display:block}#sidebarSectionDialog h2{font-size:18px;margin:0 0 12px}#sidebarSectionDialog label{display:block;font-size:14px}#sidebarSectionDialog label[hidden]{display:none}
     #sidebarSectionDialog input,#sidebarSectionDialog select{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:10px}
@@ -4685,7 +4696,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   const sidebarDialog=document.createElement('dialog');sidebarDialog.id='sidebarSectionDialog';sidebarDialog.setAttribute('aria-labelledby','sidebarSectionTitle');
   sidebarDialog.innerHTML='<form><h2 id="sidebarSectionTitle"></h2><p id="sidebarSectionHint"></p><label id="sidebarNameLabel">分区名称<input id="sidebarSectionName" maxlength="80" autocomplete="off"></label><label id="sidebarMoveLabel">目标分区<select id="sidebarSectionTarget"></select></label><p id="sidebarSectionError" role="alert"></p><div class="sidebar-dialog-actions"><button type="button" id="sidebarSectionCancel">取消</button><button type="submit" id="sidebarSectionSave">保存</button></div></form>';
   document.body.append(sidebarDialog);let sidebarEdit=null;
-  function resetSidebar(){sidebarEpoch++;sidebarState=null;sidebarUser='';sidebarReadAt=0;sidebarBusy=false;sidebarReadBusy=false;openProjects.clear();if(sidebarDialog.open)sidebarDialog.close()}
+  function resetSidebar(){sidebarEpoch++;sidebarState=null;sidebarUser='';sidebarReadAt=0;sidebarBusy=false;sidebarReadBusy=false;$('projects').removeAttribute('aria-busy');openProjects.clear();if(sidebarDialog.open)sidebarDialog.close()}
   function acceptSidebar(data,user){
     if(user!==accountPreferencesUser||data?.user!==user||!Number.isInteger(data.revision)||!Array.isArray(data.sections)||!data.projects||!Array.isArray(data.open_projects))return false;
     if(sidebarUser===user&&sidebarState&&data.revision<sidebarState.revision)return false;
@@ -4701,7 +4712,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     const user=accountPreferencesUser,epoch=sidebarEpoch;
     if(sidebarBusy)throw new Error('正在保存另一项分类，请稍后再试');
     if(!sidebarState||sidebarUser!==user){void syncSidebar(true);throw new Error('侧栏分类尚未同步，请稍后重试')}
-    sidebarBusy=true;
+    sidebarBusy=true;$('projects').setAttribute('aria-busy','true');
     try{
       const data=await api('/api/sidebar',{machine:null,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expected_user:user,revision:sidebarState.revision,operation}),signal:AbortSignal.timeout?.(15000)});
       if(epoch!==sidebarEpoch||user!==accountPreferencesUser)throw new Error('账号已变化，请重新核对');
@@ -4710,7 +4721,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     }catch(error){
       if(epoch===sidebarEpoch&&error.status===409&&acceptSidebar(error.data,user))redrawArchive();
       if(epoch===sidebarEpoch)sidebarReadAt=0;throw error;
-    }finally{if(epoch===sidebarEpoch)sidebarBusy=false}
+    }finally{if(epoch===sidebarEpoch){sidebarBusy=false;$('projects').removeAttribute('aria-busy')}}
   }
   function sectionAction(label,action){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',label);b.onclick=e=>{e.stopPropagation();e.preventDefault();action()};return b}
   function openSectionEditor(action,item){

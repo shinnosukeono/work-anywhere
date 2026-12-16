@@ -14,12 +14,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    await context.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};localStorage.setItem('workanywhere-provider','codex')});
    const page=await context.newPage(),errors=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin);await page.locator('details.project').first().waitFor();
+   for(const row of await page.locator('details.project > summary').all()){const name=await row.locator('.project-name').boundingBox();assert(name.width>=80,'project name must retain readable width')}
+
    const dialog=page.locator('#sidebarSectionDialog');
    async function create(name){await page.getByRole('button',{name:'创建分区',exact:true}).click();await page.locator('#sidebarSectionName').fill(name);await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'})}
    async function move(name,id){const row=page.locator('details.project').filter({has:page.locator('summary .project-name',{hasText:name})});if(width===1280)await row.locator('summary').hover();await page.getByRole('button',{name:'项目分区：'+name,exact:true}).click();await page.locator('#sidebarSectionTarget').selectOption(id);await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'})}
    const label='Research '+width;await create(label);let state=(await command('state')).state;const id=state.sections.find(s=>s.name===label).id;
    await move('One',id);await move('Two',id);const section=page.locator('.sidebar-section[data-section-id="'+id+'"]');assert.equal(await section.locator('details.project').count(),2);
-   const one=section.locator('details.project').filter({hasText:'One'});if(await one.getAttribute('open')===null)await one.locator('summary').click();await page.waitForFunction(()=>document.querySelector('.sidebar-section details.project')?.open);
+   const one=section.locator('details.project').filter({hasText:'One'});if(await one.getAttribute('open')===null)await one.locator('summary').click();await page.waitForFunction(()=>document.querySelector('.sidebar-section details.project')?.open&&document.getElementById('projects').getAttribute('aria-busy')!=='true');
    await page.getByRole('button',{name:'收起分区：'+label,exact:true}).click();await page.getByRole('button',{name:'展开分区：'+label,exact:true}).waitFor();assert.equal(await section.locator('details.project').count(),0);
    await page.reload();await page.getByRole('button',{name:'展开分区：'+label,exact:true}).waitFor();await page.getByRole('button',{name:'展开分区：'+label,exact:true}).click();await section.locator('details.project').first().waitFor();
    assert.equal(await section.locator('details.project[open]').count(),1,'project open state survives independent section folding/reload');
