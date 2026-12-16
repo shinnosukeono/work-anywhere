@@ -325,8 +325,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         assert.equal(await bar.getAttribute('aria-orientation'),'horizontal');
         assert.equal(top.x,bottom.x);
         assert.equal(top.width,bottom.width);
-        assert.equal(top.y,0);
-        assert.equal(sep.y,top.height);
+        assert.equal(top.y,(await page.locator('.pane-tabs').boundingBox()).height);
+        assert.equal(sep.y,top.y+top.height);
         assert.equal(sep.width,top.width);
         assert.equal(bottom.y,sep.y+sep.height);
         assert(Math.abs(bottom.y+bottom.height-page.viewportSize().height)<0.1);
@@ -502,6 +502,61 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await ctx.close();
     }
 
+    // Every layout operation is reachable with mouse clicks and visible text.
+    {
+      const {ctx,page,errors}=await openPage({width:1440,height:1000});
+      const group=page.locator('#projects details.project').first();
+      await group.locator('> summary').click();
+      await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
+      await page.fill('#reply','GUI primary draft');
+      await chooseLayout(page,'columns');
+      const toolbar=page.getByRole('group',{name:'分屏操作'});
+      assert(await toolbar.isVisible());
+      assert.deepEqual(await toolbar.locator('button').allTextContents(),['右侧拆分','下方拆分','换方向','放大','交换','均分','关闭窗格','退出分屏']);
+      assert(await page.locator('#splitToggle span').isVisible(),'split button keeps its text label');
+      await page.locator('#splitEmptyPicks .split-pick',{hasText:'Secondary thread'}).click();
+      const second=page.frameLocator('#splitWindow');
+      await second.locator('#reply').fill('GUI secondary draft');
+      const frame=await (await page.locator('#splitWindow').elementHandle()).contentFrame();
+      await toolbar.getByRole('button',{name:'向下拆分当前窗格',exact:true}).click();
+      const thirdPane=page.locator('.tile-pane:not(#primaryPane):not(#splitPane)');
+      await thirdPane.locator('.split-pick',{hasText:'Third thread'}).click();
+      const third=await (await thirdPane.locator('iframe').elementHandle()).contentFrame();
+      await third.locator('#reply').fill('GUI third draft');
+      const before=await thirdPane.boundingBox();
+      await toolbar.getByRole('button',{name:'放大当前窗格',exact:true}).click();
+      assert.equal(await page.locator('.tile-pane:visible').count(),1);
+      await toolbar.getByRole('button',{name:'还原布局',exact:true}).click();
+      assert.equal(await page.locator('.tile-pane:visible').count(),3);
+      await toolbar.getByRole('button',{name:'交换相邻窗格',exact:true}).click();
+      assert((await thirdPane.boundingBox()).y<before.y);
+      await toolbar.getByRole('button',{name:'均分所有窗格',exact:true}).click();
+      assert(!frame.isDetached()&&!third.isDetached());
+      await page.locator('.pane-tab-row .pane-tab').first().click();
+      assert.equal(await page.evaluate(()=>activePane),'primary');
+      await toolbar.getByRole('button',{name:'切换当前区域的分屏方向',exact:true}).click();
+      assert.equal(await page.locator('#splitResizer').getAttribute('aria-orientation'),'horizontal');
+      await toolbar.getByRole('button',{name:'切换当前区域的分屏方向',exact:true}).click();
+      await page.setViewportSize({width:915,height:768});
+      for(const button of await toolbar.locator('button').all()){
+        const rect=await button.boundingBox();assert(rect.x>=0&&rect.x+rect.width<=915,'toolbar button is visible without horizontal scrolling');
+      }
+      if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/gui-buttons-915.png',animations:'disabled'});
+      await page.setViewportSize({width:1440,height:1000});
+      for(const theme of ['gemini-light','gemini-dark']){
+        await page.evaluate(theme=>applyTheme(theme),theme);
+        if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/gui-buttons-'+theme+'.png',animations:'disabled'});
+      }
+      await page.locator('.pane-tab-row .pane-tab').filter({hasText:'Third thread'}).click();
+      await toolbar.getByRole('button',{name:'关闭当前窗格',exact:true}).click();
+      assert(third.isDetached());assert(!frame.isDetached());
+      assert.equal(await page.inputValue('#reply'),'GUI primary draft');
+      assert.equal(await second.locator('#reply').inputValue(),'GUI secondary draft');
+      await toolbar.getByRole('button',{name:'退出分屏',exact:true}).click();
+      assert(!await toolbar.isVisible());assert.equal(await page.locator('.pane-window').count(),0);
+      assert.deepEqual(errors,[]);await ctx.close();
+    }
+
     // A mixed tree keeps each conversation alive while splitting, resizing,
     // zooming, swapping, restoring and removing neighboring leaves.
     {
@@ -549,7 +604,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       assert.equal(await page.locator('.tile-pane:visible').count(),3);
       // Add a fourth pane to the left branch, then send only from that pane.
       await page.locator('#reply').click();
-      await page.locator('#splitToggle').click();await page.locator('[data-pane-action="add-rows"]').click();
+      await page.locator('#splitToggle').click();await page.locator('#splitMenu [data-pane-action="add-rows"]').click();
       const fourthPane=page.locator('.tile-pane:not(#primaryPane):not(#splitPane)').last();
       await fourthPane.locator('.split-pick',{hasText:'Fourth thread'}).click();
       const fourthFrame=await (await fourthPane.locator('iframe').elementHandle()).contentFrame();
@@ -585,7 +640,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/nested-'+theme+'.png',animations:'disabled'});
       }
       // Closing the primary leaf expands its sibling without reloading it.
-      await page.locator('#reply').click();await page.locator('#splitToggle').click();await page.locator('[data-pane-action="close"]').click();
+      await page.locator('#reply').click();await page.locator('#splitToggle').click();await page.locator('#splitMenu [data-pane-action="close"]').click();
       assert(!await page.locator('#primaryPane').isVisible());assert(!fourthFrame.isDetached());
       assert.equal(await fourthFrame.locator('#reply').inputValue(),'fourth remains');
       assert.equal(await page.locator('.tile-pane:visible').count(),3);
@@ -615,7 +670,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.evaluate(()=>{setActivePane('primary');splitActivePane('rows');setActivePane('split');splitActivePane('rows');setActivePane('primary');splitActivePane('rows');setActivePane('split');splitActivePane('rows')});
       assert.equal(await page.locator('.tile-pane:visible').count(),6);
       await page.locator('#splitToggle').click();
-      assert(await page.locator('[data-pane-action="add-rows"]').isDisabled());
+      assert(await page.locator('#splitMenu [data-pane-action="add-rows"]').isDisabled());
       await page.keyboard.press('Escape');
       await page.evaluate(()=>splitActivePane('rows'));
       assert.equal(await page.locator('.tile-pane:visible').count(),6);

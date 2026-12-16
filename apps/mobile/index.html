@@ -1641,8 +1641,8 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
 #splitToggle:after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg);margin-left:2px}
 #splitToggle[aria-expanded="true"],.split-open #splitToggle{color:var(--on-accent-soft);background:var(--accent-soft)}
 #splitToggle[aria-expanded="true"]:after{transform:translateY(1px) rotate(225deg)}
-.split-open #splitToggle span{display:none}
-.split-open #splitToggle{padding:0 7px;gap:2px}
+.split-open #splitToggle span{display:inline}
+.split-open #splitToggle{padding:0 9px;gap:4px}
 #splitMenu{max-height:calc(100dvh - 16px);overflow:auto}
 #splitMenu button{gap:10px;padding:10px 12px;min-height:44px}
 #splitMenu button[hidden]{display:none}
@@ -1681,7 +1681,22 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
 .tile-pane:not(.connected)>.chat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px}
 .tile-empty{margin:auto;overflow:auto;padding:16px;max-width:min(410px,100%)}
 .shell.resizing .pane-window{pointer-events:none}
-.pane-tabs{position:absolute;inset:0 0 auto;height:36px;display:flex;align-items:center;gap:4px;padding:3px 8px;overflow:auto;background:var(--surface);border-bottom:1px solid var(--line)}
+.pane-tabs{position:absolute;inset:0 0 auto;height:80px;display:flex;flex-direction:column;background:var(--surface);border-bottom:1px solid var(--line)}
+.pane-tab-row{height:36px;flex:none;display:flex;align-items:center;gap:4px;padding:3px 8px;overflow-x:auto;scrollbar-width:thin}
+.pane-actions{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:4px 8px;background:var(--bg);overflow-x:auto;scrollbar-width:thin}
+.pane-action{flex:none;min-height:36px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-2);font-size:12px;white-space:nowrap}
+.pane-action:hover:not(:disabled){background:var(--surface-hover);color:var(--ink)}
+.pane-action[data-pane-action^="add-"]{color:var(--on-accent-soft);background:var(--accent-soft)}
+.pane-action[data-pane-action="close"]{margin-left:auto}
+.settings-extension{margin:0 0 20px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.settings-extension h3{margin:0 0 12px;font-size:13px;font-weight:600;color:var(--muted)}
+.settings-extension-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.settings-extension-row strong{font-size:14px;font-weight:600}
+.settings-extension-row small{display:block;margin-top:4px;font-size:12px;color:var(--muted);line-height:1.5}
+.settings-extension-row button{flex:none;min-height:44px;padding:0 16px}
+.settings-extension-toggle{display:flex;align-items:center;gap:9px;min-height:44px;margin-top:8px;font-size:13px;color:var(--ink-2);cursor:pointer}
+.settings-extension-toggle input{width:18px;height:18px;accent-color:var(--accent)}
+.settings-extension-note{margin:0;font-size:11px;color:var(--muted)}
 .pane-tab{border:1px solid transparent;box-shadow:none;flex:none;min-height:28px;max-width:180px;padding:3px 8px;border-radius:6px;background:transparent;color:var(--ink-2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pane-tab:hover{background:var(--surface-hover)}
 .pane-tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -1814,7 +1829,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   </button>
   <aside class="sidebar" id="sidebar">
     <div class="side-top">
-      <div class="brand-row"><div class="brand">Work <span>Anywhere</span></div><div class="brand-actions"><button id="feishuButton" class="feishu-button" type="button" aria-label="飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog" title="飞书 CLI"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 6 8 5 10-7-6 16-5-7-7-7Zm7 7 11-9"/></svg><span id="feishuDot" class="feishu-dot hidden" aria-hidden="true"></span></button><button hidden id="sproutButton" class="feishu-button" type="button" aria-label="Sprout 方案验证" aria-haspopup="dialog" aria-controls="sproutVerificationDialog" title="Sprout 方案验证"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21v-9M12 15C4 15 3 10 3 5c7 0 9 3 9 10ZM12 12c0-7 4-9 9-9 0 6-3 9-9 9Z"/></svg></button><button id="planButton" class="plan-button" type="button" aria-label="计划模式" aria-haspopup="dialog" aria-controls="planDialog" title="每日/每周计划模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9.5 10.6 11l2.8-3"/><path d="M15 9.5h2"/><path d="M9 15h8"/></svg><span id="planBadge" class="plan-badge hidden" aria-hidden="true"></span></button><button id="inboxButton" class="inbox-button" type="button" aria-label="站内消息" aria-haspopup="dialog" aria-controls="inboxDialog" title="收到的转发消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span id="inboxBadge" class="inbox-badge hidden" aria-hidden="true"></span></button><button id="settingsButton" class="secondary settings-button" type="button" aria-label="设置" aria-haspopup="dialog" aria-controls="settingsDialog" title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>设置</span></button></div></div>
+      <div class="brand-row"><div class="brand">Work <span>Anywhere</span></div><div class="brand-actions"><button id="feishuButton" class="feishu-button" type="button" hidden aria-label="飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog" title="飞书 CLI"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 6 8 5 10-7-6 16-5-7-7-7Zm7 7 11-9"/></svg><span id="feishuDot" class="feishu-dot hidden" aria-hidden="true"></span></button><button hidden id="sproutButton" class="feishu-button" type="button" aria-label="Sprout 方案验证" aria-haspopup="dialog" aria-controls="sproutVerificationDialog" title="Sprout 方案验证"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21v-9M12 15C4 15 3 10 3 5c7 0 9 3 9 10ZM12 12c0-7 4-9 9-9 0 6-3 9-9 9Z"/></svg></button><button id="planButton" class="plan-button" type="button" aria-label="计划模式" aria-haspopup="dialog" aria-controls="planDialog" title="每日/每周计划模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9.5 10.6 11l2.8-3"/><path d="M15 9.5h2"/><path d="M9 15h8"/></svg><span id="planBadge" class="plan-badge hidden" aria-hidden="true"></span></button><button id="inboxButton" class="inbox-button" type="button" aria-label="站内消息" aria-haspopup="dialog" aria-controls="inboxDialog" title="收到的转发消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span id="inboxBadge" class="inbox-badge hidden" aria-hidden="true"></span></button><button id="settingsButton" class="secondary settings-button" type="button" aria-label="设置" aria-haspopup="dialog" aria-controls="settingsDialog" title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>设置</span></button></div></div>
 
 
     </div>
@@ -1908,7 +1923,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   <div id="paneShortcutHelp" class="pane-shortcuts" hidden>Ctrl + Alt + 方向键：切换窗格<br>Ctrl + Alt + Enter：放大 / 还原</div>
 </div>
 <div id="projectMenu" class="project-menu hidden" role="menu" aria-label="项目操作"><button id="projectMenuItem" type="button" role="menuitem"></button></div>
-<dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle"><div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="settingsClose" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-body"><button id="accountSettings" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button><fieldset id="modelDefaults"><legend>网页默认模型</legend><div id="modelDefaultRows"></div><small>按设备保存，作为新建、常规对话和未单独切换模型的会话默认值。对话内手动切换的模型会持续保留，直到再次切换或修改此处默认模型。共享终端可在聊天框左下角切换模型，独立窗口仍用本地设置。</small></fieldset><fieldset class="theme-options"><legend>配色</legend><label class="theme-option"><input type="radio" name="theme" value="gemini-light"><span class="theme-swatch" data-swatch="gemini-light" aria-hidden="true"></span><span>晴空极光</span></label><label class="theme-option"><input type="radio" name="theme" value="gemini-dark"><span class="theme-swatch" data-swatch="gemini-dark" aria-hidden="true"></span><span>猫头鹰</span></label><label class="theme-option"><input type="radio" name="theme" value="classic"><span class="theme-swatch" data-swatch="classic" aria-hidden="true"></span><span>卡皮巴拉</span></label><label class="theme-option"><input type="radio" name="theme" value="orange"><span class="theme-swatch" data-swatch="orange" aria-hidden="true"></span><span>小熊猫</span></label></fieldset><label class="business-mode-row"><input id="businessModeToggle" name="businessMode" type="checkbox"><span><strong>商务版</strong><small>隐藏主题背景插画与装饰元素，保持极简清爽</small></span></label><fieldset id="sendModeOptions" class="running-send-options cli-only"><legend>发送模式</legend><div class="delivery-modes"><label><input type="radio" name="sendMode" value="fast"><span>快速模式<small>点击发送直接执行</small></span></label><label><input type="radio" name="sendMode" value="confirm"><span>确认模式<small>发送前弹窗核对并选择执行方式</small></span></label></div><div id="fastDeliveryOptions" class="fast-sub-options desktop-only hidden"><div class="fast-sub-label">运行中发送方式</div><div class="delivery-modes"><label><input type="radio" name="fastDelivery" value="queue"><span>排队<small>本轮结束后执行</small></span></label><label><input type="radio" name="fastDelivery" value="immediate"><span>立即执行<small>直接发给会话</small></span></label></div></div></fieldset><fieldset id="runningSendOptions" class="running-send-options cli-only"><legend>运行中发送</legend><div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队<small>等这一轮结束后再执行</small></span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入<small>送进正在运行的这一轮，下一步就能看到；Gemini 仍排队</small></span></label></div></fieldset><p class="settings-note">配色与发送偏好随账号同步；商务版显示仅保存在这台设备上。</p><section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
+<dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle"><div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="settingsClose" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-body"><button id="accountSettings" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button><section class="settings-extension" aria-labelledby="extensionsTitle"><h3 id="extensionsTitle">扩展工具</h3><div class="settings-extension-row"><div><strong>飞书 CLI</strong><small>日程、云文档、消息和任务</small></div><button id="feishuSettingsOpen" class="secondary" type="button" aria-label="打开飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog">打开</button></div><label class="settings-extension-toggle"><input id="feishuShortcutToggle" type="checkbox" disabled><span>在侧栏显示飞书入口</span></label><p class="settings-extension-note">默认隐藏；此选项按账号保存在当前浏览器。</p></section><fieldset id="modelDefaults"><legend>网页默认模型</legend><div id="modelDefaultRows"></div><small>按设备保存，作为新建、常规对话和未单独切换模型的会话默认值。对话内手动切换的模型会持续保留，直到再次切换或修改此处默认模型。共享终端可在聊天框左下角切换模型，独立窗口仍用本地设置。</small></fieldset><fieldset class="theme-options"><legend>配色</legend><label class="theme-option"><input type="radio" name="theme" value="gemini-light"><span class="theme-swatch" data-swatch="gemini-light" aria-hidden="true"></span><span>晴空极光</span></label><label class="theme-option"><input type="radio" name="theme" value="gemini-dark"><span class="theme-swatch" data-swatch="gemini-dark" aria-hidden="true"></span><span>猫头鹰</span></label><label class="theme-option"><input type="radio" name="theme" value="classic"><span class="theme-swatch" data-swatch="classic" aria-hidden="true"></span><span>卡皮巴拉</span></label><label class="theme-option"><input type="radio" name="theme" value="orange"><span class="theme-swatch" data-swatch="orange" aria-hidden="true"></span><span>小熊猫</span></label></fieldset><label class="business-mode-row"><input id="businessModeToggle" name="businessMode" type="checkbox"><span><strong>商务版</strong><small>隐藏主题背景插画与装饰元素，保持极简清爽</small></span></label><fieldset id="sendModeOptions" class="running-send-options cli-only"><legend>发送模式</legend><div class="delivery-modes"><label><input type="radio" name="sendMode" value="fast"><span>快速模式<small>点击发送直接执行</small></span></label><label><input type="radio" name="sendMode" value="confirm"><span>确认模式<small>发送前弹窗核对并选择执行方式</small></span></label></div><div id="fastDeliveryOptions" class="fast-sub-options desktop-only hidden"><div class="fast-sub-label">运行中发送方式</div><div class="delivery-modes"><label><input type="radio" name="fastDelivery" value="queue"><span>排队<small>本轮结束后执行</small></span></label><label><input type="radio" name="fastDelivery" value="immediate"><span>立即执行<small>直接发给会话</small></span></label></div></div></fieldset><fieldset id="runningSendOptions" class="running-send-options cli-only"><legend>运行中发送</legend><div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队<small>等这一轮结束后再执行</small></span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入<small>送进正在运行的这一轮，下一步就能看到；Gemini 仍排队</small></span></label></div></fieldset><p class="settings-note">配色与发送偏好随账号同步；商务版显示仅保存在这台设备上。</p><section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
   <h3 id="machineNamesTitle">服务器名称</h3>
   <form id="machineNameForm">
     <label for="machineNameTarget">选择服务器</label><select id="machineNameTarget"></select>
@@ -5824,7 +5839,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
         pendingPin.clear();pinnedThreads.clear();pinTurn++;failedSends.clear();showListFailure(null,'');
         accountPreferences=null;
       }
-      accountPreferencesUser=data.user;restorePendingPreferences(data.user);
+      accountPreferencesUser=data.user;renderFeishuShortcut();restorePendingPreferences(data.user);
       if(previousAttachmentUser&&previousAttachmentUser!==data.user){
         // A confirmed identity change retires the visible history and its async work.
         if(selectedThread)closedThreadDrafts.set(previousAttachmentUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);
@@ -8916,7 +8931,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       ...(codexOk?codexShortcuts():[]),
       {cmd:'/goal',title:'原生目标管理',desc:!codexOk?'仅支持 Codex 会话':gFeat&&!gFeat.supported?gFeat.reason:'创建、查看、暂停、恢复或清除跨轮推进目标',disabled:!codexOk||Boolean(gFeat&&!gFeat.supported),run:arg=>void openGoalDialog(arg)},
       {cmd:'/plugins',title:'搜索并引用插件',desc:!codexOk?'仅支持 Codex 会话':pFeat&&!pFeat.supported?pFeat.reason:'搜索远程/本地插件、查看状态并带入对话',disabled:!codexOk||Boolean(pFeat&&!pFeat.supported),run:arg=>void openPluginsDialog(arg)},
-      {cmd:'/feishu',title:'飞书 CLI 扩展',desc:'打开飞书日程、云文档、消息、任务与命令台，并可一键带入对话',disabled:false,run:arg=>void openFeishuDialog(arg)},
+      ...(feishuShortcutEnabled()?[{cmd:'/feishu',title:'飞书 CLI 扩展',desc:'打开飞书日程、云文档、消息、任务与命令台，并可一键带入对话',disabled:false,run:arg=>void openFeishuDialog(arg)}]:[]),
     ];
   }
   function updateSlashMenu(){
@@ -8988,6 +9003,30 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(cmd==='goal')void openGoalDialog(arg);else if(cmd==='feishu')void openFeishuDialog(arg);else void openPluginsDialog(arg);
     return true;
   }
+  // The Feishu shortcut is explicitly chosen per account on this browser.
+  var feishuIndicatorOwner='';
+  function feishuShortcutEnabled(){
+    if(!accountPreferencesUser)return false;
+    try{return localStorage.getItem('workanywhere-feishu-shortcut:'+accountPreferencesUser)==='1'}catch{return false}
+  }
+  function renderFeishuShortcut(){
+    const enabled=feishuShortcutEnabled(),toggle=$('feishuShortcutToggle');
+    $('feishuButton').hidden=!enabled;
+    toggle.checked=enabled;toggle.disabled=!accountPreferencesUser;
+    if(!enabled){feishuIndicatorOwner='';updateFeishuDot(null);return}
+    if(!paneHost&&feishuIndicatorOwner!==accountPreferencesUser){
+      const owner=accountPreferencesUser;feishuIndicatorOwner=owner;
+      feishuApi('/api/feishu/status').then(state=>{if(owner===accountPreferencesUser&&feishuShortcutEnabled())updateFeishuDot(state)}).catch(()=>{});
+    }
+  }
+  $('feishuShortcutToggle').addEventListener('change',()=>{
+    if(!accountPreferencesUser)return;
+    try{localStorage.setItem('workanywhere-feishu-shortcut:'+accountPreferencesUser,$('feishuShortcutToggle').checked?'1':'0')}
+    catch{$('preferenceSyncStatus').textContent='无法保存入口偏好，请检查浏览器存储设置。'}
+    renderFeishuShortcut();hideSlashMenu();
+  });
+  $('feishuSettingsOpen').addEventListener('click',()=>void openFeishuDialog());
+  window.addEventListener('storage',event=>{if(event.key==='workanywhere-feishu-shortcut:'+accountPreferencesUser){renderFeishuShortcut();hideSlashMenu()}});
   // === Feishu CLI cloud extension ===
   let feishuState=null,feishuPollTimer=null,feishuActiveTab='calendar',feishuCurrentDoc=null,feishuCurrentChat=null,feishuLastCalText='',feishuLastChatText='',feishuLastCliText='';
   function feishuApi(path,init){return api(path,{...init,machine:''})}
@@ -9335,7 +9374,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   const sproutDialog=$('sproutVerificationDialog'),sproutFrame=$('sproutVerificationFrame');
   let sproutOwner=false,sproutCliOnly=false;
   const sproutIdentityReady=fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json()).then(d=>{
-    sproutOwner=d.username==='lipengwan267';$('sproutButton').hidden=!sproutOwner;if($('feishuButton'))$('feishuButton').hidden=sproutOwner;sproutCliOnly=d.username==='yuhao';return sproutOwner||sproutCliOnly;
+    sproutOwner=d.username==='lipengwan267';$('sproutButton').hidden=!sproutOwner;renderFeishuShortcut();sproutCliOnly=d.username==='yuhao';return sproutOwner||sproutCliOnly;
   }).catch(()=>false);
   window.addEventListener('message',async event=>{
     if(event.origin!=='https://research.oridock.com'||event.source!==sproutFrame.contentWindow||event.data?.type!=='sprout-viewer-ready'||!await sproutIdentityReady)return;
@@ -9576,7 +9615,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     bar.addEventListener('click',()=>setOpen(!wrap.classList.contains('is-expanded')));
     if(inp&&(inp.value||'').trim())setOpen(true);
   })();
-  feishuApi('/api/feishu/status').then(updateFeishuDot).catch(()=>{});
+  renderFeishuShortcut();
 
   $('reply').addEventListener('input',()=>{slashIndex=0;$('slashMenu').scrollTop=0;updateSlashMenu()});
   $('reply').addEventListener('keydown',event=>{
@@ -9699,20 +9738,33 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     savePaneLayout();
   }
   function updatePaneTabs(ids){
-    const visible=splitOpen&&(ids.length>2||paneZoom||autoPaneZoom||!ids.includes('primary'));
-    paneTabs.hidden=!visible;
-    const key=JSON.stringify([ids,ids.map(id=>paneTargetFor(id)?.id),ids.map(id=>id==='primary'?selectedThread?.title:paneRecords.get(id)?.title),activePane,!!paneZoom,autoPaneZoom]);
+    paneTabs.hidden=!splitOpen;
+    const parent=paneParent(activePane);
+    const key=JSON.stringify([ids,ids.map(id=>paneTargetFor(id)?.id),ids.map(id=>id==='primary'?selectedThread?.title:paneRecords.get(id)?.title),activePane,!!paneZoom,autoPaneZoom,parent?.axis]);
     if(paneTabs.dataset.state===key)return;
     paneTabs.dataset.state=key;paneTabs.replaceChildren();
+    const row=document.createElement('div');row.className='pane-tab-row';paneTabs.append(row);
     for(const [i,id] of ids.entries()){
       const button=document.createElement('button');button.type='button';button.className='pane-tab';
       const title=id==='primary'?selectedThread?.title:paneRecords.get(id)?.title;
       button.textContent=(i+1)+' · '+(title||'选择会话');button.title='切换到窗格 '+(i+1)+(title?'：'+title:'');
-      button.setAttribute('aria-pressed',String(id===activePane));button.onclick=()=>focusPane(id);paneTabs.append(button);
+      button.setAttribute('aria-pressed',String(id===activePane));button.onclick=()=>focusPane(id);row.append(button);
     }
     const status=document.createElement('span');status.className='pane-tab-status';
-    status.textContent=autoPaneZoom?'空间较小，单窗格显示':paneZoom?'已放大':'窗格';paneTabs.append(status);
-    if(paneZoom&&!autoPaneZoom){const restore=document.createElement('button');restore.type='button';restore.className='pane-tab';restore.textContent='还原布局';restore.onclick=()=>togglePaneZoom();paneTabs.append(restore)}
+    status.textContent=autoPaneZoom?'空间较小，单窗格显示':'当前：窗格 '+(ids.indexOf(activePane)+1);row.append(status);
+    const actions=document.createElement('div');actions.className='pane-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','分屏操作');
+    const entries=[['add-columns','右侧拆分','向右拆分当前窗格'],['add-rows','下方拆分','向下拆分当前窗格'],
+      ['rotate','换方向','切换当前区域的分屏方向'],['zoom',paneZoom?'还原':'放大',paneZoom?'还原布局':'放大当前窗格'],
+      ['swap','交换','交换相邻窗格'],['balance','均分','均分所有窗格'],['close','关闭窗格','关闭当前窗格'],['exit','退出分屏','退出分屏']];
+    for(const [action,label,description] of entries){
+      const button=document.createElement('button');button.type='button';button.className='pane-action';button.dataset.paneAction=action;
+      button.textContent=label;button.title=description;button.setAttribute('aria-label',description);
+      button.disabled=(action.startsWith('add-')&&ids.length>=PANE_LIMIT)||(['rotate','swap','balance'].includes(action)&&!parent)||(action==='zoom'&&autoPaneZoom&&!paneZoom);
+      if(action==='zoom'&&button.disabled)button.title='放宽窗口后自动恢复分屏布局';
+      if(action.startsWith('add-')&&button.disabled)button.title='最多打开 6 个窗格，请先关闭一个窗格';
+      button.onclick=()=>paneCommand(action);actions.append(button);
+    }
+    paneTabs.append(actions);
   }
   function layoutPanes(){
     if(!paneWorkspace)return;
@@ -9727,9 +9779,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     }
     const w=paneWorkspace.clientWidth,h=paneWorkspace.clientHeight;
     const min=paneMinimum(paneTree);
-    autoPaneZoom=splitOpen&&(min.w>w+1||min.h>h-(ids.length>2?36:0)+1);
+    autoPaneZoom=splitOpen&&(min.w>w+1||min.h>h-(splitOpen?80:0)+1);
     updatePaneTabs(ids);
-    const top=paneTabs.hidden?0:36;
+    const top=paneTabs.hidden?0:80;
     for(const p of paneRecords.values())p.el.hidden=true;
     function place(id,rect){
       const p=paneRecords.get(id);if(!p)return;
@@ -9821,6 +9873,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(!desktopSplit())return;
     if(action==='columns'||action==='rows')selectSplitLayout(action==='rows');
     if(action==='add-columns'||action==='add-rows')splitActivePane(action==='add-rows'?'rows':'columns');
+    if(action==='rotate')toggleSplitDirection();
     if(action==='zoom')togglePaneZoom();
     if(action==='balance'){
       (function balance(n){if(n.a){n.ratio=.5;balance(n.a);balance(n.b)}})(paneTree);

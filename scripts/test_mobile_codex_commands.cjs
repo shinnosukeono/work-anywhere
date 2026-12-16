@@ -45,7 +45,7 @@ const {chromium, webkit} = require(process.env.PLAYWRIGHT_MODULE || 'playwright'
       if(width===320)await page.evaluate(()=>document.documentElement.dataset.theme='gemini-dark');
       await input.fill('/');
       assert.deepEqual(await menu.locator('.slash-cmd').allTextContents(),
-        ['/compact','/model','/fast','/plan','/status','/permissions','/rename','/new','/goal','/plugins','/feishu']);
+        ['/compact','/model','/fast','/plan','/status','/permissions','/rename','/new','/goal','/plugins']);
       assert(await menu.evaluate(m=>m.scrollWidth<=m.clientWidth+1 && m.getBoundingClientRect().top>=0));
       await shot('menu');
       await input.press('ArrowDown');await input.press('Enter');

@@ -8,7 +8,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const copy=value=>JSON.parse(JSON.stringify(value));
  async function device(width,user,legacy={}){
   const context=await browser.newContext({viewport:{width,height:900}}),page=await context.newPage();page.setDefaultTimeout(6000);
-  const d={context,page,user,offline:false,holdGet:null,holdPost:null,posts:[]};devices.push(d);
+  const d={context,page,user,offline:false,holdGet:null,holdPost:null,posts:[],feishuReads:0};devices.push(d);
   page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(legacy=>{window.EventSource=class extends EventTarget{close(){}};if(!localStorage.getItem('test-preference-seeded')){for(const [key,value] of Object.entries(legacy))localStorage.setItem(key,value);localStorage.setItem('test-preference-seeded','1')}},legacy);
   await page.route('**/*',async route=>{
@@ -29,6 +29,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     return route.fulfill({json:response});
    }
    if(path==='/api/codex/projects')return route.fulfill({json:{desktop_ui:width>=1000,provider:'multi',device:'test',providers:[{id:'claude',name:'Claude',ready:true}],projects:[{id:'p',provider:'claude',name:'test',root:'/tmp/test',threads:[{id:tid,title:'Test chat',provider:'claude',status:{type:'idle'}}]}]}});
+   if(path==='/api/feishu/status'){d.feishuReads++;return route.fulfill({json:{installed:true,configured:false}})}
    if(path==='/api/auth/session')return route.fulfill({json:{remembered:true}});
    return route.fulfill({json:{}});
   });
@@ -44,6 +45,31 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert.equal(state('alice').settings.theme,'classic','first account migration preserves this device');
   const phone=await device(390,'alice',{'workanywhere-theme':'orange'});
   assert.deepEqual(await values(phone),await values(desktop),'existing account wins over another device legacy settings');
+  // Feishu lives in Settings; shortcuts are opt-in and scoped to account + browser.
+  for(const d of [desktop,phone]){assert(!await d.page.locator('#feishuButton').isVisible());assert.equal(d.feishuReads,0,'hidden extension does not fetch status on startup')}
+  await desktop.page.click('#settingsButton');
+  await desktop.page.click('#feishuSettingsOpen');
+  await desktop.page.locator('#feishuDialog[open]').waitFor();
+  assert(await desktop.page.locator('#settingsDialog').evaluate(e=>e.open));
+  await desktop.page.locator('#feishuStatusPill').filter({hasText:'未配置'}).waitFor();
+  assert.equal(desktop.feishuReads,1);
+  await desktop.page.click('#feishuClose');
+  assert.equal(await desktop.page.evaluate(()=>document.activeElement.id),'feishuSettingsOpen');
+  await desktop.page.locator('#feishuShortcutToggle').check();
+  assert(await desktop.page.locator('#feishuButton').isVisible());
+  assert(!await phone.page.locator('#feishuButton').isVisible(),'another browser stays opted out');
+  await desktop.page.reload();await saved(desktop);
+  assert(await desktop.page.locator('#feishuButton').isVisible(),'explicit shortcut choice survives reload');
+  desktop.user='bob';await desktop.page.reload();await saved(desktop);
+  assert(!await desktop.page.locator('#feishuButton').isVisible(),'another account starts hidden');
+  desktop.user='alice';await desktop.page.reload();await saved(desktop);
+  assert(await desktop.page.locator('#feishuButton').isVisible());
+  await desktop.page.click('#settingsButton');await desktop.page.locator('#feishuShortcutToggle').uncheck();
+  await desktop.page.reload();await saved(desktop);
+  assert(!await desktop.page.locator('#feishuButton').isVisible());
+  await phone.page.click('#settingsButton');await phone.page.locator('#feishuSettingsOpen').click();
+  await phone.page.locator('#feishuDialog[open]').waitFor();await phone.page.click('#feishuClose');
+  assert.equal(await phone.page.evaluate(()=>document.activeElement.id),'feishuSettingsOpen');
   await pick(desktop,'theme','gemini-dark');await saved(desktop);
   await phone.page.waitForFunction(()=>document.documentElement.dataset.theme==='gemini-dark',{},{timeout:13000});
   await pick(phone,'sendMode','fast');await saved(phone);await pick(phone,'runningSend','queued');await saved(phone);await refresh(desktop);await pick(desktop,'fastDelivery','immediate');await saved(desktop);await refresh(phone);
