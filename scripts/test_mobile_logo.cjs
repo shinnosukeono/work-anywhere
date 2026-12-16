@@ -1,9 +1,8 @@
 const fs=require('fs'),assert=require('assert');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/WindowsApps/OpenAI.Codex_26.1120.6357.0_x64__2p2nqsd0c76g0/app/resources/cua_node/bin/node_modules/playwright');
 // The brand mark is the open-orbit silhouette painted with the theme's text gradient, so it changes colour with the theme.
-// The admin's theme redesign (cd4aaea, 2026-12-08) gave 霓虹暗夜 its own neon gradient and 林间青雾 a green-to-amber one, the
-// sidebar's mark a little brighter than the empty page's; the tab icon is unchanged.
-const GEMINI='rgb(66, 133, 244)',NEON='rgb(56, 232, 255)',CLASSIC={'.brand':'rgb(45, 112, 83)','#empty':'rgb(40, 100, 73)'};
+// The owl theme uses the warm moonlight gradient. The classic theme uses different greens for the two marks.
+const GEMINI='rgb(66, 133, 244)',MOONLIGHT='rgb(248, 228, 168)',CLASSIC={'.brand':'rgb(45, 112, 83)','#empty':'rgb(45, 106, 79)'};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
@@ -35,13 +34,20 @@ const GEMINI='rgb(66, 133, 244)',NEON='rgb(56, 232, 255)',CLASSIC={'.brand':'rgb
  await expectLogo(GEMINI,'gemini-light');
  assert.ok((await favicon()).startsWith('data:image/svg+xml'),'the page has an SVG tab icon');
  assert.ok((await favicon()).includes('4285f4'),'the tab icon starts with the Gemini gradient');
+ assert.deepEqual([(await mark('.brand')).width,(await mark('.brand')).height],['24px','24px']);
+ await page.evaluate(()=>applySidebarWidth(400,false));
  assert.deepEqual([(await mark('.brand')).width,(await mark('.brand')).height],['30px','30px']);
+ await page.evaluate(()=>applySidebarWidth(220,false));
+ assert.ok(!await page.locator('.brand-name').isVisible(),'narrow sidebar retains the mark alone');
+ assert.ok(await page.locator('.brand').isVisible());
+ await page.evaluate(()=>applySidebarWidth(null,false));
+ assert.ok(await page.locator('.brand-name').isVisible(),'restoring the default width brings the name back');
  assert.deepEqual([(await mark('#empty')).width,(await mark('#empty')).height],['52px','52px']);
  assert.equal(await token('--brand-gradient'),'','the old W gradient is gone');
  assert.equal(await token('--brand-shadow'),'','the old W shadow is gone');
 
  await choose('gemini-dark');
- await expectLogo(NEON,'gemini-dark');
+ await expectLogo(MOONLIGHT,'gemini-dark');
  await choose('classic');
  await expectLogo(CLASSIC,'classic');
  assert.ok((await favicon()).includes('1e7150'),'the tab icon turns green with the classic theme');

@@ -106,25 +106,40 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.locator('#splitMenu [data-pane-action="'+action+'"]').click();
     }
 
-    // The list toggle stays beside the list or at the left edge, even when the chats swap.
+    // Collapse stays in the sidebar toolbar. Only the opener uses space at the left edge.
     async function checkList(page, expanded, leftPane=page) {
       const toggle=page.locator('#sidebarToggle'), sidebar=page.locator('.sidebar');
       assert.equal(await sidebar.isVisible(),expanded);
       assert.equal(await toggle.getAttribute('aria-expanded'),String(expanded));
       assert.equal(await toggle.getAttribute('aria-label'),expanded?'收起列表':'展开列表');
-      assert((await toggle.innerText()).includes(expanded?'收起':'展开'));
-      const edge=expanded?(await sidebar.boundingBox()).width:0;
+      assert((await toggle.getAttribute('title')).startsWith(expanded?'收起列表':'展开列表'));
       const button=await toggle.boundingBox(), heading=await leftPane.locator('#primaryPane .chat-heading').boundingBox();
-      assert(button&&button.x>=edge&&button.x<=edge+16,'button beside list or viewport edge');
+      assert(button&&button.width>=40&&button.height>=40);
       assert(button.x+button.width<=heading.x,'list toggle must not cover the left title');
+      if(expanded){
+        assert.equal(await page.locator('#sidebar .brand-actions #sidebarToggle').count(),1);
+        const list=await sidebar.boundingBox(),settings=await page.locator('#settingsButton').boundingBox();
+        assert(button.x>=settings.x+settings.width&&button.x+button.width<=list.x+list.width,'collapse is inside the sidebar, after settings');
+        assert(Math.abs(button.y+button.height/2-settings.y-settings.height/2)<1,'sidebar actions share one row');
+        assert(heading.x-list.x-list.width<40,'no reserved button space in chat');
+      }else{
+        assert(button.x>=0&&button.x<=16,'opener stays at the left edge');
+      }
     }
 
     // The collapsed state survives reload without hiding the phone's navigation.
     {
       const {ctx,page,errors}=await openPage({width:1280,height:800});
       await checkList(page,true);
-      await page.click('#sidebarToggle');
+      await page.evaluate(()=>{
+        applySidebarWidth(220,false);
+        for(const id of ['feishuButton','sproutButton'])document.getElementById(id).hidden=false;
+      });
+      await checkList(page,true);
+      const toggle=page.locator('#sidebarToggle');
+      await toggle.press('Enter');
       await checkList(page,false);
+      assert(await toggle.evaluate(el=>el===document.activeElement),'keyboard focus follows the toggle');
       await page.reload();
       await page.waitForSelector('details.project',{state:'attached'});
       await checkList(page,false);

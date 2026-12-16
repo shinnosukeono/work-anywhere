@@ -1416,7 +1416,7 @@ html[data-theme="orange"] #recentTasks .thread.active{background:#f0d8c8;color:#
 /* Feishu CLI extension & compact Google-style sidebar header */
 .side-top{padding:16px 14px 10px}
 .sidebar>.side-top{padding-bottom:10px}
-.brand-row{container-type:inline-size;flex-wrap:nowrap;gap:4px}
+.brand-row{container:brand-row / inline-size;flex-wrap:nowrap;gap:4px}
 .brand-row .brand{font-size:16px;padding-left:0;letter-spacing:-.35px}
 .brand-row .brand:before{width:30px;height:30px;margin-right:7px}
 .brand-actions{gap:0}
@@ -1429,7 +1429,7 @@ html[data-theme="orange"] #recentTasks .thread.active{background:#f0d8c8;color:#
   .brand-actions .feishu-button,.brand-actions .plan-button,.brand-actions .inbox-button,.brand-row .brand-actions .settings-button{flex:0 0 34px;width:34px;height:34px;min-height:34px;padding:6px}
   .brand-actions .feishu-button svg,.brand-actions .plan-button svg,.brand-actions .inbox-button svg,.brand-row .brand-actions .settings-button svg{width:19px;height:19px}
 }
-@container (max-width:320px){
+@container brand-row (max-width:320px){
   .brand-row .brand{font-size:min(5cqi,16px)}
   .brand-row .brand:before{width:24px;height:24px;margin-right:5px}
 }
@@ -1732,20 +1732,24 @@ html.chat-window #primaryPane .chat-meta{min-height:18px}
   .shell.split-open #primaryPane .composer-wrap{padding:8px 12px 10px}
   .shell.split-open #primaryPane .history{padding-inline:12px}
 }
-/* Keep the list control at the grid boundary even when the two chats swap places. */
+/* Collapse belongs to the sidebar toolbar. Only the opener needs space beside a chat title. */
 .shell{position:relative}
-.sidebar-toggle{position:absolute;grid-column:2;left:10px;top:12px;z-index:2;display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 10px 0 8px;background:var(--surface);color:var(--ink-2);border:1px solid var(--line);border-radius:12px;font-size:13px;font-weight:500;white-space:nowrap}
-.sidebar-toggle svg{width:16px;height:16px;margin-right:4px}
-.sidebar-collapsed .sidebar-toggle{grid-column:1;background:var(--accent-soft);color:var(--on-accent-soft)}
-.sidebar-collapsed .sidebar-toggle svg{transform:scaleX(-1)}
-@media(hover:hover){#sidebarToggle:hover{background:var(--surface-hover);color:var(--ink);border-color:var(--line-strong)}}
+.brand-name{display:flex}
+.sidebar-toggle{width:40px;height:40px}
+.sidebar-toggle svg{width:20px;height:20px}
+.sidebar-collapsed>.sidebar-toggle{position:absolute;left:8px;top:12px;z-index:2;background:var(--accent-soft);color:var(--on-accent-soft)}
+.sidebar-collapsed .sidebar-arrow{transform-box:fill-box;transform-origin:center;transform:scaleX(-1)}
 @media(min-width:701px){
-  #primaryPane .chat-head{grid-template-columns:minmax(0,1fr) auto;padding-left:max(112px,calc((100% - var(--chat-max))/2))}
-  .shell.split-open .sidebar-noun{display:none}
-  .shell.split-open:not(.panes-reversed) #primaryPane .chat-head,
-  .shell.split-open.panes-reversed #splitPane>.chat-head{padding-left:86px}
+  .sidebar>.side-top{padding:12px 10px 6px 14px}
+  .brand-row .brand{flex:1;min-width:24px;container-type:inline-size}
+  .brand-row .brand-actions{flex-shrink:1;min-width:0}
+  .brand-row .brand-actions>button:not(#sidebarToggle){flex-shrink:1;min-width:0;padding-inline:0}
+  .brand-name{font-size:min(1em,9.5cqi)}
+  @container (max-width:126px){.brand-name{display:none}}
+  #primaryPane .chat-head{grid-template-columns:minmax(0,1fr) auto}
+  #shell.sidebar-collapsed:not(.split-open) #primaryPane .chat-head{padding-left:56px}
 }
-html.chat-window.sidebar-adjacent #primaryPane .chat-head{padding-left:86px}
+html.chat-window.sidebar-adjacent #primaryPane .chat-head{padding-left:56px}
 @media(pointer:coarse) and (max-height:500px){
   html.cli-mode:not(.desktop-multi) #sidebarToggle{display:none}
   html.cli-mode:not(.desktop-multi) .shell.sidebar-collapsed:not(.chat-open)>.sidebar{display:flex}
@@ -1846,8 +1850,7 @@ html.chat-window #splitControls>:not(#splitClose){display:none!important}
   #shell.has-pane-workspace #primaryPane{display:flex;container-type:size}
   #shell.has-pane-workspace #primaryPane .chat-head{padding-left:12px}
   #shell.has-pane-workspace.split-open #primaryPane .chat-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #shell.has-pane-workspace #primaryPane.sidebar-adjacent .chat-head,#shell.has-pane-workspace .tile-pane.sidebar-adjacent:not(.connected)>.chat-head{padding-left:86px}
-  #shell.has-pane-workspace:not(.split-open) #primaryPane.sidebar-adjacent .chat-head{padding-left:112px}
+  #shell.has-pane-workspace #primaryPane.sidebar-adjacent .chat-head,#shell.has-pane-workspace .tile-pane.sidebar-adjacent:not(.connected)>.chat-head{padding-left:56px}
 }
 .pane-compact #history,html.pane-compact #history{min-height:60px;padding:10px 12px}
 .pane-compact #composerWrap,html.pane-compact #composerWrap{padding:4px 12px 8px}
@@ -2168,13 +2171,15 @@ SOFTWARE.
   </svg>
 </div>
 <div class="shell" id="shell">
-  <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+B Meta+B" aria-label="收起列表" title="收起列表 (Ctrl+B / ⌘B)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5v14m13-13-6 6 6 6"/></svg>
-    <span id="sidebarAction">收起</span><span class="sidebar-noun">列表</span>
-  </button>
   <aside class="sidebar" id="sidebar">
     <div class="side-top">
-      <div class="brand-row"><div class="brand">Work <span>Anywhere</span></div><div class="brand-actions"><button id="feishuButton" class="feishu-button" type="button" hidden aria-label="飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog" title="飞书 CLI"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 6 8 5 10-7-6 16-5-7-7-7Zm7 7 11-9"/></svg><span id="feishuDot" class="feishu-dot hidden" aria-hidden="true"></span></button><button hidden id="sproutButton" class="feishu-button" type="button" aria-label="Sprout 方案验证" aria-haspopup="dialog" aria-controls="sproutVerificationDialog" title="Sprout 方案验证"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21v-9M12 15C4 15 3 10 3 5c7 0 9 3 9 10ZM12 12c0-7 4-9 9-9 0 6-3 9-9 9Z"/></svg></button><button id="planButton" class="plan-button" type="button" aria-label="计划模式" aria-haspopup="dialog" aria-controls="planDialog" title="每日/每周计划模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9.5 10.6 11l2.8-3"/><path d="M15 9.5h2"/><path d="M9 15h8"/></svg><span id="planBadge" class="plan-badge hidden" aria-hidden="true"></span></button><button id="inboxButton" class="inbox-button" type="button" aria-label="站内消息" aria-haspopup="dialog" aria-controls="inboxDialog" title="收到的转发消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span id="inboxBadge" class="inbox-badge hidden" aria-hidden="true"></span></button><button id="settingsButton" class="secondary settings-button" type="button" aria-label="设置" aria-haspopup="dialog" aria-controls="settingsDialog" title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>设置</span></button></div></div>
+      <div class="brand-row"><div class="brand"><div class="brand-name">Work <span>Anywhere</span></div></div><div class="brand-actions"><button id="feishuButton" class="feishu-button" type="button" hidden aria-label="飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog" title="飞书 CLI"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 6 8 5 10-7-6 16-5-7-7-7Zm7 7 11-9"/></svg><span id="feishuDot" class="feishu-dot hidden" aria-hidden="true"></span></button><button hidden id="sproutButton" class="feishu-button" type="button" aria-label="Sprout 方案验证" aria-haspopup="dialog" aria-controls="sproutVerificationDialog" title="Sprout 方案验证"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21v-9M12 15C4 15 3 10 3 5c7 0 9 3 9 10ZM12 12c0-7 4-9 9-9 0 6-3 9-9 9Z"/></svg></button><button id="planButton" class="plan-button" type="button" aria-label="计划模式" aria-haspopup="dialog" aria-controls="planDialog" title="每日/每周计划模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9.5 10.6 11l2.8-3"/><path d="M15 9.5h2"/><path d="M9 15h8"/></svg><span id="planBadge" class="plan-badge hidden" aria-hidden="true"></span></button><button id="inboxButton" class="inbox-button" type="button" aria-label="站内消息" aria-haspopup="dialog" aria-controls="inboxDialog" title="收到的转发消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span id="inboxBadge" class="inbox-badge hidden" aria-hidden="true"></span></button><button id="settingsButton" class="secondary settings-button" type="button" aria-label="设置" aria-haspopup="dialog" aria-controls="settingsDialog" title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>设置</span></button>
+        <button id="sidebarToggle" class="pane-icon-btn sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+B Meta+B" aria-label="收起列表" title="收起列表 (Ctrl+B / ⌘B)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/><path class="sidebar-arrow" d="m16.5 9-3 3 3 3"/>
+          </svg>
+        </button>
+      </div></div>
 
 
     </div>
@@ -10830,12 +10835,14 @@ SOFTWARE.
   }
   function setSidebarCollapsed(collapsed,save=true){
     const on=Boolean(collapsed);
+    const btn=$('sidebarToggle'),action=on?'展开':'收起',focused=document.activeElement===btn;
+    if(on)$('shell').prepend(btn);
+    else $('sidebar').querySelector('.brand-actions').append(btn);
     $('shell').classList.toggle('sidebar-collapsed',on);
-    const btn=$('sidebarToggle'),action=on?'展开':'收起';
-    $('sidebarAction').textContent=action;
     btn.setAttribute('aria-expanded',String(!on));
     btn.setAttribute('aria-label',action+'列表');
     btn.title=action+'列表 (Ctrl+B / ⌘B)';
+    if(focused)btn.focus({preventScroll:true});
     if(save)try{localStorage.setItem('workanywhere-sidebar-collapsed',on?'1':'0')}catch{}
     refitComposerRow();
   }
@@ -10955,6 +10962,7 @@ SOFTWARE.
     for(const bar of paneBars.values())bar.hidden=true;
     if(!desktop){
       paneTabs.hidden=true;
+      $('sidebarToggle').style.top='';
       for(const p of paneRecords.values()){p.el.style.cssText='';p.el.classList.remove('sidebar-adjacent');p.el.hidden=p.id!=='primary'}
       return;
     }
@@ -10967,7 +10975,7 @@ SOFTWARE.
       const p=paneRecords.get(id);if(!p)return;
       p.rect=rect;p.el.hidden=false;p.el.classList.remove('hidden');
       Object.assign(p.el.style,{left:rect.x+'px',top:rect.y+'px',width:rect.w+'px',height:rect.h+'px'});
-      const adjacent=rect.x===0&&rect.y===top,compact=rect.h<600;
+      const adjacent=rect.x===0&&rect.y===top&&$('shell').classList.contains('sidebar-collapsed'),compact=rect.h<600;
       p.el.dataset.active=String(splitOpen&&activePane===id);p.el.classList.toggle('sidebar-adjacent',adjacent);
       p.el.classList.toggle('pane-compact',compact);
       const parent=paneParent(id),rows=parent?.axis==='rows';
@@ -10993,8 +11001,8 @@ SOFTWARE.
     else visit(paneTree,{x:0,y:top,w,h:h-top});
     const branches=new Set();(function walk(n){if(n.a){branches.add(n.id);walk(n.a);walk(n.b)}})(paneTree);
     for(const [id,bar] of paneBars)if(!branches.has(id)){bar.remove();paneBars.delete(id)}
-    // The list toggle belongs to the whole workspace, above the upper-left pane.
-    $('sidebarToggle').style.top=(top+12)+'px';
+    // The opener follows the upper-left pane when the tab bar appears.
+    $('sidebarToggle').style.top=top?(top+12)+'px':'';
     if(paneTree.a){splitRatios[paneTree.axis]=paneTree.ratio*100;splitStacked=paneTree.axis==='rows';$('shell').classList.toggle('split-stacked',splitStacked)}
     else $('shell').classList.remove('split-stacked');
     refitComposerRow();
