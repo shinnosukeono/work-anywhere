@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f8fb">
+<title>Work Anywhere</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/connect.css">
+<script src="/connect.js" defer></script>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M89.63 44.55A40 40 0 1 1 55.45 10.37" stroke-width="8"/><path d="M34 35 47 50 34 65" stroke-width="10"/><circle cx="78.28" cy="21.72" r="7" fill="currentColor" stroke="none"/><path d="M56 64h12" stroke-width="9"/></svg>Work Anywhere</a>
+  <div class="account" id="account" hidden><span id="emailLabel"></span><button id="logout" class="quiet">退出</button></div>
+</div></header>
+<div id="notice" role="alert" hidden></div>
+<main id="auth" hidden>
+  <article>
+    <h1 id="title">登录工作台</h1>
+    <p id="intro">连接自己的设备，继续上次的会话。</p>
+    <form id="credentials">
+      <label>邮箱<input id="email" name="email" type="email" required maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="you@example.com"></label>
+      <div id="codeField" hidden>
+        <label for="emailCode">邮箱验证码</label>
+        <div class="inline">
+          <input id="emailCode" placeholder="10 位验证码" maxlength="10" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" aria-describedby="codeHint">
+          <button id="getCode" type="button" class="secondary">发送验证码</button>
+        </div>
+        <small id="codeHint" role="status"></small>
+      </div>
+      <label><span id="passLabel">密码</span><input id="password" type="password" placeholder="至少 10 个字符" required minlength="10" maxlength="256" autocomplete="current-password"></label>
+      <p id="formError" role="alert"></p>
+      <button class="primary" id="submit">登录</button>
+    </form>
+    <nav class="links" aria-label="账户">
+      <a class="quiet" id="toggle" href="/register">创建账户</a>
+      <a class="quiet" id="forgot" href="/reset-password">忘记密码</a>
+    </nav>
+    <aside id="oauth" hidden><span>或使用以下账户继续</span><div class="inline"><a href="/oauth/github" id="github" class="secondary" hidden>GitHub</a><a href="/oauth/google" id="google" class="secondary" hidden>Google</a></div></aside>
+    <small id="demo" hidden>本机测试模式 · 验证码写入服务端 test-mail.txt</small>
+  </article>
+  <section class="illustration" aria-label="工作流程示意">
+    <div class="tag">WORK ANYWHERE <span>/</span> 01</div>
+    <h2>离开电脑，<br>也能接着做。</h2>
+    <p>代码和 Agent 留在你的设备上。<br>用浏览器查看进度，发出下一条指令。</p>
+    <div class="sample">
+      <div class="host"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="3"/><path d="M8 21h8m-4-4v4M6 8l3 2-3 2m6 0h5"/></svg>我的开发机 <em>在线</em></div>
+      <div class="trace"><b></b>Claude Code<span>测试通过</span></div>
+      <div class="trace"><b></b>Codex<span>等待回复</span></div>
+      <div class="prompt"><span>›</span> 继续检查下一组用例 <i></i></div>
+    </div>
+  </section>
+</main>
+<main id="home" hidden>
+  <section class="heading"><div><h1>我的设备</h1><p id="summary">正在读取设备…</p></div><button class="primary" id="add">＋ 添加设备</button></section>
+  <section class="panel" id="pairing" hidden>
+    <div class="row"><h2 id="pairTitle">连接 Linux 设备</h2><button class="quiet" id="cancel">取消绑定</button></div>
+    <div id="installStep">
+      <p>用平时运行 Agent 的普通账号，进入项目目录并执行下方命令。</p>
+      <div class="command"><code id="command"></code><button id="copy">复制命令</button></div>
+      <small>支持 Linux 和 WSL，需要 Python 3.10+ 和已登录的 codex、claude 或 agy。默认尝试启用 systemd 用户服务，去掉 --autostart 可跳过。</small>
+    </div>
+    <form id="approve" hidden>
+      <p id="identity"></p>
+      <label>设备绑定码<span class="inline"><input id="pairCode" required inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" placeholder="终端显示的 6 位数字"><button class="primary" id="confirm">确认绑定</button></span></label>
+      <small>仅绑定自己的设备。此账号将能查看该系统用户的会话、操作文件和运行命令。</small>
+    </form>
+    <div class="timer"><span id="pendingState"></span><time id="clock"></time></div>
+  </section>
+  <section class="panel empty" id="empty" hidden>
+    <svg viewBox="0 0 96 64" aria-hidden="true"><rect x="8" y="6" width="65" height="42" rx="6"/><path d="M30 57h20m-10-8v8M21 20l7 6-7 6m12 0h10"/><rect x="61" y="20" width="25" height="38" rx="5" fill="#f2f6ff"/><path d="M71 52h5"/></svg>
+    <h2>连接第一台设备</h2>
+    <p>复制安装命令，在设备上运行，再输入终端显示的绑定码。</p>
+    <small>连接后，可以在手机或电脑浏览器中查看已有的 Agent 会话。</small>
+  </section>
+  <section id="devices" aria-live="polite"></section>
+</main>
+<template id="device">
+  <article class="panel device">
+    <div class="unit"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="3"/><path d="M8 21h8m-4-4v4M6 8l3 2-3 2m6 0h5"/></svg></div>
+    <div class="details"><div class="name"><h2></h2><span></span></div><p></p><small></small></div>
+    <div class="actions"><button class="quiet rename">改名</button><button class="quiet unlink">解绑</button><a class="primary">打开工作台</a></div>
+  </article>
+</template>
+<dialog id="edit"><form id="manage"><h2></h2><p></p><input aria-label="设备名称" id="label" maxlength="60"><div class="actions"><button type="button" class="secondary" id="close">取消</button><button class="primary" id="save">保存</button></div></form></dialog>
+</body></html>

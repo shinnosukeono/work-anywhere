@@ -1,0 +1,7 @@
+/* This release connects to one local machine, with no hosted account services. */
+#planButton, #inboxButton, #teamShareQuick, #feishuButton, #sproutButton,
+#forwardSettings, .settings-extension, #machineNames, #relaySettings,
+#pushSettings, #rewriteDraft, #draftActionsRewrite, #deleteThread,
+.message-forward, .forward-button, .forward-trigger {
+  display: none !important;
+}

@@ -1,4 +1,6 @@
 """Self-contained login page, shipped through the existing API publish gate."""
+import os
+import re
 
 LOGIN_HTML = r'''<!doctype html>
 <html lang="zh-CN"><head>
@@ -19,6 +21,10 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(-
 .remember{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer;margin:0 0 12px}.remember input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 button{width:100%;min-height:48px;border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;cursor:pointer;touch-action:manipulation}button:disabled{opacity:.6;cursor:wait}
 #error{color:var(--error);margin:0 0 16px;font-size:14px;line-height:1.6}#error:empty{display:none}.hint{margin:20px 0 0;font-size:12px}.hint a{color:var(--accent)}
+.personal{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;text-align:center;color:var(--muted)}
+.personal a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;color:var(--accent);font-weight:600;text-decoration:none}
+.personal a:first-child{display:flex;border:1px solid var(--line);border-radius:999px;font-size:16px;margin-bottom:4px}
+.personal a:hover{background:var(--field)}
 @media(max-width:360px){body{padding:20px 16px}main{padding:28px 22px}}
 </style>
 <script>(function(){let t='gemini-light';try{t=localStorage.getItem('workanywhere-theme')||t}catch{}if(t==='auto')t=matchMedia('(prefers-color-scheme: dark)').matches?'gemini-dark':'gemini-light';document.documentElement.dataset.theme=t;document.querySelector('meta[name="theme-color"]').content=t==='gemini-dark'?'#1e1f20':t==='classic'?'#f7f8f5':'#f0f4f9'})()</script>
@@ -26,12 +32,13 @@ button{width:100%;min-height:48px;border:0;border-radius:999px;background:var(--
 <div class="brand"><svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M89.63 44.55A40 40 0 1 1 55.45 10.37" stroke-width="8"/><path d="M34 35 47 50 34 65" stroke-width="10"/><circle cx="78.28" cy="21.72" r="7" fill="currentColor" stroke="none"/><path d="M56 64h12" stroke-width="9"/></svg>Work Anywhere</div>
 <h1>登录你的工作区</h1><p>继续电脑上的会话和任务。</p>
 <form id="loginForm">
-<label class="field" for="username">账号<input id="username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" required></label>
+<label class="field" for="username">邮箱或账号<input id="username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" required></label>
 <label class="field" for="password">密码<input id="password" name="password" type="password" autocomplete="current-password" maxlength="1000" required></label>
 <label class="remember"><input id="remember" name="remember" type="checkbox" checked>在这台设备上保持登录 30 天</label>
 <p id="error" role="alert" aria-live="polite"></p>
 <button id="submit" type="submit">登录</button>
-</form><p class="hint">使用公用设备时，请取消勾选。登录后可在设置中退出。</p>
+</form><p class="hint">公用设备请取消勾选。登录后可在设置中退出。</p>
+<!-- personal-accounts -->
 <noscript><p>请开启 JavaScript 后登录。</p></noscript>
 </main><script>
 const form=document.getElementById('loginForm'),button=document.getElementById('submit'),error=document.getElementById('error');
@@ -43,9 +50,9 @@ form.addEventListener('submit',async event=>{
     const username=document.getElementById('username').value.trim(),password=document.getElementById('password').value;
     if(!username||username.includes(':'))throw new Error('请输入有效的账号。');
     const credentials=btoa(String.fromCharCode(...new TextEncoder().encode(username+':'+password)));
-    const unified=username.toLowerCase()==='lipengwan267@gmail.com';
-    const response=await fetch(unified?'/api/auth/sprout-password':'/api/auth/login',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','Authorization':'Basic '+credentials},body:JSON.stringify({remember:document.getElementById('remember').checked,...(unified?{email:username,password}:{})})});
-    if(!response.ok)throw new Error(response.status===403?'账号或密码不正确，请重新输入。':response.status===429?'尝试次数较多，请稍后再试。':'暂时无法登录，请稍后再试。');
+    const unified=username.includes('@');
+    const response=await fetch(unified?'/api/auth/sprout-password':'/api/auth/login',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json',...(unified?{}:{'Authorization':'Basic '+credentials})},body:JSON.stringify({remember:document.getElementById('remember').checked,...(unified?{email:username,password}:{})})});
+    if(!response.ok)throw new Error([400,403].includes(response.status)?'账号或密码不正确，请重新输入。':response.status===429?'尝试次数较多，请稍后再试。':'暂时无法登录，请稍后再试。');
     document.getElementById('password').value='';
     try{for(const storage of [localStorage,sessionStorage])for(const key of Object.keys(storage))if(/^(workanywhere-|working996-)/.test(key)&&key!=='workanywhere-theme')storage.removeItem(key)}catch{}
     location.replace('/');
@@ -53,3 +60,18 @@ form.addEventListener('submit',async event=>{
   finally{clearTimeout(timer);button.disabled=false;button.textContent='登录';form.removeAttribute('aria-busy')}
 });
 </script></body></html>'''
+
+
+def login_html():
+    """A separate, operator-configured site owns personal accounts and devices."""
+    origin = os.environ.get("WORKANYWHERE_CONNECT_ORIGIN", "").strip()
+    match = re.fullmatch(r"https://[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+                         r"(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::([1-9][0-9]{0,4}))?", origin)
+    if not match:
+        return LOGIN_HTML
+    if match[1] and (int(match[1]) in (80, 443) or int(match[1]) > 65535):
+        return LOGIN_HTML
+    links = ('<nav class="personal" aria-label="个人账户">'
+             f'<a href="{origin}/register">创建账户</a>'
+             f'已有个人账户？ <a href="{origin}/login">个人账户登录</a></nav>')
+    return LOGIN_HTML.replace("<!-- personal-accounts -->", links)

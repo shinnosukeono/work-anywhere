@@ -1,9 +1,11 @@
 import http.client
 import json
+import os
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import app
 from web_sessions import COOKIE_NAME, SessionStore
@@ -99,6 +101,21 @@ class AuthTests(unittest.TestCase):
         status, _, body = self.request("/login", **{"X-WorkAnywhere-User": "alice"})
         self.assertEqual(status, 200)
         self.assertIn(b'id="loginForm"', body)
+
+    def test_personal_signup_uses_only_the_configured_site(self):
+        for origin in ("", "http://example.com", "https://example.com/path",
+                       'https://example.com"><script>', "https://example.com:65536"):
+            with patch.dict(os.environ, WORKANYWHERE_CONNECT_ORIGIN=origin):
+                status, _, body = self.request("/login")
+                self.assertEqual(status, 200)
+                self.assertNotIn(b'<nav class="personal"', body)
+        with patch.dict(os.environ, WORKANYWHERE_CONNECT_ORIGIN="https://work.example.com"):
+            status, _, body = self.request("/login", Host="other.example.com")
+            self.assertEqual(status, 200)
+            self.assertIn(b'id="loginForm"', body)
+            self.assertIn('href="https://work.example.com/register">创建账户'.encode(), body)
+            self.assertIn(b'href="https://work.example.com/login"', body)
+            self.assertEqual(self.login(user="private@example.com")[0], 403)
 
 
 if __name__ == "__main__":

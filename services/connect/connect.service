@@ -1,0 +1,22 @@
+[Unit]
+Description=Work Anywhere account and device relay
+After=network-online.target
+
+[Service]
+User=workanywhere
+Group=workanywhere
+WorkingDirectory=/opt/workanywhere-connect
+EnvironmentFile=/etc/workanywhere-connect.env
+ExecStart=/opt/workanywhere-connect/.venv/bin/python server.py
+StateDirectory=workanywhere-connect
+StateDirectoryMode=0700
+Environment=WA_STATE=/var/lib/workanywhere-connect
+UMask=0077
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

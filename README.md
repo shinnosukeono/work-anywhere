@@ -1,4 +1,60 @@
-# Voice IDE（暂定名）
+# Work Anywhere
+
+在手机或电脑浏览器上打开自己服务器里的 Agent 会话，查看进度、回答问题，或接着发下一条指令。
+
+## 网站注册与设备绑定
+
+客户试用请使用 [Work Anywhere 自助接入版](docs/CONNECT.md)。在登录页点击「创建账户」或直接访问该站点的 `/register`。验证邮箱并设置密码后，点击「添加设备」，在自己的 Linux 或 WSL 终端执行页面生成的命令，再将终端显示的六位绑定码填回网页。设备会主动连接 VPS，无需开放客户机端口。手机和电脑都可以登录。
+
+在仓库根目录构建并本机试跑，使用 Python 3.11 或更新版本。
+
+```bash
+python3.11 -m venv .venv-connect
+.venv-connect/bin/python -m pip install -r services/connect/requirements.txt
+.venv-connect/bin/python scripts/build_connect.py
+.venv-connect/bin/python dist/workanywhere-connect/server.py --demo
+```
+
+用浏览器访问 `http://127.0.0.1:19770/register`。本地测试邮箱在 `~/.local/share/wa-vps/test-mail.txt`。正式版需要独立 HTTPS 域名和发信配置。部署包为 `dist/workanywhere-connect.tar.gz`，请勿将整个服务端目录当作静态网站发布。
+
+## Linux 个人版快速安装
+
+使用平时运行 Agent 的普通账号。需要 Python 3.10+，以及已登录的 Codex、Claude Code 或 Antigravity CLI（`agy`）中的至少一个。
+
+**拿到单文件安装包**后，在服务器上的项目目录执行
+
+```bash
+bash ~/workanywhere-install.sh
+```
+
+**已有源码**时，可以在仓库根目录直接执行
+
+```bash
+bash install.sh --project ~/my-project
+```
+
+把 `~/my-project` 换成已有项目，省略时默认使用当前目录。安装完成后，打开终端打印的一次性登录链接。远程服务器需要先按提示建立 SSH 转发。个人版默认只监听本机，不用 sudo、Docker、平台账号或管理员分配端口。
+
+登录后可访问该系统账号下支持的 CLI 会话，也能让 Agent 读写文件和执行命令。`--project` 仅指定默认项目。请使用自己的设备，勿分享链接。
+
+[安装、手机访问、升级和卸载](docs/PERSONAL-INSTALL.md)
+
+## 生成可分发的安装包
+
+```bash
+python3.11 scripts/build_installer.py
+python3.11 scripts/test_personal_install.py -v
+```
+
+可换用其他 3.10+ 版本的 Python。构建生成 `dist/workanywhere-install.sh` 和 `dist/workanywhere-install.sh.sha256`。前者内置手机工作台、Linux 桥接代码和个人版服务，接收方无需访问仓库。它包含可读取的应用源码，请在对外分发前确认发布范围。根目录的 `install.sh` 依赖源码树。
+
+把生成的文件放在受信任的 HTTPS 下载地址后，可用以下格式提供一行安装命令。这里的域名仅作示例。
+
+```bash
+curl -fsSL https://downloads.example.com/workanywhere-install.sh -o workanywhere-install.sh && bash workanywhere-install.sh
+```
+
+## 早期 Voice IDE 私人测试版
 
 面向手机的语音项目工作台。选择项目，口述任务，核对转写和目标分支，点击确认后由 Codex 执行；在手机上查看进度、文件差异和测试结果，再决定下一步。
 

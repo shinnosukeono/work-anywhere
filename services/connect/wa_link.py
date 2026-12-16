@@ -1,0 +1,244 @@
+"""Outbound Linux connector. No network listener or customer SSH credentials."""
+import http.client
+import json
+import os
+from pathlib import Path
+import random
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import threading
+import time
+from urllib.parse import urlsplit
+
+from websockets.sync.client import connect
+from websockets.exceptions import InvalidStatus, WebSocketException
+from personal_access import unix_address
+from wire import MAX_FRAME, MAX_BODY, EVENTS, allowed, pack, unpack
+
+UNIT = 'workanywhere-connect.service'
+UNIT_FILE = Path.home() / '.config/systemd/user' / UNIT
+MARKER = '# Work Anywhere Connect user service\n'
+
+
+def endpoint(server):
+    if not server or not re.fullmatch(r'https?://[a-z0-9][a-z0-9.-]*(?::[0-9]+)?', server):
+        raise ValueError('请使用网站生成的安装命令')
+    parsed = urlsplit(server)
+    if parsed.scheme != 'https' and parsed.hostname not in ('127.0.0.1', 'localhost'):
+        raise ValueError('远程中转必须使用 HTTPS')
+    return parsed
+
+
+def call(server, path, data=None, key=None):
+    url = endpoint(server)
+    connection = http.client.HTTPSConnection if url.scheme == 'https' else http.client.HTTPConnection
+    client = connection(url.hostname, url.port, timeout=12)
+    headers = {'Content-Type': 'application/json'}
+    if key:
+        headers['Authorization'] = 'Bearer ' + key
+    try:
+        client.request('POST' if data else 'GET', path, json.dumps(data) if data else None, headers)
+        response = client.getresponse()
+        if response.status != 200:
+            raise ValueError('绑定请求已失效或服务不可用，请返回网站重新添加设备')
+        return json.loads(response.read(4096))
+    except http.client.HTTPException:
+        raise ValueError('中转服务连接中断')
+    finally:
+        client.close()
+
+
+def configure(args, directory, settings, binaries, write):
+    credentials = directory / 'device.json'
+    if args.pair:
+        endpoint(args.server)
+        if credentials.exists():
+            raise ValueError('本机已有设备凭据，请先在原账号解绑并运行 ~/.local/bin/workanywhere-connect uninstall')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{43}', args.pair):
+            raise ValueError('绑定请求无效，请重新复制网站上的命令')
+        info = call(args.server, '/link/claim', dict(ticket=args.pair, label=socket.gethostname()[:60],
+                                                     agents=list(binaries)))
+        if not re.fullmatch('[0-9]{6}', info.get('code', '')) or not re.fullmatch('[A-Za-z0-9_-]{43}', info.get('key','')):
+            raise ValueError('中转响应异常')
+        print(f"\n请在自己的 {args.server} 账号页面输入设备绑定码   {info['code']}\n"
+              '授权后，该账号可以读取会话并操作本机文件。切勿将绑定码告诉他人。按 Ctrl+C 取消。', flush=True)
+        deadline = time.monotonic() + 600
+        while time.monotonic() < deadline:
+            time.sleep(1.5)
+            if call(args.server, '/link/approval', key=info['key']).get('approved') is True:
+                write(credentials, json.dumps(dict(server=args.server, key=info['key'])).encode())
+                print('设备绑定成功，正在连接工作台。', flush=True)
+                break
+        else:
+            raise ValueError('等待超时，请在网页重新添加设备')
+    if not credentials.is_file() or credentials.is_symlink() or credentials.stat().st_mode & 0o077:
+        raise ValueError('缺少私有设备凭据，请在网站添加设备')
+    settings['server'] = json.loads(credentials.read_text())['server']
+    endpoint(settings['server'])
+
+
+def systemctl(*args):
+    try:
+        return subprocess.run(['systemctl', '--user', *args], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def service(enable, program):
+    exists = UNIT_FILE.is_file() and not UNIT_FILE.is_symlink() and UNIT_FILE.read_text().startswith(MARKER)
+    if not enable and not exists:
+        return False
+    if not (os.getenv('XDG_RUNTIME_DIR') and shutil.which('systemctl') and systemctl('show', '--property=Version')):
+        print('未检测到 systemd 用户服务，将在后台运行。重启机器后请执行 ~/.local/bin/workanywhere-connect start')
+        return False
+    if not exists and (UNIT_FILE.exists() or UNIT_FILE.is_symlink()):
+        print('保留已有同名服务，未启用自动启动。')
+        return False
+    if not exists:
+        UNIT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        paths = [p for p in os.get_exec_path() if p.startswith('/') and not re.search(r'["%\\\r\n:]', p)]
+        with UNIT_FILE.open('x') as file:
+            file.write(MARKER + '[Unit]\nDescription=Work Anywhere Connect\n[Service]\n'
+                       + 'Environment="PATH=' + ':'.join(paths) + '"\n'
+                       + 'ExecStart="%h/.local/bin/' + program.name + '" _serve\n'
+                       + 'Restart=on-failure\nRestartSec=8\nUMask=0077\n'
+                       + '[Install]\nWantedBy=default.target\n')
+        systemctl('daemon-reload')
+    if systemctl('enable', '--now', UNIT):
+        print('已启用 systemd 用户服务，用户服务启动时会自动重连。')
+        return True
+    print('未能启用用户服务，改为后台运行。')
+    return False
+
+
+def uninstall(directory):
+    if UNIT_FILE.is_file() and not UNIT_FILE.is_symlink() and UNIT_FILE.read_text().startswith(MARKER):
+        systemctl('disable', UNIT)
+        UNIT_FILE.unlink()
+        systemctl('daemon-reload')
+    (directory / 'device.json').unlink(missing_ok=True)
+    print('已清除本机设备凭据。请在网站上移除设备，撤销服务器端授权。')
+
+
+class Local(http.client.HTTPConnection):
+    def __init__(self, path):
+        super().__init__('localhost', timeout=35)
+        self.path = path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        with unix_address(self.path) as address:
+            self.sock.connect(address)
+
+
+class Link:
+    def __init__(self, directory, settings, agents):
+        self.path = directory / 'api.sock'
+        credentials = json.loads((directory / 'device.json').read_text())
+        if credentials['server'] != settings['server']:
+            raise ValueError('中转地址与绑定记录不一致')
+        endpoint(credentials['server'])
+        self.url = credentials['server'].replace('http', 'ws', 1) + '/link/socket'
+        self.headers = {'Authorization': 'Bearer ' + credentials['key'], 'X-Agents': ','.join(agents)}
+        self.status = '正在连接'
+        self.stopped = threading.Event()
+        self.ws = None
+        self.lock = threading.Lock()
+        self.requests = {}
+
+    def close(self):
+        self.stopped.set()
+        if self.ws:
+            self.ws.close()
+
+    def handle(self, ws, meta, body, cancel):
+        identity = meta['id']
+        local = Local(self.path)
+        try:
+            method, target = meta['method'], meta['target']
+            if not allowed(method, target) or (method == 'GET' and body):
+                raise ValueError()
+            local.request(method, target, body if method == 'POST' else None, self.local_headers)
+            with local.getresponse() as response:
+                mime = response.headers.get_content_type()
+                if urlsplit(target).path == EVENTS and mime == 'text/event-stream' and response.status == 200:
+                    ws.send(pack(identity, 'stream'))
+                    while not cancel.is_set():
+                        line = response.readline(MAX_BODY+1)
+                        if not line or len(line) > MAX_BODY:
+                            break
+                        if line.startswith(b': keepalive'):
+                            line = b'event: ping\ndata: {}\n\n'
+                        if not cancel.is_set():
+                            ws.send(pack(identity, 'chunk', line))
+                    if not cancel.is_set():
+                        ws.send(pack(identity, 'end'))
+                else:
+                    payload = response.read(MAX_BODY+1)
+                    if len(payload) > MAX_BODY:
+                        raise ValueError()
+                    ws.send(pack(identity, 'response', payload, status=response.status, mime=mime))
+        except (OSError, ValueError, http.client.HTTPException, KeyError, TypeError, WebSocketException):
+            try:
+                ws.send(pack(identity, 'error'))
+            except (OSError, WebSocketException):
+                pass
+        finally:
+            local.close()
+            with self.lock:
+                self.requests.pop(identity, None)
+
+    def receive(self, ws):
+        for message in ws:
+            meta, body = unpack(message)
+            identity = meta['id']
+            with self.lock:
+                if meta.get('kind') == 'cancel':
+                    if identity in self.requests:
+                        self.requests[identity].set()
+                    continue
+                if meta.get('kind') != 'request' or identity in self.requests or len(self.requests) >= 48:
+                    raise ValueError()
+                self.requests[identity] = cancel = threading.Event()
+            threading.Thread(target=self.handle, args=(ws, meta, body, cancel), daemon=True).start()
+
+    def run(self, access):
+        session = secrets.token_urlsafe(32)
+        with access.lock:
+            access.sessions[session] = float('inf')
+        self.local_headers = {'Cookie': access.cookie+'='+session, 'Origin': access.origin,
+                              'Host': urlsplit(access.origin).netloc, 'Content-Type': 'application/json'}
+        delay = 1
+        while not self.stopped.is_set():
+            try:
+                with connect(self.url, additional_headers=self.headers, proxy=None, compression=None,
+                             ping_interval=20, ping_timeout=25, open_timeout=8, close_timeout=2,
+                             max_size=MAX_FRAME, max_queue=8) as ws:
+                    self.ws = ws
+                    self.status = '在线'
+                    delay = 1
+                    self.receive(ws)
+            except InvalidStatus as error:
+                if error.response.status_code in (401, 403):
+                    self.status = '授权已撤销，请卸载后重新绑定'
+                    return
+                print('Relay handshake HTTP', error.response.status_code, flush=True)
+            except (OSError, ValueError, WebSocketException, EOFError) as error:
+                # Never put request URLs, headers, frame contents or device credentials in the log.
+                print('Relay connection interrupted:', type(error).__name__, flush=True)
+            finally:
+                with self.lock:
+                    for cancel in self.requests.values():
+                        cancel.set()
+            if self.ws and self.ws.close_code == 4003:
+                self.status = '授权已撤销，请卸载后重新绑定'
+                return
+            self.ws = None
+            self.status = '离线，正在自动重连'
+            self.stopped.wait(delay + random.random())
+            delay = min(delay*2, 30)
