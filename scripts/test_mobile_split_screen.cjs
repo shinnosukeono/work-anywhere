@@ -667,7 +667,12 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       const thirdHandle=await thirdPane.locator('iframe').elementHandle(),thirdFrame=await thirdHandle.contentFrame();
       await thirdFrame.locator('#messages [data-message-id="t2"]').waitFor();
       await thirdFrame.locator('#reply').fill('draft third');
-      await page.click('#settingsButton');
+      await thirdFrame.locator('#messages .message-avatar').first().click();
+      await page.click('#avatarPresets [data-choice="tabby"]');
+      const avatar=await page.locator('#profileAvatar').evaluate(el=>getComputedStyle(el).backgroundImage);
+      for(const owner of [page,right,thirdFrame]){
+        assert.equal(await owner.locator('#messages .message-avatar').first().evaluate(el=>getComputedStyle(el).backgroundImage),avatar);
+      }
       await page.click('#forwardSettings');
       await thirdFrame.locator('[data-message-id="t2"] .forward-select').check();
       assert(await thirdFrame.locator('#forwardSelectionNext').isEnabled());

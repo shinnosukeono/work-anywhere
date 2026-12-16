@@ -64,7 +64,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert(!await desktop.page.locator('#feishuButton').isVisible(),'another account starts hidden');
   desktop.user='alice';await desktop.page.reload();await saved(desktop);
   assert(await desktop.page.locator('#feishuButton').isVisible());
-  await desktop.page.click('#settingsButton');await desktop.page.locator('#feishuShortcutToggle').uncheck();
+  assert(await desktop.page.locator('#settingsDialog[open]').isVisible(),'reloading #settings keeps preferences open');await desktop.page.locator('#feishuShortcutToggle').uncheck();
   await desktop.page.reload();await saved(desktop);
   assert(!await desktop.page.locator('#feishuButton').isVisible());
   await phone.page.click('#settingsButton');await phone.page.locator('#feishuSettingsOpen').click();

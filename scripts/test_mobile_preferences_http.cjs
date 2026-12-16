@@ -54,7 +54,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await session(phone.context,'jontyhuang');await phone.page.reload();await saved(phone.page);assert.deepEqual(await values(phone.page),persisted.jontyhuang.settings);
   const anonymous=await browser.newContext();contexts.push(anonymous);assert.equal((await anonymous.request.get(base+'/api/preferences')).status(),401);
   // The same account syncs the preference without changing the other machine.
-  await phone.page.click('#settingsButton');
+  assert(await phone.page.locator('#settingsDialog[open]').isVisible(),'reloading #settings keeps preferences open');
   await phone.page.selectOption('#modelDefaults select[data-tool="claude"]','claude-test');
   await saved(phone.page);
   await desktop.page.evaluate(()=>syncAccountPreferences());

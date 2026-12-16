@@ -461,12 +461,6 @@
     .projects,.history{scrollbar-color:var(--scrollbar) transparent}
     #signOut{width:100%;min-height:44px;margin-top:16px;background:var(--surface)}#signOut[hidden]{display:none}
     #settingsAuthStatus:empty{display:none}
-    #settingsDialog{width:min(92vw,440px);max-height:calc(100dvh - 32px);padding:0;overflow:hidden}
-    #settingsDialog[open]{display:flex;flex-direction:column}
-    #settingsDialog>.settings-head{flex:none;margin:0;padding:16px 16px 12px 24px}
-    #settingsDialog>.settings-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 24px 24px}
-    #settingsDialog #settingsClose{flex-basis:44px;width:44px;height:44px;min-height:44px}
-    #settingsDialog #settingsClose:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     .settings-entry{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:56px;padding:12px 14px;margin:0 0 8px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-align:left;gap:10px}
     .settings-entry strong{font-size:14px;font-weight:600}.settings-entry small{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
     .settings-entry:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -685,7 +679,7 @@ html[data-theme="classic"] #runningTasks .thread.active{background:rgba(230,136,
 html[data-theme="classic"] #completedTasks,html[data-theme="classic"] #recentTasks{background:rgba(252,249,243,.62);-webkit-backdrop-filter:blur(12px) saturate(125%);backdrop-filter:blur(12px) saturate(125%);border:1px solid rgba(142,108,74,.18);box-shadow:0 2px 12px rgba(74,54,34,.05),inset 0 1px 0 rgba(255,255,255,.78)}
 html[data-theme="classic"] #completedTasks .activity-heading,html[data-theme="classic"] #recentTasks .activity-heading{color:#785538}
 html[data-theme="classic"] .project .thread.active,html[data-theme="classic"] #completedTasks .thread.active,html[data-theme="classic"] #recentTasks .thread.active{background:linear-gradient(90deg,rgba(214,236,220,.82),rgba(248,233,212,.72));color:#2a452f;box-shadow:inset 0 0 0 1px rgba(154,106,60,.18)}
-html[data-theme="classic"] .bubble.user{background:linear-gradient(135deg,rgba(218,238,222,.92),rgba(246,236,219,.88));color:#2c2b21;border:1px solid rgba(146,104,64,.22);box-shadow:0 3px 12px rgba(84,58,34,.08),inset 0 1px 0 rgba(255,255,255,.82)}
+html[data-theme="classic"] .bubble.user,html[data-theme="classic"] .outgoing-sample{background:linear-gradient(135deg,rgba(218,238,222,.92),rgba(246,236,219,.88));color:#2c2b21;border:1px solid rgba(146,104,64,.22);box-shadow:0 3px 12px rgba(84,58,34,.08),inset 0 1px 0 rgba(255,255,255,.82)}
 html[data-theme="classic"] .composer{position:relative;background:rgba(255,253,248,.82);-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);border:1px solid rgba(148,108,68,.24);box-shadow:0 8px 26px rgba(86,60,34,.08),inset 0 1px 0 rgba(255,255,255,.9)}
 /* Keep the paws anchored. Only the part above the forehead rocks with the orange. */
 /* Keep both PNGs from apps/mobile/assets in the page. The HTML publisher does not ship that directory. */
@@ -900,7 +894,7 @@ html[data-theme="gemini-light"] .chat{background:radial-gradient(circle at 88% 8
 html[data-theme="gemini-light"] .chat-head{background:rgba(255,255,255,.78);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 html[data-theme="gemini-light"] .composer-wrap{background:transparent}
 html[data-theme="gemini-light"] #runningTasks{background:linear-gradient(135deg,#eef4ff,#f4eeff);border:1px solid rgba(66,133,244,.18)}
-html[data-theme="gemini-light"] .bubble.user{background:linear-gradient(135deg,#e6f0ff,#eff2ff);border:1px solid rgba(66,133,244,.14)}
+html[data-theme="gemini-light"] .bubble.user,html[data-theme="gemini-light"] .outgoing-sample{background:linear-gradient(135deg,#e6f0ff,#eff2ff);border:1px solid rgba(66,133,244,.14)}
 html[data-theme="gemini-light"] .composer{background:#ffffff;border:1px solid rgba(66,133,244,.16);box-shadow:0 6px 22px rgba(26,64,132,.07)}
 html[data-theme="gemini-light"] .composer:focus-within{border-color:rgba(66,133,244,.45);box-shadow:0 8px 26px rgba(66,133,244,.13),0 0 0 3px rgba(66,133,244,.12)}
 html[data-theme="gemini-light"] .compose-actions #send,html[data-theme="gemini-light"] .quick-compose-actions #quickSend{background:linear-gradient(135deg,#1a68e0,#5b5fe6);box-shadow:0 3px 10px rgba(45,98,232,.24)}
@@ -925,7 +919,7 @@ html[data-theme="gemini-dark"] #runningTasks .activity-heading:before{background
 html[data-theme="gemini-dark"] #completedTasks,html[data-theme="gemini-dark"] #recentTasks{background:rgba(14,22,38,.76);border:1px solid rgba(140,178,218,.18);box-shadow:0 4px 14px rgba(6,12,24,.24)}
 html[data-theme="gemini-dark"] #completedTasks .activity-heading,html[data-theme="gemini-dark"] #recentTasks .activity-heading{color:#9dc2e2}
 html[data-theme="gemini-dark"] .thread.active{background:linear-gradient(135deg,rgba(242,207,117,.15),rgba(95,180,172,.16));color:#fcf4dc;box-shadow:inset 0 0 0 1px rgba(242,207,117,.3),0 2px 10px rgba(6,12,24,.22)}
-html[data-theme="gemini-dark"] .bubble.user{border:1px solid rgba(148,194,234,.26)}
+html[data-theme="gemini-dark"] .bubble.user,html[data-theme="gemini-dark"] .outgoing-sample{border:1px solid rgba(148,194,234,.26)}
 html[data-theme="gemini-dark"] .composer{position:relative;background:rgba(15,22,38,.84);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(148,188,238,.24);box-shadow:0 8px 28px rgba(0,0,0,.45),0 0 14px rgba(152,196,255,.08)}
 html[data-theme="gemini-dark"] .composer::before{content:"";position:absolute;top:-4px;right:37px;transform:translateX(50%);width:30px;height:41px;background:url('/assets/owl-hang.png') center top/contain no-repeat;pointer-events:none;z-index:2;opacity:.92;filter:drop-shadow(0 3px 8px rgba(176,208,255,.16))}
 html[data-theme="gemini-dark"] #reply,html[data-theme="gemini-dark"] #quickReply{padding-right:64px}
@@ -1934,6 +1928,107 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   .cli-mode:not(.desktop-multi) .chat-title-line button{grid-row:1/3}
 }
 </style>
+<style>
+/* The avatar stays outside the text area and never enters the message payload. */
+.my-avatar{display:block;flex:none;width:36px;aspect-ratio:1;background:var(--surface-strong) var(--my-avatar) center/cover no-repeat;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(0 0 0 / 6%);user-select:none}
+#history .bubble.user{--face:36px;--gutter:calc(var(--face) + 10px);position:relative;align-self:flex-end;margin-inline-end:var(--gutter);max-width:min(680px,83%,calc(100% - var(--gutter) - 8px));border-radius:18px 5px 18px 18px;min-height:var(--face);padding:10px 15px;line-height:1.55}
+#history .message-avatar{position:absolute;inset-block-start:0;inset-inline-end:calc(-1 * var(--gutter));width:var(--face);padding:0;border:0;touch-action:manipulation;transition:none}
+#history .message-avatar:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(hover:hover){#history .message-avatar:hover{box-shadow:0 0 0 2px var(--accent-soft)}}
+#history .bubble.user .message-body{overflow-wrap:anywhere}
+@media(max-width:700px){
+  #history .bubble.user{--face:31px;--gutter:39px;max-width:min(88%,calc(100% - 44px));border-radius:16px 5px 16px 16px;padding:9px 13px}
+}
+
+/* Full-page settings retain the conversation and its scroll position underneath. */
+#settingsDialog{--settings-max:1024px;--settings-edge:max(24px,calc((100vw - var(--settings-max))/2));width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;margin:0;border:0;border-radius:0;background:var(--bg);color:var(--ink);box-shadow:none;overflow:hidden}
+#settingsDialog[open]{display:flex;flex-direction:column;animation:none}
+#settingsDialog>.settings-head{flex:none;min-height:68px;margin:0;padding:calc(10px + env(safe-area-inset-top)) var(--settings-edge) 10px;background:var(--card);border-bottom:1px solid var(--line)}
+#settingsTitle{font-size:21px;line-height:1.4;letter-spacing:.01em;font-weight:650}
+#settingsDialog #settingsClose{width:44px;height:44px;min-height:44px;flex-basis:44px;margin-right:-8px;border-radius:12px;color:var(--ink-2)}
+#settingsDialog #settingsClose svg{width:21px;height:21px}
+#settingsDialog #settingsClose:focus-visible{outline:2px solid var(--accent)}
+.settings-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:36px;min-height:0;flex:1;width:calc(100% - 48px);max-width:var(--settings-max);margin:0 auto}
+.settings-nav{position:relative;display:flex;flex-direction:column;gap:4px;align-self:start;padding-top:32px}
+.settings-nav button{display:flex;align-items:center;gap:12px;min-height:46px;padding:10px 14px;border:0;border-radius:12px;background:transparent;color:var(--ink-2);font-size:14px;line-height:1.45;text-align:left;white-space:nowrap}
+.settings-nav button[hidden],.settings-section.empty>h3{display:none}
+.settings-section.empty{margin:0;padding:0}
+.settings-nav button[aria-current]{color:var(--on-accent-soft);background:var(--accent-soft);font-weight:600}
+.settings-nav svg,.avatar-buttons svg{width:19px;height:19px;flex:none}
+.settings-nav [aria-current] svg{color:var(--accent)}
+#settingsDialog .settings-body{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:14px 16px 60px 4px;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent;scroll-padding-block:20px}
+.settings-section{min-width:0;padding-top:18px;margin-bottom:16px}
+.settings-section>h3{margin:0 0 16px;font-size:18px;font-weight:650;line-height:1.5;color:var(--ink)}
+#settingsDialog .settings-entry,.avatar-editor,#settingsDialog .settings-extension,#settingsDialog .relay-settings:not(.hidden){border-radius:18px;border:1px solid var(--line);background:var(--card)}
+#settingsDialog .settings-entry{min-height:62px;padding:15px 20px;margin:10px 0;line-height:1.45}
+#settingsDialog .settings-entry>span[aria-hidden]{font-size:23px;font-weight:400;color:var(--muted)}
+#settingsDialog .settings-extension,#settingsDialog .relay-settings{margin:10px 0 0;padding:18px}
+#settingsDialog #modelDefaults,#settingsDialog .running-send-options,#settingsDialog .theme-options{padding:0 0 4px;margin:0 0 16px}
+#settingsDialog #modelDefaults select{min-height:42px;background:var(--card)}
+#settingsDialog .running-send-options label,#settingsDialog .theme-option,#settingsDialog .business-mode-row{border-radius:14px}
+#settingsDialog .business-mode-row{background:var(--card);margin-bottom:4px}
+#settingsDialog .settings-note,#settingsDialog #modelDefaults small{font-size:12px;line-height:1.65}
+.avatar-editor{padding:22px;overflow:hidden}
+.avatar-actions{display:flex;gap:18px;align-items:center}
+#profileAvatar{width:76px}
+.avatar-actions h4{margin:0 0 5px;font-size:15px;font-weight:600}
+.avatar-buttons{display:flex;align-items:center;gap:6px}
+.avatar-buttons button{display:flex;align-items:center;justify-content:center;gap:7px;color:var(--ink-2);background:transparent;border:0;font-size:13px;font-weight:500;min-height:38px;border-radius:10px;padding:6px 12px}
+.avatar-buttons svg{width:17px;height:17px}
+.avatar-buttons #chooseAvatarPhoto{color:var(--accent);background:var(--accent-soft)}
+.avatar-presets{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:20px 4px 4px}
+.avatar-swatch{position:relative;flex:none;display:block;width:48px;aspect-ratio:1;border-radius:50%;padding:0;background-position:center;background-size:cover;background-color:var(--surface-strong);border:0;box-shadow:inset 0 0 0 1px rgb(0 0 0 / 5%);transition:transform .15s,box-shadow .15s}
+.avatar-swatch[aria-pressed=true]{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--accent)}
+.avatar-swatch[aria-pressed=true]:after{content:"";position:absolute;bottom:-4px;right:-4px;width:16px;height:16px;border:2px solid var(--card);border-radius:50%;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l3 3 5-6' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
+.avatar-swatch:focus-visible{outline-offset:6px}
+#avatarHint,#avatarStatus{font-size:12px;line-height:1.6;color:var(--muted);margin:14px 0 0}
+#avatarStatus{color:var(--ink-2);margin-top:4px}
+#avatarStatus:empty{display:none}
+.avatar-preview{background:var(--bg);display:flex;gap:10px;align-items:center;margin:18px -22px -22px;padding:16px 22px;border-top:1px solid var(--line)}
+.avatar-preview>span:first-child{font-size:12px;color:var(--muted);margin-right:auto}
+.outgoing-sample{background:var(--user-bubble);color:var(--on-user-bubble);font-size:14px;line-height:1.5;padding:9px 14px;border-radius:16px 5px 16px 16px}
+@media(hover:hover){
+  #settingsDialog .settings-entry:hover,.settings-nav button:not([aria-current]):hover,.avatar-buttons button:enabled:hover,#settingsDialog #settingsClose:hover{background:var(--surface-hover)}
+  .avatar-swatch:hover{transform:translateY(-2px)}
+}
+@media(min-width:920px){#settingsDialog .theme-options{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:900px){
+  .settings-layout{grid-template-columns:170px minmax(0,1fr);gap:18px}
+  .avatar-presets{gap:14px}
+}
+@media(max-width:720px){
+  #settingsDialog>.settings-head{min-height:54px;padding:calc(5px + env(safe-area-inset-top)) 18px 5px;border:none}
+  #settingsTitle{font-size:19px}
+  .settings-layout{width:100%;display:flex;flex-direction:column;gap:0}
+  .settings-nav{flex:none;flex-direction:row;align-items:center;align-self:stretch;overflow-x:auto;scrollbar-width:none;gap:10px;padding:0 16px;background:var(--card);border-bottom:1px solid var(--line)}
+  .settings-nav::-webkit-scrollbar{display:none}
+  .settings-nav button{justify-content:center;flex:none;min-height:44px;padding:8px 5px;border-radius:0;border-bottom:2px solid transparent;font-size:13px}
+  .settings-nav button[aria-current]{color:var(--accent);background:transparent;border-bottom-color:var(--accent)}
+  .settings-nav button:focus-visible{outline-offset:-3px}
+  .settings-nav svg{display:none}
+  #settingsDialog .settings-body{flex:1;padding:0 15px 60px}
+  .settings-section{padding-top:20px;margin-bottom:6px}
+  .settings-section>h3{font-size:16px;margin-bottom:12px}
+  #settingsDialog .settings-entry,#settingsDialog .settings-extension,#settingsDialog .relay-settings{padding:14px 15px}
+  .avatar-editor{padding:16px}
+  .avatar-actions{gap:12px}
+  #profileAvatar{width:60px}
+  .avatar-buttons button{min-height:42px;padding:6px 9px}
+  .avatar-presets{padding:18px 1px 3px;justify-content:space-between;gap:8px}
+  .avatar-swatch{width:clamp(35px,10.7vw,49px)}
+  .avatar-preview{margin:16px -16px -16px;padding:14px 16px;gap:8px}
+  .avatar-preview .my-avatar{width:32px}
+  .outgoing-sample{font-size:13px;padding:9px 11px}
+}
+@media(max-width:359px){
+  .avatar-buttons button{padding:6px 7px}
+  #profileAvatar{width:50px}
+  .avatar-swatch{width:32px}
+  .avatar-preview>span:first-child{font-size:11px}
+  .avatar-preview{gap:6px}
+}
+@media(prefers-reduced-motion:reduce){.avatar-swatch{transition:none}}
+</style>
 </head>
 <body>
 <!-- Agent logos from https://github.com/lobehub/lobe-icons (packages/static-svg/icons/*-color.svg)
@@ -2175,19 +2270,79 @@ SOFTWARE.
   <div id="projectPinsList"></div>
   <p id="projectPinsEmpty" role="status" hidden></p>
 </dialog>
-<dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle"><div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="settingsClose" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-body"><button id="accountSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button>
-  <button id="projectPinsSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="projectPinsDialog" aria-labelledby="projectPinsLabel" aria-describedby="projectPinsHint"><span><strong id="projectPinsLabel">项目置顶</strong><small id="projectPinsHint">选择在侧栏顶部优先显示的项目</small></span><span aria-hidden="true">›</span></button>
-  <button id="forwardSettings" class="settings-entry" type="button" aria-labelledby="forwardSettingsTitle" aria-describedby="forwardSettingsHint"><span><strong id="forwardSettingsTitle">转发消息</strong><small id="forwardSettingsHint">选择会话和消息，发给其他用户</small></span><span aria-hidden="true">›</span></button>
-  <section class="settings-extension" aria-labelledby="extensionsTitle"><h3 id="extensionsTitle">扩展工具</h3><div class="settings-extension-row"><div><strong>飞书 CLI</strong><small>日程、云文档、消息和任务</small></div><button id="feishuSettingsOpen" class="secondary" type="button" aria-label="打开飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog">打开</button></div><label class="settings-extension-toggle"><input id="feishuShortcutToggle" type="checkbox" disabled><span>在侧栏显示飞书入口</span></label><p class="settings-extension-note">默认隐藏；此选项按账号保存在当前浏览器。</p></section>
-  <fieldset id="modelDefaults"><legend>网页默认模型</legend><div id="modelDefaultRows"></div><small>按设备保存，作为新建、常规对话和未单独切换模型的会话默认值。对话内手动切换的模型会持续保留，直到再次切换或修改此处默认模型。共享终端可在聊天框左下角切换模型，独立窗口仍用本地设置。</small></fieldset><fieldset class="theme-options"><legend>配色</legend><label class="theme-option"><input type="radio" name="theme" value="gemini-light"><span class="theme-swatch" data-swatch="gemini-light" aria-hidden="true"></span><span>晴空极光</span></label><label class="theme-option"><input type="radio" name="theme" value="gemini-dark"><span class="theme-swatch" data-swatch="gemini-dark" aria-hidden="true"></span><span>猫头鹰</span></label><label class="theme-option"><input type="radio" name="theme" value="classic"><span class="theme-swatch" data-swatch="classic" aria-hidden="true"></span><span>卡皮巴拉</span></label><label class="theme-option"><input type="radio" name="theme" value="orange"><span class="theme-swatch" data-swatch="orange" aria-hidden="true"></span><span>小熊猫</span></label></fieldset><label class="business-mode-row"><input id="businessModeToggle" name="businessMode" type="checkbox"><span><strong>商务版</strong><small>隐藏主题背景插画与装饰元素，保持极简清爽</small></span></label><fieldset id="sendModeOptions" class="running-send-options cli-only"><legend>发送模式</legend><div class="delivery-modes"><label><input type="radio" name="sendMode" value="fast"><span>快速模式<small>点击发送直接执行</small></span></label><label><input type="radio" name="sendMode" value="confirm"><span>确认模式<small>发送前弹窗核对并选择执行方式</small></span></label></div><div id="fastDeliveryOptions" class="fast-sub-options desktop-only hidden"><div class="fast-sub-label">运行中发送方式</div><div class="delivery-modes"><label><input type="radio" name="fastDelivery" value="queue"><span>排队<small>本轮结束后执行</small></span></label><label><input type="radio" name="fastDelivery" value="immediate"><span>立即执行<small>直接发给会话</small></span></label></div></div></fieldset><fieldset id="runningSendOptions" class="running-send-options cli-only"><legend>运行中发送</legend><div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队<small>等这一轮结束后再执行</small></span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入<small>送进正在运行的这一轮，下一步就能看到；Gemini 仍排队</small></span></label></div></fieldset><p class="settings-note">配色与发送偏好随账号同步；商务版显示仅保存在这台设备上。</p><section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
-  <h3 id="machineNamesTitle">服务器名称</h3>
-  <form id="machineNameForm">
-    <label for="machineNameTarget">选择服务器</label><select id="machineNameTarget"></select>
-    <label for="machineNameInput">显示名称</label>
-    <div class="machine-name-edit"><input id="machineNameInput" maxlength="32" placeholder="例如：训练服务器" autocomplete="off"><button id="machineNameSave" class="primary" type="submit">保存</button></div>
-    <div class="machine-name-note"><span id="machineNameStatus" role="status">名称会同步到你的其他设备。</span><button id="machineNameReset" type="button" class="secondary hidden">恢复默认名称</button></div>
-  </form>
-</section><p id="preferenceSyncStatus" class="settings-note" role="status">正在读取账号设置…</p><section id="pushSettings" class="relay-settings cli-only" aria-labelledby="pushTitle"><h3 id="pushTitle">手机通知</h3><p class="relay-hint">AI 等你批准、任务跑完时，这台设备会收到通知，点一下就打开那条会话。</p><div class="push-row"><span id="pushStatus" class="push-status" role="status">未开启</span><button id="pushToggle" class="primary" type="button">开启通知</button></div></section><section id="relaySettings" class="relay-settings cli-only" aria-labelledby="relayTitle"><h3 id="relayTitle">内网设备</h3><p class="relay-hint">只有某台电脑能访问的机器（比如实验室内网的服务器）可以经它中转。要求：那台电脑能免密 SSH 登录它，它上面已装好 Work Anywhere 桥接。地址写成 用户名@IP。</p><ul id="relayList" class="relay-list"></ul><form id="relayForm" class="relay-form"><input id="relayLabel" maxlength="20" placeholder="名称，如 130" aria-label="名称" required><input id="relayAddress" placeholder="SSH 地址，如 jianguo@10.96.184.130" aria-label="SSH 地址" autocomplete="off" autocapitalize="off" spellcheck="false" required><select id="relayVia" aria-label="中转电脑"></select><button id="relayAdd" class="primary" type="submit">添加</button></form><p id="relayStatus" class="settings-note" role="status"></p></section><button id="signOut" class="secondary" type="button" hidden>退出登录</button><p id="settingsAuthStatus" class="settings-note" role="alert"></p></div></dialog>
+<dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle">
+  <div class="settings-head">
+    <h2 id="settingsTitle">设置</h2>
+    <button id="settingsClose" type="button" aria-label="关闭设置" title="返回工作区"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="settings-layout">
+    <nav class="settings-nav" aria-label="设置分类">
+      <button type="button" aria-controls="prefs-profile"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/></svg>个人资料</button>
+      <button type="button" aria-controls="prefs-appearance"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 0 0 0 18h1a2 2 0 0 0 1.6-3.2c-1.25-1.6-.3-3.3 1.65-3.3H18c2.1 0 3.5-1.4 3-4A9 9 0 0 0 12 3Z"/><path stroke-width="3" d="M7.5 12h0M10.5 8h0M15.5 8.5h0"/></svg>外观</button>
+      <button type="button" aria-controls="prefs-conversation"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H9l-6 3V7a3 3 0 0 1 3-3Z M8 9h8m-8 5h5"/></svg>对话</button>
+      <button type="button" aria-controls="prefs-workspace"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>工作区</button>
+      <button type="button" aria-controls="prefs-devices"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2.5"/><path d="M9 21h6m-3-4v4"/></svg>设备与通知</button>
+    </nav>
+    <div class="settings-body" tabindex="0" role="region" aria-label="设置内容">
+      <section class="settings-section" id="prefs-profile" aria-labelledby="prefs-profile-heading">
+        <h3 id="prefs-profile-heading">个人资料</h3>
+        <div class="avatar-editor">
+          <div class="avatar-actions">
+            <span class="my-avatar" id="profileAvatar" role="img" aria-label="当前头像"></span>
+            <div><h4>我的头像</h4>
+              <div class="avatar-buttons">
+                <button type="button" id="chooseAvatarPhoto"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l2-3h4l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>选择图片</button>
+                <button type="button" id="resetAvatar">恢复默认</button>
+                <input type="file" id="avatarPhoto" accept="image/jpeg,image/png,image/webp" aria-label="选择头像图片" hidden>
+              </div>
+            </div>
+          </div>
+          <div class="avatar-presets" id="avatarPresets" role="group" aria-label="选择内置头像"></div>
+          <p id="avatarHint">头像仅保存在此浏览器，按账号区分。</p>
+          <p id="avatarStatus" role="status"></p>
+          <div class="avatar-preview" aria-label="消息预览">
+            <span>消息预览</span>
+            <div class="outgoing-sample">继续刚才的任务</div>
+            <span class="my-avatar" aria-hidden="true"></span>
+          </div>
+        </div>
+        <button id="accountSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button>
+      </section>
+      <section class="settings-section" id="prefs-appearance" aria-labelledby="prefs-appearance-heading">
+        <h3 id="prefs-appearance-heading">外观</h3>
+        <fieldset class="theme-options"><legend>配色</legend><label class="theme-option"><input type="radio" name="theme" value="gemini-light"><span class="theme-swatch" data-swatch="gemini-light" aria-hidden="true"></span><span>晴空极光</span></label><label class="theme-option"><input type="radio" name="theme" value="gemini-dark"><span class="theme-swatch" data-swatch="gemini-dark" aria-hidden="true"></span><span>猫头鹰</span></label><label class="theme-option"><input type="radio" name="theme" value="classic"><span class="theme-swatch" data-swatch="classic" aria-hidden="true"></span><span>卡皮巴拉</span></label><label class="theme-option"><input type="radio" name="theme" value="orange"><span class="theme-swatch" data-swatch="orange" aria-hidden="true"></span><span>小熊猫</span></label></fieldset><label class="business-mode-row"><input id="businessModeToggle" name="businessMode" type="checkbox"><span><strong>商务版</strong><small>隐藏主题背景插画与装饰元素，保持极简清爽</small></span></label>
+      </section>
+      <section class="settings-section" id="prefs-conversation" aria-labelledby="prefs-conversation-heading">
+        <h3 id="prefs-conversation-heading">对话</h3>
+        <fieldset id="modelDefaults"><legend>网页默认模型</legend><div id="modelDefaultRows"></div><small>按设备保存，作为新建、常规对话和未单独切换模型的会话默认值。对话内手动切换的模型会持续保留，直到再次切换或修改此处默认模型。共享终端可在聊天框左下角切换模型，独立窗口仍用本地设置。</small></fieldset>
+        <fieldset id="sendModeOptions" class="running-send-options cli-only"><legend>发送模式</legend><div class="delivery-modes"><label><input type="radio" name="sendMode" value="fast"><span>快速模式<small>点击发送直接执行</small></span></label><label><input type="radio" name="sendMode" value="confirm"><span>确认模式<small>发送前弹窗核对并选择执行方式</small></span></label></div><div id="fastDeliveryOptions" class="fast-sub-options desktop-only hidden"><div class="fast-sub-label">运行中发送方式</div><div class="delivery-modes"><label><input type="radio" name="fastDelivery" value="queue"><span>排队<small>本轮结束后执行</small></span></label><label><input type="radio" name="fastDelivery" value="immediate"><span>立即执行<small>直接发给会话</small></span></label></div></div></fieldset><fieldset id="runningSendOptions" class="running-send-options cli-only"><legend>运行中发送</legend><div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队<small>等这一轮结束后再执行</small></span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入<small>送进正在运行的这一轮，下一步就能看到；Gemini 仍排队</small></span></label></div></fieldset><p class="settings-note">配色与发送偏好随账号同步；商务版显示仅保存在这台设备上。</p>
+      </section>
+      <section class="settings-section" id="prefs-workspace" aria-labelledby="prefs-workspace-heading">
+        <h3 id="prefs-workspace-heading">工作区</h3>
+        <button id="projectPinsSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="projectPinsDialog" aria-labelledby="projectPinsLabel" aria-describedby="projectPinsHint"><span><strong id="projectPinsLabel">项目置顶</strong><small id="projectPinsHint">选择在侧栏顶部优先显示的项目</small></span><span aria-hidden="true">›</span></button>
+        <button id="forwardSettings" class="settings-entry" type="button" aria-labelledby="forwardSettingsTitle" aria-describedby="forwardSettingsHint"><span><strong id="forwardSettingsTitle">转发消息</strong><small id="forwardSettingsHint">选择会话和消息，发给其他用户</small></span><span aria-hidden="true">›</span></button>
+        <section class="settings-extension" aria-labelledby="extensionsTitle"><h3 id="extensionsTitle">扩展工具</h3><div class="settings-extension-row"><div><strong>飞书 CLI</strong><small>日程、云文档、消息和任务</small></div><button id="feishuSettingsOpen" class="secondary" type="button" aria-label="打开飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog">打开</button></div><label class="settings-extension-toggle"><input id="feishuShortcutToggle" type="checkbox" disabled><span>在侧栏显示飞书入口</span></label><p class="settings-extension-note">默认隐藏；此选项按账号保存在当前浏览器。</p></section>
+      </section>
+      <section class="settings-section" id="prefs-devices" aria-labelledby="prefs-devices-heading">
+        <h3 id="prefs-devices-heading">设备与通知</h3>
+        <section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
+          <h3 id="machineNamesTitle">服务器名称</h3>
+          <form id="machineNameForm">
+            <label for="machineNameTarget">选择服务器</label><select id="machineNameTarget"></select>
+            <label for="machineNameInput">显示名称</label>
+            <div class="machine-name-edit"><input id="machineNameInput" maxlength="32" placeholder="例如：训练服务器" autocomplete="off"><button id="machineNameSave" class="primary" type="submit">保存</button></div>
+            <div class="machine-name-note"><span id="machineNameStatus" role="status">名称会同步到你的其他设备。</span><button id="machineNameReset" type="button" class="secondary hidden">恢复默认名称</button></div>
+          </form>
+        </section>
+        <section id="pushSettings" class="relay-settings cli-only" aria-labelledby="pushTitle"><h3 id="pushTitle">手机通知</h3><p class="relay-hint">AI 等你批准、任务跑完时，这台设备会收到通知，点一下就打开那条会话。</p><div class="push-row"><span id="pushStatus" class="push-status" role="status">未开启</span><button id="pushToggle" class="primary" type="button">开启通知</button></div></section>
+        <section id="relaySettings" class="relay-settings cli-only" aria-labelledby="relayTitle"><h3 id="relayTitle">内网设备</h3><p class="relay-hint">只有某台电脑能访问的机器（比如实验室内网的服务器）可以经它中转。要求：那台电脑能免密 SSH 登录它，它上面已装好 Work Anywhere 桥接。地址写成 用户名@IP。</p><ul id="relayList" class="relay-list"></ul><form id="relayForm" class="relay-form"><input id="relayLabel" maxlength="20" placeholder="名称，如 130" aria-label="名称" required><input id="relayAddress" placeholder="SSH 地址，如 jianguo@10.96.184.130" aria-label="SSH 地址" autocomplete="off" autocapitalize="off" spellcheck="false" required><select id="relayVia" aria-label="中转电脑"></select><button id="relayAdd" class="primary" type="submit">添加</button></form><p id="relayStatus" class="settings-note" role="status"></p></section>
+      </section>
+      <p id="preferenceSyncStatus" class="settings-note" role="status">正在读取账号设置…</p>
+      <button id="signOut" class="secondary" type="button" hidden>退出登录</button>
+      <p id="settingsAuthStatus" class="settings-note" role="alert"></p>
+    </div>
+  </div>
+</dialog>
 <dialog id="teamShareDialog" tabindex="-1" aria-labelledby="teamShareTitle">
   <div class="settings-head"><h2 id="teamShareTitle">团队共享（Team）</h2><button id="teamShareClose" type="button" aria-label="关闭团队共享"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p class="relay-hint">把你电脑的 AI 通道授权给所有用户或指定队友使用。对方的会话只出现在对方列表，你这边彻底不显示。</p>
@@ -3496,8 +3651,17 @@ SOFTWARE.
   }
   function bubbleRole(role){return role==='user'?'user':role==='system'?'system':role==='command'?'command':role==='approval'?'approval':'assistant'}
   function updateBubble(item,role,text,phase,streaming=false,displayText=null){
+    const wasUser=item.classList.contains('user');
     item.className='bubble '+role+(phase?.startsWith('turn_')?' turn-end '+phase:'')+(streaming?' streaming':'');
     item.dataset.role=role;
+    if(role==='user'&&!wasUser){
+      const badge=document.createElement('button');
+      badge.type='button';badge.className='my-avatar message-avatar';badge.title='修改我的头像';
+      badge.setAttribute('aria-label','我发送的消息，打开头像设置');
+      badge.setAttribute('aria-haspopup','dialog');
+      badge.onclick=openAvatarSettings;
+      item.append(badge);
+    }else if(wasUser&&role!=='user')item.querySelector(':scope > .message-avatar')?.remove();
     item.dataset.phase=phase||'';
     const label=item.querySelector('.role'),body=item.querySelector('.message-body');
     if(label){label.hidden=!streaming&&phase==='commentary';label.textContent=(!streaming&&phase==='commentary')?'':({user:'你',assistant:selectedThread?(providerNames[selectedThread.provider]||'后端身份待确认'):agentName,command:'命令输出',system:'状态',approval:'需要你批准'})[role]||role}
@@ -6066,8 +6230,8 @@ SOFTWARE.
     $('queueRecoveryTarget').textContent='当前设备保留的排队消息';
     $('queueRecoveryDialog').showModal();void loadQueueRecovery();
   };
-  const recoverySettings=document.createElement('button');recoverySettings.type='button';recoverySettings.className='settings-entry';recoverySettings.textContent='核对保留队列';recoverySettings.onclick=()=>{$('settingsDialog').close();openQueueRecovery()};
-  $('settingsDialog').querySelector('.settings-body')?.append(recoverySettings);
+  const recoverySettings=document.createElement('button');recoverySettings.type='button';recoverySettings.className='settings-entry';recoverySettings.textContent='核对保留队列';recoverySettings.onclick=()=>{closeSettingsPage();openQueueRecovery()};
+  $('prefs-workspace').insertBefore(recoverySettings,$('prefs-workspace').querySelector('.settings-extension'));
   $('queueRecoveryRefresh').onclick=()=>{void loadQueueRecovery()};
   $('queueRecoveryClose').onclick=closeQueueRecovery;
   $('queueRecoveryDialog').addEventListener('cancel',closeQueueRecovery);
@@ -6541,6 +6705,108 @@ SOFTWARE.
     syncPaneAppearance();
   }
 
+  // One shared image per document keeps large histories and streaming updates lightweight.
+  const avatarChoices=new Map();
+  function avatarArt(id,label,background,art){
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="'+background+'"/>'+art+'</svg>';
+    avatarChoices.set(id,{label,url:'data:image/svg+xml,'+encodeURIComponent(svg)});
+  }
+  function portrait({skin,hair,fringe,shirt,glasses=false,bob=false}){
+    return (bob?'<rect x="13" y="9" width="54" height="60" rx="23" fill="'+hair+'"/>':'')+
+      '<path fill="'+shirt+'" d="M8 82Q11 61 36 60H44Q69 61 72 82Z"/>'+
+      '<path d="M23 63l17 16 17-16" fill="#fff" opacity=".35"/>'+
+      '<g fill="'+skin+'"><rect x="32" y="48" width="16" height="19" rx="7"/><circle cx="20" cy="39" r="6"/><circle cx="60" cy="39" r="6"/><rect x="20" y="12" width="40" height="47" rx="20"/></g>'+
+      '<path fill="'+hair+'" d="'+fringe+'"/>'+
+      '<g fill="#25243b"><ellipse cx="31" cy="38" rx="2.1" ry="2.8"/><ellipse cx="49" cy="38" rx="2.1" ry="2.8"/></g>'+
+      '<path d="M36 48q4 4 8 0" stroke="#8c4743" stroke-width="2" fill="none" stroke-linecap="round"/>'+
+      '<path d="M24 44h4m24 0h4" stroke="#f18472" opacity=".65" stroke-width="4" stroke-linecap="round"/>'+
+      (glasses?'<g stroke="#262945" stroke-width="2.2" fill="none"><rect x="23" y="32" width="15" height="12" rx="5"/><rect x="42" y="32" width="15" height="12" rx="5"/><path d="M38 36h4M18 34l5 2m39-2-5 2"/></g>':'');
+  }
+  avatarArt('coder','蓝色卫衣','#c9dfff',portrait({skin:'#ffce9e',hair:'#222949',shirt:'#4567dc',glasses:true,
+    fringe:'M18 36C10 20 16 9 27 10Q36 0 52 7L63 6L60 12Q70 18 62 36L56 32L53 21Q43 27 29 24L24 22L22 33Z'}));
+  avatarArt('sun','珊瑚短发','#ffe0cb',portrait({skin:'#ffd5ad',hair:'#592d38',shirt:'#df5951',bob:true,
+    fringe:'M17 35Q12 9 38 8Q66 7 63 38Q51 31 47 19Q40 30 17 35'}));
+  avatarArt('mint','薄荷绿','#baecde',portrait({skin:'#c7835a',hair:'#2d2430',shirt:'#188c88',
+    fringe:'M18 36Q9 30 14 21Q11 12 22 12Q25 3 35 7Q42 0 50 7Q60 4 62 14Q73 18 62 36L57 33L55 24Q47 28 42 22Q31 30 25 24L22 33Z'}));
+  const animalEyes='<g fill="#392d3d"><ellipse cx="29" cy="40" rx="2.7" ry="3.7"/><ellipse cx="51" cy="40" rx="2.7" ry="3.7"/></g><path d="M36 47h8l-4 5Z" fill="#4f353e"/><path d="M33 53q4 3 7-2 3 5 7 2" stroke="#4f353e" fill="none" stroke-linecap="round" stroke-width="2"/>';
+  avatarArt('tabby','橘猫','#ffedaf','<path fill="#ed9842" d="M16 81q3-28 24-28t24 28"/><path fill="#fff8ea" d="M29 81q1-19 11-19t11 19"/><path fill="#f6a53e" d="M12 38L14 9Q16 5 32 19Q40 17 48 19Q64 5 66 9L68 38Q72 66 40 66T12 38"/><path d="M19 26l-1-10 9 6m34 4 1-10-9 6" fill="#f47870"/><path fill="#fff9ef" d="M13 46Q32 52 40 38Q49 52 67 46Q66 65 40 66Q16 65 13 46"/><path d="M33 21l2 6m5-7v9m7-8-2 6" stroke="#b95f25" stroke-width="3" stroke-linecap="round"/>'+animalEyes);
+  avatarArt('panda','小熊猫','#fbc8bf','<path fill="#763c38" d="M12 84Q20 56 40 58Q60 56 68 84"/><path fill="#fff3da" d="M12 33Q3 9 10 7T33 21H47Q64 4 70 7T68 33"/><path fill="#663b43" d="M16 29l-2-15 12 9m38 6 2-15-12 9"/><path d="M8 42Q11 15 40 15T72 42Q72 65 40 67T8 42" fill="#cb5b32"/><path fill="#fff5e2" d="M10 43Q15 56 27 43Q23 55 17 56Q10 51 10 43M70 43Q65 56 53 43Q57 55 63 56Q70 51 70 43M23 58Q36 37 40 43Q44 37 57 58Q40 74 23 58"/><path d="M22 34l7-4m29 4-7-4" stroke="#fff1db" stroke-width="5" stroke-linecap="round"/>'+animalEyes);
+  avatarArt('orbit','宇航员','#aaa6ed','<path d="M12 84Q11 58 40 58T68 84" fill="#f1f5ff"/><rect x="9" y="30" width="62" height="21" rx="6" fill="#6458be"/><circle cx="40" cy="36" r="28" fill="#fbfcff"/><rect x="17" y="21" width="46" height="32" rx="16" fill="#252b51"/><path d="M24 32q3-6 11-6" fill="none" stroke-linecap="round" stroke="#6579ac" stroke-width="3"/><path d="M29 36v5m21-5v5" stroke="#79ecff" stroke-width="4" stroke-linecap="round"/><path d="M25 61q15 8 30 0" stroke="#6575c8" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M63 2l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill="white"/>');
+  const defaultAvatar='coder';
+  let messageAvatar='',avatarRevision=0;
+  function avatarKey(){return 'workanywhere-message-avatar:'+encodeURIComponent(accountPreferencesUser)}
+  function paintMessageAvatar(choice){
+    if(!avatarChoices.has(choice)&&!(typeof choice==='string'&&choice.length<=90000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(choice)))choice=defaultAvatar;
+    if(messageAvatar===choice)return;
+    messageAvatar=choice;
+    const url=avatarChoices.get(choice)?.url||choice;
+    document.documentElement.style.setProperty('--my-avatar','url("'+url+'")');
+    for(const button of $('avatarPresets').children)button.setAttribute('aria-pressed',String(button.dataset.choice===choice));
+    $('resetAvatar').disabled=choice===defaultAvatar;
+    $('profileAvatar').setAttribute('aria-label','当前头像，'+(avatarChoices.get(choice)?.label||'自选图片'));
+  }
+  function loadMessageAvatar(){
+    avatarRevision++;
+    $('avatarStatus').textContent='';
+    let saved;
+    try{if(accountPreferencesUser)saved=localStorage.getItem(avatarKey())}catch{}
+    paintMessageAvatar(saved);
+  }
+  function saveMessageAvatar(choice){
+    avatarRevision++;
+    if(!accountPreferencesUser){
+      $('avatarStatus').textContent='正在确认账号，请稍后重试。';void syncAccountPreferences();return;
+    }
+    try{
+      if(choice===defaultAvatar)localStorage.removeItem(avatarKey());
+      else localStorage.setItem(avatarKey(),choice);
+    }catch{
+      $('avatarStatus').textContent='浏览器无法保存头像，请检查可用空间和存储权限。';return;
+    }
+    paintMessageAvatar(choice);
+    syncPaneAppearance();
+    $('avatarStatus').textContent='';
+  }
+  for(const [key,{label,url}] of avatarChoices){
+    const button=document.createElement('button');
+    button.type='button';button.className='avatar-swatch';button.dataset.choice=key;
+    button.setAttribute('aria-label',label);button.title=label;
+    button.style.backgroundImage='url("'+url+'")';
+    button.onclick=()=>saveMessageAvatar(key);
+    $('avatarPresets').append(button);
+  }
+  paintMessageAvatar(defaultAvatar);
+  window.addEventListener('storage',event=>{
+    if(accountPreferencesUser&&(!event.key||event.key.endsWith(avatarKey())))loadMessageAvatar();
+  });
+  $('resetAvatar').onclick=()=>saveMessageAvatar(defaultAvatar);
+  $('chooseAvatarPhoto').onclick=()=>$('avatarPhoto').click();
+  $('avatarPhoto').onchange=async event=>{
+    const file=event.target.files[0];event.target.value='';
+    if(!file)return;
+    const rev=++avatarRevision,status=$('avatarStatus');
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024){
+      status.textContent='请选择不超过 8 MB 的 JPG、PNG 或 WebP 图片。';return;
+    }
+    const src=URL.createObjectURL(file);
+    status.textContent='正在处理图片…';
+    try{
+      const img=new Image();img.src=src;await img.decode();
+      if(rev!==avatarRevision)return;
+      const w=img.naturalWidth,h=img.naturalHeight,crop=Math.min(w,h);
+      if(!crop||w*h>48000000)throw new Error('image dimensions');
+      // Persist only a square thumbnail. The source file never leaves the browser.
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=160;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#f0f3fc';ctx.fillRect(0,0,160,160);
+      ctx.drawImage(img,(w-crop)/2,(h-crop)/2,crop,crop,0,0,160,160);
+      const thumb=canvas.toDataURL('image/jpeg',.86);
+      if(!thumb.startsWith('data:image/jpeg;base64,')||thumb.length>90000)throw new Error('image size');
+      saveMessageAvatar(thumb);
+    }catch{if(rev===avatarRevision)status.textContent='无法读取这张图片，请换一张较小的图片。'}
+    finally{URL.revokeObjectURL(src)}
+  };
+
   const preferenceChoices={theme:themeSettings,sendMode:['fast','confirm'],runningSend:['queued','steer'],fastDelivery:['queue','immediate']};
   function validPreference(name,value){
     if(name.startsWith('model:'))return /^model:(codex|gemini|claude):[a-zA-Z0-9._~%!*()'-]{0,192}$/.test(name)&&typeof value==='string'&&value.length<=160&&value===value.trim()&&!/[\x00-\x1f\x7f]/.test(value);
@@ -6591,7 +6857,9 @@ SOFTWARE.
         accountPreferences=null;
       }
       if(previousAttachmentUser&&previousAttachmentUser!==data.user)resetSidebar();
-      accountPreferencesUser=data.user;renderFeishuShortcut();restorePendingPreferences(data.user);
+      accountPreferencesUser=data.user;
+      if(previousAttachmentUser!==data.user)loadMessageAvatar();
+      renderFeishuShortcut();restorePendingPreferences(data.user);
       void syncSidebar();
       if(previousAttachmentUser&&previousAttachmentUser!==data.user){
         // A confirmed identity change retires the visible history and its async work.
@@ -6695,7 +6963,7 @@ SOFTWARE.
   }
   $('machineNameForm').onsubmit=event=>{event.preventDefault();void saveMachineName(false)};
   $('machineNameReset').onclick=()=>void saveMachineName(true);
-  $('settingsButton').onclick=()=>{const current=document.documentElement.dataset.themeSetting||'gemini-light';for(const input of $('settingsDialog').querySelectorAll('input[name="theme"]'))input.checked=input.value===current;const bm=$('businessModeToggle');if(bm)bm.checked=document.documentElement.classList.contains('business-mode');for(const input of $('settingsDialog').querySelectorAll('input[name="runningSend"]'))input.checked=input.value===runningSend();const mode=sendMode();for(const input of $('settingsDialog').querySelectorAll('input[name="sendMode"]'))input.checked=input.value===mode;for(const input of $('settingsDialog').querySelectorAll('input[name="fastDelivery"]'))input.checked=input.value===fastDelivery();$('fastDeliveryOptions').classList.toggle('hidden',mode!=='fast');$('runningSendOptions').classList.toggle('hidden',mode!=='fast');renderForwardSettings();$('settingsDialog').showModal();modelDefaultMachine=currentMachine;renderModelDefaults();void syncAccountPreferences();void loadModels().then(renderModelDefaults);$('settingsDialog').focus({preventScroll:true});renderMachineNames(currentMachine,true);refreshLoginState();relayStatus('');teamShareStatus('');void loadTeamShares();void loadRelays();void renderPush()};
+  $('settingsButton').onclick=()=>{const current=document.documentElement.dataset.themeSetting||'gemini-light';for(const input of $('settingsDialog').querySelectorAll('input[name="theme"]'))input.checked=input.value===current;const bm=$('businessModeToggle');if(bm)bm.checked=document.documentElement.classList.contains('business-mode');for(const input of $('settingsDialog').querySelectorAll('input[name="runningSend"]'))input.checked=input.value===runningSend();const mode=sendMode();for(const input of $('settingsDialog').querySelectorAll('input[name="sendMode"]'))input.checked=input.value===mode;for(const input of $('settingsDialog').querySelectorAll('input[name="fastDelivery"]'))input.checked=input.value===fastDelivery();$('fastDeliveryOptions').classList.toggle('hidden',mode!=='fast');$('runningSendOptions').classList.toggle('hidden',mode!=='fast');renderForwardSettings();openSettingsPage();modelDefaultMachine=currentMachine;renderModelDefaults();void syncAccountPreferences();void loadModels().then(renderModelDefaults);$('settingsDialog').focus({preventScroll:true});renderMachineNames(currentMachine,true);refreshLoginState();relayStatus('');teamShareStatus('');void loadTeamShares();void loadRelays();void renderPush()};
   async function refreshLoginState(){
     try{const session=await api('/api/auth/session');$('signOut').hidden=!session.remembered}catch{}
   }
@@ -6756,7 +7024,77 @@ SOFTWARE.
   $('accountMachine').onchange=()=>void loadAccountDetails();$('accountsRefresh').onclick=()=>void loadAccountDetails();
   $('accountsClose').onclick=()=>$('accountsDialog').close();
   $('accountsDialog').addEventListener('close',()=>{++accountReadSequence;clearTimeout(accountReadTimer);$('accountSettings').focus({preventScroll:true})});
-  $('settingsClose').onclick=()=>$('settingsDialog').close();
+  const preferencesPage=$('settingsDialog');
+  const preferencesBody=preferencesPage.querySelector('.settings-body');
+  const categoryButtons=Array.from(preferencesPage.querySelectorAll('.settings-nav button'));
+  function preferenceSection(button){return $(button.getAttribute('aria-controls'))}
+  function highlightCategory(active){
+    for(const button of categoryButtons){
+      if(button===active)button.setAttribute('aria-current','location');
+      else button.removeAttribute('aria-current');
+    }
+    const rail=active.parentElement;
+    if(rail.scrollWidth>rail.clientWidth){
+      const left=active.offsetLeft-rail.scrollLeft;
+      if(left<0||left+active.offsetWidth>rail.clientWidth)rail.scrollLeft=active.offsetLeft-(rail.clientWidth-active.offsetWidth)/2;
+    }
+  }
+  function updateCategory(){
+    if(!preferencesPage.open)return;
+    const top=preferencesBody.getBoundingClientRect().top+42;
+    const visible=categoryButtons.filter(b=>!b.hidden);
+    const section=visible.filter(button=>preferenceSection(button).getBoundingClientRect().top<=top).pop();
+    highlightCategory(section||visible[0]);
+  }
+  function layoutSettings(){
+    if(!preferencesPage.open)return;
+    for(const button of categoryButtons){
+      const section=preferenceSection(button);
+      // Keep the section measurable if its controls appear after a device connects.
+      button.hidden=!Array.from(section.children).some(item=>item.tagName!=='H3'&&item.getClientRects().length);
+      section.classList.toggle('empty',button.hidden);
+    }
+    // Even the last category can be brought all the way to the top.
+    const last=preferenceSection(categoryButtons.filter(button=>!button.hidden).pop());
+    const trailing=Array.from(preferencesBody.children).filter(item=>item.getClientRects().length).pop();
+    const used=trailing.getBoundingClientRect().bottom-last.getBoundingClientRect().top;
+    preferencesBody.style.paddingBottom=Math.max(56,preferencesBody.clientHeight-used-16)+'px';
+    updateCategory();
+  }
+  for(const button of categoryButtons)button.onclick=()=>{
+    const section=preferenceSection(button);
+    preferencesBody.scrollTop+=section.getBoundingClientRect().top-preferencesBody.getBoundingClientRect().top-16;
+    highlightCategory(button);
+  };
+  preferencesBody.addEventListener('scroll',updateCategory,{passive:true});
+  const settingsResize=new ResizeObserver(()=>{if(preferencesPage.open)requestAnimationFrame(layoutSettings)});
+  settingsResize.observe(preferencesPage);
+  for(const button of categoryButtons)settingsResize.observe(preferenceSection(button));
+  function openAvatarSettings(){
+    if(paneHost)paneHost.openAvatarSettings();
+    else $('settingsButton').click();
+  }
+  function openSettingsPage(){
+    if(!paneHost&&location.hash!=='#settings')window.history.pushState({waSettings:true},'','#settings');
+    preferencesPage.showModal();
+    preferencesBody.scrollTop=0;
+    $('avatarStatus').textContent='';
+    requestAnimationFrame(layoutSettings);
+  }
+  function closeSettingsPage(){
+    preferencesPage.close();
+    if(paneHost||location.hash!=='#settings')return;
+    if(window.history.state?.waSettings)window.history.back();
+    else window.history.replaceState(window.history.state,'',location.pathname+location.search);
+  }
+  $('settingsClose').onclick=closeSettingsPage;
+  preferencesPage.addEventListener('cancel',event=>{event.preventDefault();closeSettingsPage()});
+  window.addEventListener('popstate',()=>{
+    if(paneHost)return;
+    if(location.hash==='#settings'){
+      if(!preferencesPage.open)$('settingsButton').click();
+    }else if(preferencesPage.open)preferencesPage.close();
+  });
   // 手机通知: a Web Push subscription for this browser; the cloud pings it when a session waits for approval or a task
   // ends. Safari offers push only to pages added to the Home Screen, so an iPhone is told how to get there first.
   const pushSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
@@ -6934,7 +7272,6 @@ SOFTWARE.
     await loadRelays();void loadProjects(true);
   };
   $('settingsDialog').addEventListener('change',event=>{if(event.target.name==='theme'&&event.target.checked)applyTheme(event.target.value);if(event.target.name==='businessMode')applyBusinessMode(event.target.checked);if(event.target.name==='runningSend'&&event.target.checked){try{localStorage.setItem(runningSendKey,event.target.value)}catch{}refreshComposerMode()}if(event.target.name==='sendMode'&&event.target.checked){try{localStorage.setItem(sendModeKey,event.target.value)}catch{}$('fastDeliveryOptions').classList.toggle('hidden',event.target.value!=='fast');$('runningSendOptions').classList.toggle('hidden',event.target.value!=='fast');cancelRewrite();refreshDraftTool();refreshComposerMode();refreshHint()}if(event.target.name==='fastDelivery'&&event.target.checked){try{localStorage.setItem(fastDeliveryKey,event.target.value)}catch{}refreshComposerMode()}});
-  $('settingsDialog').addEventListener('click',event=>{if(event.target!==$('settingsDialog'))return;const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close()});
   $('activityDialog').addEventListener('click',event=>{if(event.target!==$('activityDialog'))return;const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close()});
   $('older').onpointerdown=()=>{stickToBottom=false};
   $('older').onclick=()=>requestOlderHistory(true);
@@ -8510,7 +8847,7 @@ SOFTWARE.
     $('forwardSettingsHint').textContent=hint;
   }
   $('forwardSettings').onclick=()=>{
-    $('settingsDialog').close();
+    closeSettingsPage();
     if(activePane!=='primary')return paneRecords.get(activePane)?.client?.beginForwardSelection();
     if(selectedThread)return beginForwardSelection();
     // On phones opening settings requires leaving the chat. Reuse the existing
@@ -9084,6 +9421,10 @@ SOFTWARE.
   // An embedded chat shares the tab's drafts. Resolve its owner before opening
   // the first thread even when projects arrive before account preferences.
   const initialProjects=loadProjects();
+  // Split pane state is initialized later in this script.
+  if(!paneHost&&location.hash==='#settings')queueMicrotask(()=>{
+    if(location.hash==='#settings'&&!preferencesPage.open)$('settingsButton').click();
+  });
   if(paneHost)Promise.all([initialProjects,syncAccountPreferences()]).then(connectChatPane);
   else initialProjects.then(()=>{void pollOtherMachines();void openFromNotification(notified.get('thread'),notified.get('machine'));if(cliBridge())pushSubscription().then(subscription=>subscription&&api('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:subscription.toJSON()})})).catch(()=>{});const saved=paneSession.getItem('working996-job'),savedMachine=paneSession.getItem('working996-job-machine');if(saved&&/^[0-9a-f]{32}$/.test(saved)&&(savedMachine===null||savedMachine===currentMachine)&&(!trackedJobs[saved]||trackedJobs[saved].machine===currentMachine)){jobId=saved;jobIsNew=paneSession.getItem('working996-job-new')==='true';jobThreadId=paneSession.getItem('working996-job-thread')||null;jobProjectId=paneSession.getItem('working996-job-project')||null;if(jobIsNew){$('shell').classList.add('chat-open');$('threadTitle').textContent='新任务执行中';$('threadProject').textContent='正在恢复进度';$('empty').classList.add('hidden');$('composerWrap').classList.add('hidden')}pollJob().then(()=>{if(jobId)queueSync({jobs:true})})}});
   syncQuickModelUI();
@@ -10792,7 +11133,8 @@ SOFTWARE.
     record.notice.textContent='正在打开会话…';record.retry.hidden=true;
     const frame=document.createElement('iframe');frame.className='pane-window';frame.id=record.id==='split'?'splitWindow':'window-'+record.id;frame.title='聊天窗格';record.frame=frame;
     frame.waPane={
-      appearance:()=>({theme:document.documentElement.dataset.theme,business:document.documentElement.classList.contains('business-mode')}),
+      openAvatarSettings,
+      appearance:()=>({theme:document.documentElement.dataset.theme,messageAvatar,business:document.documentElement.classList.contains('business-mode')}),
       id:record.id,target:()=>record.target,drafts:closedThreadDrafts,
       activate:()=>setActivePane(record.id),toggleSidebar,
       toggleSplitDirection:()=>{setActivePane(record.id);toggleSplitDirection()},
@@ -10980,7 +11322,8 @@ SOFTWARE.
     document.addEventListener('pointerdown',paneHost.activate,true);
     document.addEventListener('focusin',paneHost.activate);
     function syncAppearance(){
-      const {theme,business}=paneHost.appearance();
+      const {theme,business,messageAvatar:avatar}=paneHost.appearance();
+      paintMessageAvatar(avatar);
       if(document.documentElement.dataset.theme!==theme)applyTheme(theme,false);
       if(document.documentElement.classList.contains('business-mode')!==business)applyBusinessMode(business,false);
     }
