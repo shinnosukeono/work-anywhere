@@ -13,6 +13,7 @@ import shlex
 import sqlite3
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import queue_recovery
 import queue_edit
 import current_turn
 import goal_control
@@ -51,6 +52,7 @@ MULTI = CONFIG.get('multi_provider', False)
 GEMINI = CONFIG.get('gemini_enabled', False)
 LOCK = threading.Condition(threading.RLock())
 STATE = json.loads(STATE_FILE.read_text(encoding='utf-8')) if STATE_FILE.exists() else {'threads': {}, 'jobs': {}, 'revision': 0}
+_SOURCE_MIGRATION_PENDING = not STATE.get('source_retention_version')
 session_policy.select_native(STATE)
 for _item in STATE['threads'].values():
     _item.setdefault('provider', 'claude')
@@ -271,7 +273,11 @@ def trim_messages():
             del messages[:next((i for i in range(start, -1, -1) if messages[i].get('role') == 'user'), start)]
 
 
-def save(changes=None, thread_ids=None):
+def save(changes=None, thread_ids=None, *, preserve_history=False):
+    global _SOURCE_MIGRATION_PENDING
+    if _SOURCE_MIGRATION_PENDING:
+        queue_recovery.backup_file(STATE_FILE)
+        preserve_history = True
     prune_jobs()
     trim_messages()
     STATE['revision'] += 1
@@ -279,8 +285,22 @@ def save(changes=None, thread_ids=None):
     temporary.write_text(json.dumps(STATE, ensure_ascii=False), encoding='utf-8')
     temporary.chmod(0o600)
     temporary.replace(STATE_FILE)
+    _SOURCE_MIGRATION_PENDING = False
     LOCK.notify_all()
     publish_changes(changes, thread_ids=thread_ids)
+
+
+def recovery_controller(thread_id, *, provider=None):
+    if thread_id is not None and thread_id not in STATE['threads']:
+        return None
+    if thread_id is not None and provider and STATE['threads'][thread_id].get('provider', 'claude') != provider:
+        return None
+    def wake(tid):
+        with LOCK:
+            LOCK.notify_all()
+        publish_changes({'projects': True, 'history': True, 'jobs': True}, thread_ids={tid})
+    return queue_recovery.state_controller(STATE, LOCK,
+        lambda tid: STATE['threads'].get(tid), STATE_FILE, asset_store, wake=wake)
 
 
 def asset_store():
@@ -472,7 +492,8 @@ def snapshot():
         waiting = any(j['status'] == 'waiting' for j in jobs)
         active = running or waiting
         thread = {k: item[k] for k in ('id', 'title', 'updated_at', 'model')}
-        thread['session_origin'] = 'cli'
+        thread['session_origin'] = ((item.get('gemini_origin') or item.get('session_origin') or 'unknown')
+                                    if item.get('imported') else 'cli')
         thread.update(can_rename=True, can_cancel_queued=True, can_edit_queued=True)
         thread.update(interrupt_status(item['id'], jobs))
         last_message = max(item.get('last_message_at', 0), item.get('native_last_message_at', 0))
@@ -563,14 +584,17 @@ def refresh_native():
     if GEMINI:
         found += native_sessions.gemini_discover()
     with LOCK:
-        found, changed_threads = session_policy.select_native(STATE, found)
-        by_native = {(item.get('provider', 'claude'), item.get('native_id', item['id'])): item for item in STATE['threads'].values()}
+        if STATE.get('excluded_threads'):
+            queue_recovery.backup_file(STATE_FILE)
+        found, changed_threads = session_policy.select_native(STATE, found, persist=lambda value: queue_recovery.atomic_json(STATE_FILE, value))
+        by_native = {session_policy.identity_key(item): item for item in STATE['threads'].values()}
         for source in found:
-            key = (source['provider'], source['native_id'])
+            key = session_policy.identity_key(source)
             item = by_native.get(key)
             if item is None:
-                item = {**source, 'messages': [], 'imported': True}
+                item = {**source, 'id': session_policy.catalog_id(STATE['threads'], source), 'messages': [], 'imported': True}
                 STATE['threads'][item['id']] = item
+                by_native[key] = item
                 changed_threads.add(item['id'])
             else:
                 active = any(j['thread_id'] == item['id'] and j['status'] == 'running' and not j.get('codex_local')
@@ -632,7 +656,7 @@ def refresh_native():
                 if item.get('native_path'):
                     dropped_paths.append(item['native_path'])
         if changed_threads:
-            save({'projects': True, 'history': True}, thread_ids=changed_threads)
+            save({'projects': True, 'history': True}, thread_ids=changed_threads, preserve_history=True)
     # Outside LOCK: closing waits for any read of that session in progress.
     for path in dropped_paths:
         native_sessions.forget(path)
@@ -1963,6 +1987,7 @@ def execute(job):
                     if event.get('event') == 'init':
                         with LOCK:
                             item['native_id'] = event['conversation_id']
+                            item['native_store'] = 'cli'
                             item['resumable'] = True
                             save({})
                     elif event.get('event') == 'step_update':
@@ -2726,6 +2751,8 @@ def claim_job():
     waiting = sorted(
         (j for j in STATE['jobs'].values()
          if j['status'] == 'waiting' and j['thread_id'] not in busy
+         and not (STATE['threads'].get(j['thread_id'],{}).get('native_import_source')
+                  and not STATE['threads'].get(j['thread_id'],{}).get('gemini_import'))
          and (j.get('codex_local') or not STATE['threads'].get(j['thread_id'], {}).get('external_active'))),
         key=lambda j: j.get('created_at', 0),
     )
@@ -3054,6 +3081,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {'error': 'Forbidden'})
         if self.path.startswith('/relay/'):
             return RELAYS.proxy(self, 'GET')
+        if queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller): return
         url = urlsplit(self.path)
         if forward_delivery.handle(self, url.path, forward_delivery_store(), accept_forward_delivery, forward_delivery_receipt, method='GET'):
             return
@@ -3276,6 +3304,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {'error': 'Forbidden'})
         if self.path.startswith('/relay/'):
             return RELAYS.proxy(self, 'POST')
+        if queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller, post=True): return
         if self.path == '/relays' or re.fullmatch(r'/relays/[a-z0-9-]{1,24}/remove', self.path):
             return self.relay_settings()
         if forward_delivery.handle(self, urlsplit(self.path).path, forward_delivery_store(), accept_forward_delivery, forward_delivery_receipt):

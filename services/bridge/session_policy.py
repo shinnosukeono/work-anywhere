@@ -1,105 +1,131 @@
-"""CLI-only session admission and migration of the bridge's local catalog."""
-from pathlib import Path
+"""Non-destructive catalog reconciliation inside an authenticated bridge scope.
 
-import gemini_links
-
-
-def _key(item):
-    return item.get('provider', 'claude'), item.get('native_id') or item['id']
-
-
-def _origin(item):
-    origin = item.get('gemini_origin') or item.get('session_origin')
-    if origin in ('plugin', 'jetbrains', 'vscode', 'claude-vscode', 'codex_vscode'):
-        return 'plugin'
-    if item.get('desktop_only') or (item.get('provider') == 'gemini' and item.get('native_path')
-                                    and Path(item['native_path']).parent.parent.name == 'antigravity'):
-        return 'desktop'
-    return origin
+Callers supply only sources admitted by their account/project readers. Origin is
+metadata, never an authorization grant or a reason to delete history or jobs.
+Legacy held jobs remain held until an explicit recovery action validates them.
+"""
+import json
+import uuid
 
 
-def _web_owned(item):
-    # A completed fork has a separate CLI identity, even if its parent is gone.
-    if item.get('desktop_only') or (item.get('native_import_source') and not item.get('gemini_import')):
-        return False
-    return bool(item.get('continued_from') or not item.get('imported') and
-                _origin(item) in (None, 'cli', 'web'))
+def identity_key(item, default_provider='claude'):
+    """Include explicit scope when present; otherwise the owning bridge scopes it.
 
-
-def select_native(state, sources=None):
-    """Run during load and under the catalog lock, before dispatch or publication.
-
-    Remove plugin copies and jobs, including records set aside by earlier builds.
-    Keep other unsupported records offline. An incomplete scan must never erase
-    a web alias, expose a desktop chat, or replay an old import.
+    An unknown scope does not match a supplied account or machine. Titles, cwd,
+    and matching text never establish identity.
     """
-    threads, jobs = state['threads'], state['jobs']
-    hidden = state.get('excluded_threads', {})
-    held_jobs = state.get('excluded_jobs', {})
-    if sources is None:
-        # Older Gemini records may only have the native file path. Check the
-        # creator once during migration. Normal scans read the CLI store only.
-        for item in [*threads.values(), *hidden.values()]:
-            if item.get('provider') == 'gemini' and item.get('native_path') and _origin(item) == 'desktop':
-                if gemini_links.origin(Path(item['native_path'])) == 'plugin':
-                    item['gemini_origin'] = 'plugin'
-        sources = ()
-    origins = {_key(row): _origin(row) for row in sources}
-    changed, purged, owned = set(), set(), set()
-    for tid, item in [*hidden.items(), *threads.items()]:
-        key = _key(item)
-        origin = _origin(item)
-        detected = origins.get(key)
-        if _web_owned(item):
-            owned.add(key)
-            continue
-        if 'plugin' in (origin, detected):
-            threads.pop(tid, None)
-            hidden.pop(tid, None)
-            purged.add(tid)
-            changed.add(tid)
-            continue
-        if (detected or origin) == 'cli' and origin != 'desktop' and not item.get('native_import_source'):
-            if tid in hidden:
-                threads[tid] = hidden.pop(tid)
-                changed.add(tid)
-            continue
-        if tid in threads:
-            hidden[tid] = threads.pop(tid)
-            changed.add(tid)
+    provider = item.get('provider', default_provider)
+    store = None
+    if provider == 'gemini':
+        store = item.get('native_store')
+        path = str(item.get('native_path') or '').replace('\\', '/').lower()
+        if '/antigravity-cli/conversations/' in path:
+            store = 'cli'
+        elif '/antigravity/conversations/' in path:
+            store = 'desktop'
+    if provider == 'gemini' and store is None and not item.get('imported') and not item.get('desktop_only'):
+        # Bridge-created Gemini conversations are created by our CLI runner.
+        store = 'cli'
+    return (item.get('account_id'), item.get('machine_id'), provider,
+            item.get('native_id') or item['id'], store)
 
-    for jid, job in list(jobs.items()):
-        tid = job.get('thread_id')
-        if tid in purged:
-            del jobs[jid]
-            changed.add(tid)
-        elif tid in hidden or job.get('gemini_original_id'):
-            held_jobs[jid] = jobs.pop(jid)
-            changed.add(tid)
-    for jid, job in list(held_jobs.items()):
-        tid = job.get('thread_id')
-        if tid in purged:
-            del held_jobs[jid]
-            changed.add(tid)
-        elif tid in threads and tid in changed and not job.get('gemini_original_id') and job.get('status') != 'running':
-            jobs[jid] = held_jobs.pop(jid)
 
-    for name, records in [('excluded_threads', hidden), ('excluded_jobs', held_jobs)]:
-        if records:
-            state[name] = records
-        else:
-            state.pop(name, None)
+def catalog_id(threads, source, default_provider='claude'):
+    """Retain independent source identities even when their display IDs collide."""
+    ident = source['id']
+    existing = threads.get(ident)
+    if existing is None or identity_key(existing, default_provider) == identity_key(source, default_provider):
+        return ident
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'workanywhere-catalog:' +
+                         json.dumps(identity_key(source, default_provider), ensure_ascii=False)))
 
-    blocked = {_key(item) for item in hidden.values()}
-    accepted = []
+
+def select_native(state, sources=None, *, persist=None):
+    """Reconcile metadata only. Never cancel, pause, delete, or replay a job.
+
+    A held catalog entry can return only when a fresh authorized scan proves its
+    identity. Unknown mappings and conflicting aliases stay intact for review.
+    The caller serializes this operation with its catalog lock and persists the
+    changed IDs using its existing atomic state writer.
+    """
+    boot_changed = set()
+    if sources is None and not state.get('source_retention_version'):
+        pending = {}
+        for ident, job in state.get('jobs', {}).items():
+            if job.get('_forward_delivery'):
+                continue  # Hosting has its own durable owner; this migration is read-only for it.
+            item = state['threads'].get(job.get('thread_id'), {})
+            origin = item.get('gemini_origin') or item.get('session_origin')
+            uncertain = not item or item.get('imported') and (item.get('desktop_only') or
+                        origin not in ('cli', 'web') or item.get('native_import_source') and not item.get('gemini_import'))
+            if job.get('status') == 'waiting' and uncertain:
+                pending[ident] = {**job, 'status': 'recovery_pending',
+                                  'recovery_original_status': 'waiting', 'recovery_reason': 'source_review_required'}
+                boot_changed.add(job['thread_id'])
+        migrated = {**state, 'jobs': {**state.get('jobs', {}), **pending}, 'source_retention_version': 1}
+        if persist is not None:
+            persist(migrated)
+        state['jobs'].update(pending)
+        state['source_retention_version'] = 1
+    sources = list(sources or ())
+    owned = {}
+    for item in state['threads'].values():
+        origin = item.get('gemini_origin') or item.get('session_origin')
+        if not item.get('desktop_only') and (
+                not item.get('imported') and origin in (None, 'cli', 'web')
+                or item.get('continued_from') and item.get('gemini_import')):
+            owned[identity_key(item)] = 'cli'
+    # A scanner's current client hint must not rewrite a proven web-created or
+    # explicitly imported CLI identity. Preserve the observed hint separately.
+    reconciled = []
     for row in sources:
-        key = _key(row)
-        if key in blocked or row['id'] in purged or row.get('desktop_only'):
+        if identity_key(row) in owned:
+            field = 'gemini_origin' if row.get('provider') == 'gemini' else 'session_origin'
+            row = {**row, 'observed_origin': row.get(field), field: owned[identity_key(row)]}
+        reconciled.append(row)
+    sources = reconciled
+    admitted = {identity_key(row) for row in sources}
+    threads = state['threads']
+    hidden = state.get('excluded_threads', {})
+    restored = []
+    for ident, item in hidden.items():
+        if identity_key(item) not in admitted:
             continue
-        if key in owned:
-            # Keep native lock/activity data from sessions the web started.
-            field = 'gemini_origin' if key[0] == 'gemini' else 'session_origin'
-            row = {**row, field: 'cli'}
-        if _origin(row) == 'cli':
-            accepted.append(row)
-    return accepted, changed
+        existing = threads.get(ident)
+        if existing is not None and existing != item:
+            continue
+        restored.append((ident, item))
+    # Plan and durably write the migration before mutating live dictionaries.
+    # A failed writer leaves the current catalog and every job untouched.
+    held = {}
+    restored_ids = {ident for ident, _ in restored}
+    for ident, job in state.get('jobs', {}).items():
+        if job.get('thread_id') in restored_ids and job.get('status') == 'waiting' and not job.get('_forward_delivery'):
+            held[ident] = {**job, 'status': 'recovery_pending',
+                           'recovery_original_status': 'waiting', 'recovery_reason': 'catalog_recovered'}
+    if restored:
+        migrated = {**state, 'threads': {**threads, **dict(restored)},
+                    'jobs': {**state.get('jobs', {}), **held},
+                    'excluded_threads': {key: row for key, row in hidden.items() if key not in restored_ids}}
+        audit = [*state.get('recovery_migrations', []),
+                 {'version': 1, 'kind': 'restore_catalog',
+                  'thread_ids': sorted(restored_ids), 'held_job_ids': sorted(held)}]
+        migrated['recovery_migrations'] = audit
+        if not migrated['excluded_threads']:
+            migrated.pop('excluded_threads')
+        if persist is not None:
+            persist(migrated)
+        state['recovery_migrations'] = audit
+        state['jobs'].update(held)
+    changed = set(boot_changed)
+    for ident, item in restored:
+        threads[ident] = item
+        del hidden[ident]
+        changed.add(ident)
+    if hidden:
+        state['excluded_threads'] = hidden
+    else:
+        state.pop('excluded_threads', None)
+    # In particular, never transfer excluded_jobs into jobs during discovery.
+    # Their original state, attachment IDs, order and receipts must survive.
+    return sources, changed

@@ -6,6 +6,8 @@ import forward_delivery
 import forward_export
 import gemini_links
 import session_policy
+import native_sessions
+import queue_recovery
 import queue_edit
 import current_turn
 import os
@@ -87,6 +89,7 @@ class GeminiProvider:
     def __init__(self):
         self.lock = threading.Condition(threading.RLock())
         self.state = self._load_state()
+        self._migration_pending = not self.state.get('source_retention_version')
         _, self._removed_sessions = session_policy.select_native(self.state)
         self.processes: dict[str, subprocess.Popen] = {}
         self.model_cache = None
@@ -108,13 +111,28 @@ class GeminiProvider:
                 pass
         return {"threads": {}, "jobs": {}, "revision": 0}
 
-    def _save(self) -> None:
+    def recovery_controller(self, thread_id, store, *, provider=None):
+        if provider not in (None, 'gemini'):
+            return None
+        if thread_id is not None and thread_id not in self.state['threads']:
+            return None
+        def wake(tid):
+            with self.lock:
+                self.lock.notify_all()
+        return queue_recovery.state_controller(self.state, self.lock,
+            lambda tid: self.state['threads'].get(tid), STATE_FILE,
+            store, wake=wake)
+
+    def _save(self, *, preserve_history=False) -> None:
+        if self._migration_pending:
+            queue_recovery.backup_file(STATE_FILE)
+            preserve_history = True
         self.state["revision"] = self.state.get("revision", 0) + 1
         # Keep at most 60 finished jobs so gemini-state.json stays compact and fast.
         jobs = self.state.get("jobs", {})
-        if len(jobs) > 80:
+        if not preserve_history and len(jobs) > 80:
             finished = sorted(
-                (jid for jid, j in jobs.items() if j.get("status") not in ("running", "waiting", "queued")),
+                (jid for jid, j in jobs.items() if j.get("status") not in ("running", "waiting", "queued", "recovery_pending")),
                 key=lambda jid: jobs[jid].get("finished_at") or jobs[jid].get("created_at") or 0,
             )
             for jid in finished[:-60]:
@@ -132,6 +150,7 @@ class GeminiProvider:
                     tmp.unlink(missing_ok=True)
                     raise
                 time.sleep(0.05 * (attempt + 1))
+        self._migration_pending = False
         self.lock.notify_all()
 
     def start(self) -> None:
@@ -139,7 +158,7 @@ class GeminiProvider:
             if self.started:
                 return
             self.started = True
-            changed = bool(self._removed_sessions)
+            changed = bool(self._removed_sessions or self._migration_pending)
             for job in self.state["jobs"].values():
                 if job.get("status") == "running":
                     job.update(
@@ -257,7 +276,7 @@ class GeminiProvider:
         base = HOME / ".gemini" / gemini_links.CLI
         db_path = base / "conversation_summaries.db"
         if not db_path.is_file():
-            return []
+            return [{**row, 'workspace_less': False} for row in native_sessions.gemini_discover(home=HOME) if row.get('desktop_only')]
         try:
             with closing(sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
                 db.row_factory = sqlite3.Row
@@ -297,6 +316,11 @@ class GeminiProvider:
                         found[cid] = item
         except (sqlite3.Error, OSError):
             pass
+        # Desktop histories remain visible; only a validated CLI alias shares
+        # identity. A different physical store is never resumed as CLI.
+        for row in native_sessions.gemini_discover(home=HOME):
+            if row.get('desktop_only'):
+                found[row['id']] = {**row, 'workspace_less': False}
         return list(found.values())
 
     def refresh_native(self) -> None:
@@ -305,19 +329,22 @@ class GeminiProvider:
         discovered = self._discover_native()
         with self.lock:
             deleted = set(self.state.get("deleted_threads") or [])
-            discovered, excluded = session_policy.select_native(self.state, discovered)
+            if self.state.get('excluded_threads'):
+                queue_recovery.backup_file(STATE_FILE)
+            discovered, excluded = session_policy.select_native(self.state, discovered, persist=lambda value: queue_recovery.atomic_json(STATE_FILE, value))
             by_native = {
-                t.get("native_id", t["id"]): t
+                session_policy.identity_key(t, "gemini"): t
                 for t in self.state["threads"].values()
             }
             changed = bool(excluded or self._removed_sessions)
             for src in discovered:
                 if src["id"] in deleted or src["native_id"] in deleted:
                     continue
-                item = by_native.get(src["native_id"])
+                item = by_native.get(session_policy.identity_key(src, "gemini"))
                 if item is None:
-                    item = {**src, "messages": [], "imported": True}
+                    item = {**src, "id": session_policy.catalog_id(self.state["threads"], src, "gemini"), "messages": [], "imported": True}
                     self.state["threads"][item["id"]] = item
+                    by_native[session_policy.identity_key(item, "gemini")] = item
                     changed = True
                 else:
                     active = any(
@@ -345,7 +372,7 @@ class GeminiProvider:
                             item[field] = val
                             changed = True
             if changed:
-                self._save()
+                self._save(preserve_history=True)
                 self._removed_sessions.clear()
 
     def _native_monitor(self) -> None:
@@ -632,7 +659,7 @@ class GeminiProvider:
                     "messages": [],
                 }
             is_busy = any(
-                j.get("thread_id") == thread_id and j.get("status") in ("running", "waiting", "queued")
+                j.get("thread_id") == thread_id and j.get("status") in ("running", "waiting", "queued", "recovery_pending")
                 for j in self.state["jobs"].values()
             )
             if mode == "immediate" and is_busy:
@@ -993,6 +1020,7 @@ class GeminiProvider:
                 if kind == "init" and event.get("conversation_id"):
                     with self.lock:
                         item["native_id"] = event["conversation_id"]
+                        item["native_store"] = "cli"
                         item["resumable"] = True
                         self._save()
                 elif kind == "step_update":

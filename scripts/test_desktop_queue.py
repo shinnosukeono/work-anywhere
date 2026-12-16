@@ -68,7 +68,7 @@ class QueueTests(unittest.TestCase):
         bridge.restore_queue()
         self.assertNotIn(JOB, bridge.JOBS)
 
-    def test_restore_purges_plugin_job_but_keeps_cli_queue(self):
+    def test_restore_holds_plugin_job_without_deleting_it_and_keeps_cli_queue(self):
         other_job = 'c' * 32
         self.seed(other_job, OTHER)
         bridge.JOBS.clear()
@@ -76,8 +76,9 @@ class QueueTests(unittest.TestCase):
                 {'id': OTHER, 'source': 'cli'}]
         with patch.object(bridge, 'THREAD_METADATA_READER', return_value=rows), patch.object(bridge.threading, 'Thread'):
             bridge.restore_queue()
-        self.assertEqual(set(bridge.JOBS), {other_job})
-        self.assertFalse((bridge.QUEUE_DIR / (JOB + '.json')).exists())
+        self.assertEqual(set(bridge.JOBS), {JOB, other_job})
+        self.assertEqual(bridge.JOBS[JOB]['status'], 'recovery_pending')
+        self.assertTrue((bridge.QUEUE_DIR / (JOB + '.json')).exists())
         self.assertTrue((bridge.QUEUE_DIR / (other_job + '.json')).exists())
 
     def test_started_unknown_and_unauthorized_requests(self):

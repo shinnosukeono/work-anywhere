@@ -87,6 +87,25 @@ class RenameTests(unittest.TestCase):
             result = bridge.threads_snapshot()
             self.assertEqual(result['projects'][0]['threads'][0]['title'], title)
 
+    def test_snapshot_keeps_authorized_desktop_plugin_and_unknown_origins(self):
+        project = {'id': 'p', 'name': 'project', 'root': self.tmp.name}
+        for creator, expected in [('codex_desktop', 'desktop'), ('codex_vscode', 'plugin'),
+                                  ('codex_cli_rs', 'cli'), ('unrecognized', 'unknown')]:
+            row = {'id': THREAD, 'cwd': self.tmp.name, 'name': 'same title',
+                   'source': 'appServer', 'originator': creator}
+            with self.subTest(creator=creator), \
+                    patch.object(bridge, 'project_roots', return_value=[project]), \
+                    patch.object(bridge, 'match_project', return_value=project), \
+                    patch.object(bridge, 'THREAD_METADATA_READER', return_value=[row]), \
+                    patch.object(bridge.subprocess, 'run', return_value=SimpleNamespace(stdout=b'{"threads":[]}')), \
+                    patch.object(bridge, 'apply_recorded_runtime'), \
+                    patch.object(bridge, 'THREAD_CACHE', {}), \
+                    patch.object(bridge.codex_native, 'read_goals_sqlite', return_value={}):
+                data = bridge.threads_snapshot()
+                listed = data['projects'][0]['threads']
+                self.assertEqual([item['id'] for item in listed], [THREAD])
+                self.assertEqual(listed[0]['session_origin'], expected)
+
     def test_ipc_calls_persistent_desktop_title_tool_for_exact_thread(self):
         with patch.object(desktop_send, 'call_tool', return_value={}) as tool:
             self.assertEqual(desktop_send.rename(THREAD, 'new name'), {'renamed': True, 'title': 'new name'})

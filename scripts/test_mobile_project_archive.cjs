@@ -94,7 +94,7 @@ async function sidebar(browser,kind){
 
  await page.locator('#archivedProjects > summary').click();
  assert.equal(await foldOpen(),true);
- await groupIn('P3').locator('summary').click();
+ await groupIn('P3').locator('summary .project-name').click();
  assert.deepEqual(await groupIn('P3').locator('.thread-title').allTextContents(),['Task 3'],label+'an archived project opens as usual');
  mock.listing.projects[0].threads[0].title='Task 1 renamed';await sync();
  await page.waitForFunction(()=>projects.some(p=>p.threads.some(t=>t.title==='Task 1 renamed')));
@@ -292,13 +292,15 @@ async function actions(browser,kind){
   assert.equal(await focusedKey(),key(1));
   assert.equal(await shown('P1'),false,label+'a focused row alone keeps its button out of sight');
   await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement.className),'project-pin-btn',label+'Tab reaches independent project pin first');
+  await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(()=>document.activeElement.className),'project-archive',label+'Tab reaches the button');
   assert.equal(await shown('P1'),true,label+'which shows while it has keyboard focus');
   assert.equal(await row('P1').locator('.project-time').isVisible(),false);
   await page.keyboard.press('Enter');await settled();
   assert.deepEqual(await archivedNames(),['P1','P8'],label+'Enter on it archives');
   assert.equal(await focusedKey(),key(1),label+'focus follows the row into the open archived group');
-  await page.waitForTimeout(500);await page.keyboard.press('Tab');
+  await page.waitForTimeout(500);await page.keyboard.press('Tab');await page.keyboard.press('Tab');
   assert.equal(await rowButton('P1').innerText(),'取消归档');
   await page.keyboard.press('Enter');await settled();
   assert.deepEqual(await archivedNames(),['P8'],label+'and 取消归档 the same way');

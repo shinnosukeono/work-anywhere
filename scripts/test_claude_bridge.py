@@ -870,7 +870,7 @@ for line in sys.stdin:
             b.refresh_native()
             b.refresh_native()
         self.assertEqual(origins()[tid], 'cli')
-        self.assertEqual(origins(), {tid: 'cli'})
+        self.assertEqual(origins(), {tid:'cli','other':'jetbrains','filtered':'plugin'})
 
     def test_old_gemini_desktop_requests_are_rejected_before_queueing(self):
         b = self.bridge
@@ -898,7 +898,7 @@ for line in sys.stdin:
         b.STATE['threads']['copy'].update(native_id='copied', continued_from='parent',
                                           native_import_source='parent', gemini_import={'kind': 'native'})
         self._discover(dict(self._native_source('gemini', 'copied', path), gemini_origin='plugin'))
-        self.assertEqual(set(b.STATE['threads']), {'copy'})
+        self.assertEqual(set(b.STATE['threads']), {'copy','parent'})
         row = self._thread_status('copy')
         self.assertEqual(row['history_rev'], b.native_sessions.GEMINI_HISTORY_REV)
         self.assertEqual(row['session_origin'], 'cli')
@@ -929,14 +929,15 @@ for line in sys.stdin:
             self.assertIsNone(b.gemini_cli_resume(item), 'never offer a command for a missing native record')
 
     def test_pending_desktop_import_is_never_executed(self):
-        b = self.bridge
-        b.MULTI = b.GEMINI = True
-        self._imported_thread('pending', 'gemini', b.ROOT, b.ROOT / 'config.json')
-        b.STATE['threads']['pending'].update(continued_from='old', native_import_source='old')
-        b.STATE['jobs']['j'] = {'id': 'j', 'status': 'waiting', 'thread_id': 'pending'}
+        b=self.bridge
+        b.MULTI=b.GEMINI=True
+        self._imported_thread('pending','gemini',b.ROOT,b.ROOT/'config.json')
+        b.STATE['threads']['pending'].update(continued_from='old',native_import_source='old')
+        b.STATE['jobs']['j']={'id':'j','status':'waiting','thread_id':'pending'}
         self._discover()
-        self.assertIsNone(b.claim_job())
-        self.assertFalse(b.STATE['threads'])
+        with b.LOCK:self.assertIsNone(b.claim_job())
+        self.assertIn('pending',b.STATE['threads'])
+        self.assertIn('j',b.STATE['jobs'])
 
     def _imported_thread(self, thread_id, provider, cwd, native_path):
         self.bridge.STATE['threads'][thread_id] = {
@@ -2442,61 +2443,53 @@ for line in sys.stdin:
             self.addCleanup(mock.stop)
         return new['thread_id']
 
-    def test_plugin_sessions_excluded_even_after_release_or_terminal_resume(self):
+    def test_all_authorized_sources_survive_refresh_without_deleting_jobs(self):
+        # v39: source discovery changes metadata, never deletes queue/history.
         b = self.bridge
         b.MULTI = b.GEMINI = True
-        history = b.ROOT / 'old.jsonl'
-        history.write_text('original')
+        path = b.ROOT / 'old.jsonl'
+        path.write_text('original')
         sources = []
         for provider in ('codex', 'claude', 'gemini'):
             tid = provider + '-old'
-            self._imported_thread(tid, provider, b.ROOT, history)
+            self._imported_thread(tid, provider, b.ROOT, path)
             b.STATE['threads'][tid]['messages'].append({'text': 'preserved'})
             b.STATE['jobs'][tid] = {'id': tid, 'thread_id': tid, 'status': 'waiting'}
             field = 'gemini_origin' if provider == 'gemini' else 'session_origin'
-            for suffix, origin in [('old', 'plugin'), ('new', 'plugin'), ('cli', 'cli'), ('desktop', 'desktop')]:
-                row = self._native_source(provider, provider + '-' + suffix, history)
-                row[field] = origin
-                row['local_open'] = True
-                sources.append(row)
-        expected = {p + '-cli' for p in ('claude', 'codex', 'gemini')}
-        with patch.object(b.native_sessions, 'codex_queue_available', return_value=True), \
-                patch.object(b.native_sessions, 'codex_terminal_writers', return_value={'codex-old', 'codex-new'}):
+            for suffix, origin in [('old','plugin'),('new','plugin'),('cli','cli'),('desktop','desktop')]:
+                sources.append(dict(self._native_source(provider,provider+'-'+suffix,path), **{field:origin}))
+        with patch.object(b.native_sessions, 'codex_terminal_writers', return_value=set()):
             self._discover(*sources)
-        self._discover(*(dict(row, local_open=False) for row in sources))
-        self.assertEqual({t['id'] for p in b.snapshot()['projects'] for t in p['threads']}, expected)
+            self._discover(*sources)
+        expected = {row['id'] for row in sources}
         self.assertEqual(set(b.STATE['threads']), expected)
-        self.assertIsNone(b.claim_job())
-        self.assertFalse(b.STATE['jobs'])
+        self.assertEqual({t['id'] for project in b.snapshot()['projects'] for t in project['threads']}, expected)
+        self.assertEqual(len(b.STATE['jobs']), 3)
+        self.assertTrue(all(job['status']=='waiting' for job in b.STATE['jobs'].values()))
         saved = json.loads(b.STATE_FILE.read_text())
-        for tid in ('codex-old', 'claude-old', 'gemini-old'):
-            self.assertNotIn(tid, json.dumps(saved))
-            self.assertNotIn('preserved', json.dumps(saved))
-            with self.assertRaises(KeyError):
-                self.submit(tid)
-        self.assertEqual(history.read_text(), 'original')
-        with b.LOCK, self.assertRaisesRegex(ValueError, 'CLI'):
-            b.submit(None, {'text': 'test', 'confirmed': True, 'continue_from': 'gemini-old'},
-                     {'provider': 'gemini', 'root': str(b.ROOT)})
+        self.assertEqual(len(saved['jobs']), 3)
+        for provider in ('codex','claude','gemini'):
+            self.assertEqual(saved['threads'][provider+'-old']['messages'][0]['text'],'preserved')
+        self.assertEqual(path.read_text(),'original')
 
-    def test_old_plugin_urls_cannot_read_or_send(self):
-        b = self.bridge
-        b.MULTI = b.GEMINI = True
-        request = self._bridge_server()
-        for provider in ('claude', 'codex', 'gemini'):
-            tid = str(b.uuid.uuid4())
-            self._imported_thread(tid, provider, b.ROOT, b.ROOT / 'config.json')
-            field = 'gemini_origin' if provider == 'gemini' else 'session_origin'
-            b.STATE['threads'][tid][field] = 'plugin'
+    def test_authorized_plugin_history_remains_accessible_without_dispatch(self):
+        # Admission is independent of each operation's runtime capabilities.
+        b=self.bridge
+        b.MULTI=b.GEMINI=True
+        request=self._bridge_server()
+        for provider in ('claude','codex','gemini'):
+            tid=str(b.uuid.uuid4())
+            self._imported_thread(tid,provider,b.ROOT,b.ROOT/'config.json')
+            field='gemini_origin' if provider=='gemini' else 'session_origin'
+            b.STATE['threads'][tid][field]='plugin'
             self._discover()
-            path = '/threads/' + tid
-            for url, body in [(path, None), (path + '/turns', {'confirmed': True, 'text': 'stale'})]:
-                with self.assertRaises(urllib.error.HTTPError) as error:
-                    request(url, body)
-                self.assertEqual(error.exception.code, 404)
+            with patch.object(b.native_sessions,'history',return_value=[]):
+                code,data=request('/threads/'+tid)
+            self.assertEqual(code,200)
+            self.assertIn('messages',data)
         self.assertFalse(b.STATE['jobs'])
 
-    def test_only_web_and_cli_origins_survive_ambiguous_client_on_refresh(self):
+    def test_desktop_and_web_origins_survive_ambiguous_client_on_refresh(self):
         b = self.bridge
         b.MULTI = True
         tid = self._finished_bridge_thread()
@@ -2506,24 +2499,21 @@ for line in sys.stdin:
         self._discover(dict(self._native_source('claude', tid, path), session_origin='editor', local_open=True),
                        dict(self._native_source('codex', 'desktop', path), session_origin='editor', local_open=True))
         self.assertTrue(b.STATE['threads'][tid]['local_open'])
-        self.assertNotIn('desktop', b.STATE['threads'])
+        self.assertIn('desktop', b.STATE['threads'])
         self.assertEqual(b.STATE['threads'][tid]['session_origin'], 'cli')
 
-    def test_stored_plugin_markers_block_stale_jobs_even_on_incomplete_scan(self):
-        b = self.bridge
-        b.MULTI = b.GEMINI = True
-        for tid in ('extension', 'jetbrains'):
-            self._imported_thread(tid, 'claude', b.ROOT, b.ROOT / 'config.json')
-            b.STATE['threads'][tid]['session_origin'] = 'plugin'
-        b.STATE['jobs']['j'] = {'id': 'j', 'thread_id': 'extension', 'status': 'waiting'}
+    def test_incomplete_source_scan_preserves_plugin_catalog_and_jobs(self):
+        b=self.bridge
+        b.MULTI=b.GEMINI=True
+        for tid in ('extension','jetbrains'):
+            self._imported_thread(tid,'claude',b.ROOT,b.ROOT/'config.json')
+            b.STATE['threads'][tid]['session_origin']='plugin'
+        b.STATE['jobs']['j']={'id':'j','thread_id':'extension','status':'waiting'}
         self._discover()
-        self.assertFalse(b.STATE['threads'])
-        self.assertIsNone(b.claim_job())
-        self._discover(dict(self._native_source('claude', 'jetbrains', b.ROOT / 'config.json'),
-                            session_origin='jetbrains'))
-        self.assertFalse(b.STATE['threads'])
-        self.assertNotIn('excluded_threads', b.STATE)
-        self.assertNotIn('excluded_jobs', b.STATE)
+        self._discover(dict(self._native_source('claude','jetbrains',b.ROOT/'config.json'),session_origin='jetbrains'))
+        self.assertEqual(set(b.STATE['threads']),{'extension','jetbrains'})
+        self.assertEqual(b.STATE['jobs']['j']['status'],'waiting')
+        self.assertNotIn('excluded_jobs',b.STATE)
 
     def test_codex_cli_created_thread_reopened_in_plugin_rejects_even_stale_queue(self):
         b = self.bridge

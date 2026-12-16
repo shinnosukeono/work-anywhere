@@ -224,6 +224,7 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
     allowed_origin = ALLOWED_ORIGIN
     archive_store = ArchiveStore(PREFERENCES)
     pin_store = PinStore(PREFERENCES / "pinned-threads")
+    project_pin_store = PinStore(PREFERENCES / "pinned-projects", field="pinned_projects", newest_first=True)
     preference_store = PreferenceStore(PREFERENCES / "settings")
     machine_names = MachineNames(PREFERENCES)
     team_store = TeamShareStore(os.environ.get("VOICEIDE_TEAM_SHARES", str(PREFERENCES / "team-shares.sqlite3")))
@@ -758,6 +759,11 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             return
         if self.preferences_request(path):
             return
+        if path == '/api/codex/recovery':
+            return self.queue_recovery_request(None, global_review=True)
+        recovery = re.fullmatch(r'/api/codex/threads/([0-9a-f-]{36})/recovery', path)
+        if recovery:
+            return self.queue_recovery_request(recovery)
         if self.push_get(path):
             return
         if self.meeting_get(path, ROOT):
@@ -937,6 +943,7 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                     data = self._filter_host_projects(user, machine["id"], data)
                 data["archived_projects"] = self.archive_store.get(user)
                 data["pinned_threads"] = self.pin_store.get(user)
+                data["pinned_projects"] = self.project_pin_store.get(user)
                 if user != "jontyhuang":
                     data["desktop_ui"] = True
                     orig_provider = data.get("provider") or "codex"
@@ -1247,6 +1254,9 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             return
         if self.preferences_request(path, post=True):
             return
+        recovery = re.fullmatch(r'/api/codex/threads/([0-9a-f-]{36})/recovery/([0-9a-f]{32})', path)
+        if recovery:
+            return self.queue_recovery_request(recovery, post=True)
         if self.push_post(path):
             return
         if path == "/api/draft/rewrite":
@@ -1269,6 +1279,8 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             return self.rename_machine()
         if path == "/api/codex/archive":
             return self.archive_project()
+        if path == "/api/codex/projects/pin":
+            return self.pin_thread(project=True)
         if path == "/api/codex/pin":
             return self.pin_thread()
         if path == "/api/codex/projects":
@@ -1697,7 +1709,70 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             return self.send_json(503, {"error": "归档暂时无法保存"})
         return self.send_json(200, {"archived_projects": keys})
 
-    def pin_thread(self) -> None:
+    def queue_recovery_request(self, match, *, post=False, global_review=False):
+        machine, _, error = self.machine_target()
+        if error:
+            return self.send_json(*error)
+        if machine.get('shared_share'):
+            return self.send_json(403, {'error': '仅设备所有者可核对和恢复保留队列'})
+        # Use the same current project/privacy boundary as the normal catalog.
+        login = self.workspace()[0]
+        hidden = self.team_store.host_hidden_thread_ids(login, machine['id'])
+        project_code, raw_projects = self.bridge_request('/projects')
+        allowed = None
+        if project_code == 200 and isinstance(raw_projects, dict):
+            all_ids = {thread.get('id') for project in raw_projects.get('projects', [])
+                       for thread in project.get('threads', []) if isinstance(thread, dict)}
+            scoped = self._filter_host_projects(login, machine['id'], raw_projects)
+            allowed = {thread.get('id') for project in scoped.get('projects', [])
+                       for thread in project.get('threads', []) if isinstance(thread, dict)}
+            hidden = hidden | (all_ids - allowed)
+        if not global_review:
+            if match[1] in hidden:
+                return self.send_json(404, {'error': '原会话当前不可访问'})
+            if allowed is None:
+                return self.send_json(503, {'error': '当前项目权限暂不可核对，未恢复执行'})
+            if match[1] not in allowed:
+                return self.send_json(404, {'error': '原会话当前不可访问'})
+        payload = None
+        if post:
+            if self.headers.get('Origin') not in (None, ALLOWED_ORIGIN):
+                return self.send_json(403, {'error': 'Invalid origin'})
+            if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
+                return self.send_json(415, {'error': 'JSON required'})
+            try:
+                size = int(self.headers.get('Content-Length', '0'))
+                if not 1 <= size <= 1024:
+                    raise ValueError()
+                payload = json.loads(self.rfile.read(size))
+                if not isinstance(payload, dict):
+                    raise ValueError()
+                if payload.get('expected_user') not in (None, login):
+                    return self.send_json(409, {'error': '登录账号已变化，请刷新后重新核对'})
+            except (ValueError, TypeError):
+                return self.send_json(400, {'error': 'Invalid recovery request'})
+        suffix = '/' + match[2] if post else ''
+        bridge_path = '/recovery' if global_review else '/threads/' + match[1] + '/recovery' + suffix
+        provider = parse_qs(urlsplit(self.path).query).get('provider', [None])[0]
+        if provider not in (None, 'codex', 'claude', 'gemini'):
+            return self.send_json(400, {'error': 'Invalid provider'})
+        if provider and not global_review:
+            bridge_path += '?provider=' + provider
+        code, data = self.bridge_request(bridge_path, payload)
+        if global_review and code == 200 and isinstance(data, dict):
+            rows = []
+            for row in data.get('items', []):
+                if not isinstance(row, dict) or row.get('thread_id') in hidden:
+                    continue
+                if allowed is None or row.get('thread_id') not in allowed:
+                    row = {key: row.get(key) for key in ('id', 'thread_id', 'original_status')}
+                    row.update(thread_title='原会话暂不可核对', text='', attachments=[], can_restore=False,
+                               reason='当前会话或权限范围暂不可核对；记录已保留，不会自动执行')
+                rows.append(row)
+            data = {'items': rows, 'user': login}
+        return self.send_json(code, data)
+
+    def pin_thread(self, *, project=False) -> None:
         if self.headers.get("Origin") not in (None, ALLOWED_ORIGIN):
             return self.send_json(403, {"error": "Invalid origin"})
         if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
@@ -1707,21 +1782,24 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
             if not 1 <= length <= 2048:
                 raise ValueError("Invalid length")
             payload = json.loads(self.rfile.read(length))
-            key, pinned = payload["thread"], payload["pinned"]
+            key, pinned = payload["project" if project else "thread"], payload["pinned"]
             if not isinstance(key, str) or not 1 <= len(key) <= 512 or not key.strip() or type(pinned) is not bool:
                 raise ValueError("Invalid thread")
         except (ValueError, TypeError, KeyError):
             return self.send_json(400, {"error": "Invalid request"})
+        if project and payload.get('expected_user') not in (None, self.workspace()[0]):
+            return self.send_json(409, {'error': '登录账号已变化，请刷新后重试'})
         error = self.machine_target()[2]
         if error and error[0] == 404:
             return self.send_json(*error)
         try:
-            keys = self.pin_store.set(self.workspace()[0], key, pinned)
+            store = self.project_pin_store if project else self.pin_store
+            keys = store.set(self.workspace()[0], key, pinned)
         except PinFull:
             return self.send_json(409, {"error": "置顶的会话太多"})
         except OSError:
             return self.send_json(503, {"error": "置顶暂时无法保存"})
-        return self.send_json(200, {"pinned_threads": keys})
+        return self.send_json(200, {"pinned_projects" if project else "pinned_threads": keys})
 
 
 class ApiHTTPServer(ThreadingHTTPServer):

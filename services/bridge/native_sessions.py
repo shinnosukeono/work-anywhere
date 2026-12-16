@@ -1685,13 +1685,13 @@ def _gemini_first_prompt(transcript):
     return None
 
 
-def gemini_discover():
+def gemini_discover(home=None):
     found = {}
     aliases = {}
     # Desktop and CLI share IDs, but have separate on-disk stores. The agy CLI the bridge
     # runs can only resume its own store's conversations ("trajectory not found" otherwise).
     for directory in ['antigravity', GEMINI_CLI_STORE]:
-        base = HOME / '.gemini' / directory
+        base = (Path(home) if home is not None else HOME) / '.gemini' / directory
         path = base / 'conversation_summaries.db'
         if not path.exists():
             continue
@@ -1711,10 +1711,10 @@ def gemini_discover():
                     updated = timestamp(row['last_modified_time'])
                     # Ignore the editor's mirrored summary for a shared CLI file, but
                     # retain its latest activity so the web cannot race an editor turn.
-                    if directory != GEMINI_CLI_STORE:
-                        if gemini_links.alias_target(native):
-                            aliases[row['conversation_id']] = (updated, row['status'])
+                    if directory != GEMINI_CLI_STORE and gemini_links.alias_target(native):
+                        aliases[row['conversation_id']] = (updated, row['status'])
                         continue
+                    desktop = directory != GEMINI_CLI_STORE
                     transcript = base / 'brain' / row['conversation_id'] / '.system_generated' / 'logs' / 'transcript.jsonl'
                     try:
                         if transcript.is_file():
@@ -1726,13 +1726,13 @@ def gemini_discover():
                     # 48 minutes, or longer only while the desktop app waited for the user to allow a command.
                     running = (row['status'] in ('CASCADE_RUN_STATUS_RUNNING', 'CASCADE_RUN_STATUS_PENDING')
                                and time.time() - updated < CODEX_TURN_SILENCE_LIMIT)
-                    value = {'id': row['conversation_id'], 'native_id': row['conversation_id'], 'provider': 'gemini',
+                    value = {'id': str(uuid.uuid5(uuid.NAMESPACE_URL, 'gemini-desktop:' + row['conversation_id'])) if desktop else row['conversation_id'], 'native_id': row['conversation_id'], 'provider': 'gemini',
                              'cwd': cwd, 'title': row['title'] or _gemini_first_prompt(transcript) or 'Gemini 会话', 'updated_at': updated,
-                             'model': 'default', 'resumable': True, 'native_path': str(native), 'archived': False,
+                             'model': 'default', 'resumable': not desktop, 'native_path': str(native), 'archived': False,
                              'native_last_message_at': max(last_transcript_message(transcript, 'gemini'),
                                                            timestamp(row['last_user_input_time']) if 'last_user_input_time' in row.keys() else 0),
                              'gemini_origin': gemini_links.origin(native, row['source'] if 'source' in row.keys() else ''),
-                             'desktop_only': False,
+                             'desktop_only': desktop, 'native_store': 'desktop' if desktop else 'cli',
                              'external_active': running}
                     alias = aliases.get(value['id'])
                     if alias and alias[0] >= timestamp(row['last_modified_time']):

@@ -7,6 +7,7 @@ the browser never receives it. Codex runs on this computer, beside its existing 
 import gzip
 import hmac
 import json
+import queue_recovery
 import queue_edit
 import os
 import queue
@@ -326,12 +327,17 @@ def restore_queue():
     for path in pending:
         try:
             job = json.loads(path.read_text(encoding='utf-8'))
-            if job.get('thread_id') in plugins:
-                if path.name in (job['id'] + '.json', job['id'] + '.sending.json'):
-                    path.unlink(missing_ok=True)
-                continue
+            if job.get('thread_id') in plugins and job.get('status') == 'waiting' and not job.get('_recovery_confirmed') and not job.get('_forward_delivery'):
+                # Preserve the original record on disk; discovery is not cancellation
+                # or permission to replay a formerly excluded destination.
+                job['recovery_original_status'] = job['status']
+                job.update(status='recovery_pending', recovery_reason='source_review_required')
             if path.name.endswith('.sending.json'):
                 job.update(status='failed', error='上次投递状态不确定，请查看电脑会话后再决定是否重发')
+                job['recovery_reason'] = 'delivery_uncertain'
+            if job.get('recovery_reason'):
+                queue_recovery.backup_file(path)
+                queue_recovery.atomic_json(path, job)
             JOBS[job['id']] = job
         except (OSError, ValueError, KeyError):
             continue
@@ -345,6 +351,35 @@ def restore_queue():
             schedule_forward_delivery(job['id'])
     for thread_id in {j['thread_id'] for j in JOBS.values() if j['status'] == 'waiting' and not j.get('_forward_delivery')}:
         threading.Thread(target=queue_worker, args=(thread_id,), daemon=True).start()
+
+
+def recovery_controller(thread_id, *, provider=None):
+    if thread_id is not None and provider is None and GEMINI.has_thread(thread_id) and visible_thread(thread_id):
+        raise ValueError('Ambiguous provider; review the retained record first')
+    if thread_id is not None and (provider == 'gemini' or provider is None and GEMINI.has_thread(thread_id)):
+        return GEMINI.recovery_controller(thread_id, asset_store, provider=provider)
+    if provider not in (None, 'codex'):
+        return None
+    if thread_id is not None and not visible_thread(thread_id):
+        return None
+    def persist(ident, job):
+        queue_recovery.atomic_json(QUEUE_DIR / (ident + '.json'), job)
+    def verify(tid, job):
+        try:
+            disk = json.loads((QUEUE_DIR / (job['id'] + '.json')).read_text(encoding='utf-8'))
+            if queue_recovery.version(disk) != queue_recovery.version(job):
+                return '磁盘队列记录已变化，请刷新核对，未恢复执行'
+        except (OSError, ValueError, KeyError):
+            return '原持久队列记录暂不可核对，未恢复执行'
+        return queue_recovery.validate_assets(asset_store(), tid, job)
+    def wake(tid):
+        threading.Thread(target=queue_worker, args=(tid,), daemon=True).start()
+    own = queue_recovery.Recovery({'jobs': JOBS}, JOBS_LOCK, visible_thread, persist,
+        started_is_execution=False,
+        verify=verify,
+        backup=lambda job: queue_recovery.backup_file(QUEUE_DIR / (job['id'] + '.json')),
+        wake=wake)
+    return [own, GEMINI.recovery_controller(None, asset_store)] if thread_id is None else own
 
 
 def rpc(method: str, params: dict) -> dict:
@@ -664,9 +699,7 @@ def threads_snapshot(include_cwd: bool = False) -> dict:
         }
         origin = codex_native.session_origin(thread['id'], thread.get('source'), thread.get('path'),
                                              thread.get('originator'))
-        if origin != 'cli':
-            continue
-        entry['session_origin'] = origin
+        entry['session_origin'] = origin or 'unknown'
         if include_cwd:
             entry["cwd"] = thread.get("cwd")
         by_id[project["id"]]["threads"].append(entry)
@@ -1420,6 +1453,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/capabilities":
                 force = parse_qs(url.query).get("refresh", [""])[0] == "1"
                 return self.send_json(200, codex_native.probe_capabilities(CODEX, force=force))
+            if queue_recovery.handle(self, url.path, recovery_controller): return
             if plan_control.handle(self, url.path, plan_controller): return
             if goal_control.handle(self, url.path, goal_controller, operation_id=parse_qs(url.query).get('operation_id', [None])[0]):
                 return
@@ -1604,6 +1638,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(503, {"error": str(exc)[:300] or "无法保存名称，请稍后重试"})
             invalidate_projects_snapshot()
             return self.send_json(200, {"ok": True, "title": title})
+        if queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller, post=True): return
         if plan_control.handle(self, urlsplit(self.path).path, plan_controller, post=True): return
         if goal_control.handle(self, urlsplit(self.path).path, goal_controller, post=True):
             return

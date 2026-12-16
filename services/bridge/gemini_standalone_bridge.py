@@ -10,6 +10,8 @@ import hmac
 import copy
 import gemini_links
 import session_policy
+import native_sessions
+import queue_recovery
 import queue_edit
 import current_turn
 import forward_export
@@ -100,6 +102,7 @@ class GeminiBridge:
     def __init__(self):
         self.lock = threading.Condition(threading.RLock())
         self.state = self._load_state()
+        self._migration_pending = not self.state.get('source_retention_version')
         _, self._removed_sessions = session_policy.select_native(self.state)
         self.processes: dict[str, subprocess.Popen] = {}
         self.subscribers: list[tuple[str, queue.Queue]] = []
@@ -129,18 +132,33 @@ class GeminiBridge:
                 except queue.Full:
                     pass
 
+    def recovery_controller(self, thread_id, *, provider=None):
+        if provider not in (None, 'gemini'):
+            return None
+        if thread_id is not None and thread_id not in self.state['threads']:
+            return None
+        def wake(tid):
+            with self.lock:
+                self.lock.notify_all()
+            self._notify({'projects': True, 'history': True, 'jobs': True})
+        return queue_recovery.state_controller(self.state, self.lock,
+            lambda tid: self.state['threads'].get(tid), STATE_FILE, asset_store, wake=wake)
+
     def _save(self, changes: dict | None = None) -> None:
+        if self._migration_pending:
+            queue_recovery.backup_file(STATE_FILE)
         self.state["revision"] = self.state.get("revision", 0) + 1
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
         tmp = STATE_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.state, ensure_ascii=False), encoding="utf-8")
         tmp.replace(STATE_FILE)
+        self._migration_pending = False
         self.lock.notify_all()
         self._notify(changes or {"projects": True, "history": True, "jobs": True})
 
     def start(self) -> None:
         with self.lock:
-            changed = bool(self._removed_sessions)
+            changed = bool(self._removed_sessions or self._migration_pending)
             for job in self.state["jobs"].values():
                 if job.get("status") == "running":
                     job.update(status="failed", error="桥接重启中断了任务，请查看结果后再决定是否重试", finished_at=time.time())
@@ -216,7 +234,7 @@ class GeminiBridge:
         base = HOME / ".gemini" / gemini_links.CLI
         db_path = base / "conversation_summaries.db"
         if not db_path.is_file():
-            return []
+            return [{**row, 'workspace_less': False} for row in native_sessions.gemini_discover(home=HOME) if row.get('desktop_only')]
         try:
             with closing(sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
                 db.row_factory = sqlite3.Row
@@ -249,19 +267,27 @@ class GeminiBridge:
                         found[cid] = item
         except (sqlite3.Error, OSError):
             pass
+        # Desktop histories remain visible; only a validated CLI alias shares
+        # identity. A different physical store is never resumed as CLI.
+        for row in native_sessions.gemini_discover(home=HOME):
+            if row.get('desktop_only'):
+                found[row['id']] = {**row, 'workspace_less': False}
         return list(found.values())
 
     def refresh_native(self) -> None:
         discovered = self._discover_native()
         with self.lock:
-            discovered, excluded = session_policy.select_native(self.state, discovered)
-            by_native = {t.get("native_id", t["id"]): t for t in self.state["threads"].values()}
+            if self.state.get('excluded_threads'):
+                queue_recovery.backup_file(STATE_FILE)
+            discovered, excluded = session_policy.select_native(self.state, discovered, persist=lambda value: queue_recovery.atomic_json(STATE_FILE, value))
+            by_native = {session_policy.identity_key(t, "gemini"): t for t in self.state["threads"].values()}
             changed = bool(excluded or self._removed_sessions)
             for src in discovered:
-                item = by_native.get(src["native_id"])
+                item = by_native.get(session_policy.identity_key(src, "gemini"))
                 if item is None:
-                    item = {**src, "messages": [], "imported": True}
+                    item = {**src, "id": session_policy.catalog_id(self.state["threads"], src, "gemini"), "messages": [], "imported": True}
                     self.state["threads"][item["id"]] = item
+                    by_native[session_policy.identity_key(item, "gemini")] = item
                     changed = True
                 else:
                     active = any(j.get("thread_id") == item["id"] and j.get("status") == "running"
@@ -667,6 +693,7 @@ class GeminiBridge:
                 if kind == "init" and ev.get("conversation_id"):
                     with self.lock:
                         item["native_id"] = ev["conversation_id"]
+                        item["native_store"] = "cli"
                         item["resumable"] = True
                         self._save({"projects": True})
                 elif kind == "step_update":
@@ -870,6 +897,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {"error": "Forbidden"})
         url = urlsplit(self.path)
         try:
+            if queue_recovery.handle(self, urlsplit(self.path).path, BRIDGE.recovery_controller): return
             if forward_delivery.handle(self, url.path, forward_delivery_store(), accept_forward_delivery,
                                        forward_delivery_receipt, method='GET'): return
             if queue_edit.handle(self, url.path, BRIDGE.edit_waiting_job): return
@@ -950,6 +978,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return self.send_json(403, {"error": "Forbidden"})
         if current_turn.handle(self, urlsplit(self.path).path, BRIDGE.interrupt_current_turn): return
+        if queue_recovery.handle(self, urlsplit(self.path).path, BRIDGE.recovery_controller, post=True): return
         if forward_delivery.handle(self, urlsplit(self.path).path, forward_delivery_store(), accept_forward_delivery,
                                    forward_delivery_receipt): return
         if forward_export.handle(self, urlsplit(self.path).path, BRIDGE.export_forward): return
