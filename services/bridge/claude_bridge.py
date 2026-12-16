@@ -11,6 +11,7 @@ import re
 import signal
 import shlex
 import sqlite3
+import stat
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_recovery
@@ -393,8 +394,38 @@ def manage_project(payload):
         else:
             raise ValueError('未知的项目操作')
         root = str(native_sessions.HOME / path)
-        return {'root': root, 'projects': [p for p in catalog().values()
+        projects, aliases = project_index()
+        root = aliases.get(root, root)
+        return {'root': root, 'projects': [p for p in projects.values()
                                            if p['root'] == root and p['provider'] in ENABLED]}
+
+
+def project_aliases(paths):
+    """Pick one spelling per directory for all tools on this device, without rewriting session cwd."""
+    configured = os.path.abspath(CONFIG['project_root'])
+    directories = {}
+    for path in paths | {configured}:
+        try:
+            info = os.stat(path)
+        except OSError:
+            continue
+        if info.st_ino and stat.S_ISDIR(info.st_mode):
+            directories.setdefault((info.st_dev, info.st_ino), []).append(path)
+
+    aliases = {}
+    for group in directories.values():
+        if len(group) < 2:
+            continue
+        # A configured symlink may have been redirected since startup.
+        if configured in group and str(ROOT) in group:
+            preferred = configured
+        else:
+            candidates = [path for path in group if path in paths]
+            if len(candidates) < 2:
+                continue
+            preferred = min(candidates, key=lambda p: (not Path(p).is_relative_to(native_sessions.HOME), len(p), p))
+        aliases.update((path, preferred) for path in group if path != preferred)
+    return aliases
 
 
 def catalog():
@@ -413,11 +444,25 @@ def catalog():
             for provider in entry.get('providers', ['claude']):
                 if provider == 'claude' or (provider == 'codex' and MULTI) or (provider == 'gemini' and GEMINI):
                     roots.add((provider, root))
-    goals_by_thread = codex_native.read_goals_sqlite() if MULTI else {}
     for item in STATE['threads'].values():
         roots.add((item.get('provider', 'claude'), item.get('cwd', str(ROOT))))
-    return {project_id(provider, cwd): {'id': project_id(provider, cwd), 'provider': provider, 'root': cwd,
-            'name': Path(cwd).name, 'threads': []} for provider, cwd in sorted(roots)}
+    aliases = project_aliases({cwd for _, cwd in roots})
+    projects = {}
+    for provider, cwd in sorted(roots):
+        root = aliases.get(cwd, cwd)
+        key = project_id(provider, root)
+        if key not in projects:
+            projects[key] = {'id': key, 'provider': provider, 'root': root, 'name': Path(root).name, 'threads': []}
+        if cwd != root:
+            projects[key].setdefault('_aliases', []).append(cwd)
+    return projects
+
+
+def project_index():
+    # Keep alternate paths private to the bridge, including when listing a newly added folder.
+    projects = catalog()
+    aliases = {path: p['root'] for p in projects.values() for path in p.pop('_aliases', ())}
+    return projects, aliases
 
 
 def gemini_models():
@@ -483,7 +528,7 @@ def can_queue_codex(item, jobs):
 
 
 def snapshot():
-    projects = catalog()
+    projects, aliases = project_index()
     jobs_by_thread = {}
     for j in STATE['jobs'].values():
         if j['status'] in ('running', 'waiting'):
@@ -551,7 +596,7 @@ def snapshot():
         if pending:
             thread['approvals_pending'] = len(pending)  # the turn waits for the user to allow or deny something
             thread['approval_at'] = max(a.get('created_at', 0) for a in pending)  # the newest, for phone notifications
-        projects[project_id(provider, cwd)]['threads'].append(thread)
+        projects[project_id(provider, aliases.get(cwd, cwd))]['threads'].append(thread)
     for project in projects.values():
         project['threads'].sort(key=lambda t: t['updated_at'], reverse=True)
     # agy's usage read is what tells a signed-out Gemini; its tasks would only fail until someone signs in.

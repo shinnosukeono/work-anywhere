@@ -162,6 +162,80 @@ for line in sys.stdin:
         self.assertEqual(payload['usageByProvider']['claude'], b.ACCOUNT.usage)
         self.assertEqual(json.dumps(b.STATE), before)
 
+    def test_project_aliases_share_one_folder_without_changing_session_cwds(self):
+        b = self.bridge
+        base = Path(self.tmp.name)
+        home, real = base / 'home', base / 'data' / 'current' / 'mat_llm'
+        home.mkdir()
+        real.mkdir(parents=True)
+        (real / 'nested').mkdir()
+        (base / 'data' / 'old').symlink_to(real.parent, target_is_directory=True)
+        old = base / 'data' / 'old' / real.name
+        alias = home / real.name
+        alias.symlink_to(real, target_is_directory=True)
+        other = home / 'workspace' / real.name
+        other.mkdir(parents=True)
+        request = self._bridge_server()
+        with (patch.object(b, 'MULTI', True), patch.object(b, 'GEMINI', True),
+              patch.object(b, 'ROOT', real), patch.object(b.native_sessions, 'HOME', home),
+              patch.dict(b.CONFIG, project_root=str(alias))):
+            # Even an empty default project should use the configured name.
+            self.assertEqual({p['root'] for p in b.snapshot()['projects']}, {str(alias), str(other)})
+            for provider, path in [('claude', alias), ('claude', old), ('codex', real), ('gemini', old),
+                                   ('codex', alias / 'nested'), ('claude', other)]:
+                self._imported_thread(provider + '-' + path.parent.name, provider, path, base / 'config.json')
+            before = {k: v['cwd'] for k, v in b.STATE['threads'].items()}
+            projects = request('/projects')[1]['projects']
+            self.assertEqual({p['root'] for p in projects}, {str(alias), str(alias / 'nested'), str(other)})
+            main = [p for p in projects if p['root'] == str(alias)]
+            self.assertEqual(len(main), 3)
+            self.assertFalse(any('_aliases' in p for p in projects))
+            self.assertEqual({p['provider']: {t['id'] for t in p['threads']} for p in main}, {
+                'claude': {'claude-home', 'claude-old'}, 'codex': {'codex-current'}, 'gemini': {'gemini-old'}})
+            self.assertEqual({k: v['cwd'] for k, v in b.STATE['threads'].items()}, before)
+            project = next(p for p in main if p['provider'] == 'claude')
+            self.assertEqual(project['id'], b.project_id('claude', str(alias)))
+            status, job = request('/projects/' + project['id'] + '/threads', {'text': 'hello', 'confirmed': True})
+            self.assertEqual(status, 202)
+            self.assertEqual(b.STATE['threads'][job['thread_id']]['cwd'], str(alias))
+
+    def test_project_aliases_added_through_the_real_directory_keep_the_default_name(self):
+        b = self.bridge
+        home = Path(self.tmp.name)
+        real, alias = home / 'data', home / 'work'
+        real.mkdir()
+        alias.symlink_to(real, target_is_directory=True)
+        with (patch.object(b.native_sessions, 'HOME', home), patch.object(b, 'MULTI', True),
+              patch.object(b, 'ROOT', real), patch.dict(b.CONFIG, project_root=str(alias))):
+            added = b.manage_project({'action': 'add', 'path': 'data'})
+            self.assertEqual(added['root'], str(alias))
+            self.assertEqual(added['projects'], b.snapshot()['projects'])
+            alias.unlink()
+            alias.symlink_to(home, target_is_directory=True)
+            self.assertEqual({p['root'] for p in b.snapshot()['projects']}, {str(real)})
+
+    def test_project_aliases_are_rechecked_and_broken_paths_stay_distinct(self):
+        b = self.bridge
+        home = Path(self.tmp.name)
+        real, other = home / 'one' / 'demo', home / 'two' / 'demo'
+        real.mkdir(parents=True)
+        other.mkdir(parents=True)
+        alias = home / 'demo'
+        alias.symlink_to(real, target_is_directory=True)
+        with patch.object(b.native_sessions, 'HOME', home):
+            for key, path in [('real', real), ('link', alias), ('other', other), ('missing', home / 'gone' / 'demo')]:
+                self._imported_thread(key, 'claude', path, home / 'config.json')
+
+            def groups():
+                return {frozenset(t['id'] for t in p['threads']) for p in b.snapshot()['projects'] if p['threads']}
+
+            self.assertEqual(groups(), {frozenset(['real', 'link']), frozenset(['other']), frozenset(['missing'])})
+            alias.unlink()
+            alias.symlink_to(other, target_is_directory=True)
+            self.assertEqual(groups(), {frozenset(['other', 'link']), frozenset(['real']), frozenset(['missing'])})
+            alias.unlink()
+            self.assertEqual(len(groups()), 4)
+
     def test_web_projects_create_discover_attach_and_start_first_turn(self):
         b = self.bridge
         home = Path(self.tmp.name)
