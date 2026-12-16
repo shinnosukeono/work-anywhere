@@ -88,7 +88,8 @@ async function checkSettingsEntry(browser,width){
    await page.screenshot({path:'artifacts/forward-selection/pick-'+width+'.png',animations:'disabled'});
    await page.click('#forwardThreadCancel');
    assert(!await pick.isVisible());
-   await page.locator('#projects .thread:visible').first().click();
+   if(!await page.locator('#projects .thread:visible').count())await page.locator('details.project > summary').first().click();
+  await page.locator('#projects .thread:visible').first().click();
    await page.locator('[data-message-id="answer"]').waitFor();
    assert(!await page.locator('#forwardSelectionBar').isVisible(),'cancel leaves normal chat navigation intact');
    await startForwarding(page);

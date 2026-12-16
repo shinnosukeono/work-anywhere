@@ -1573,6 +1573,30 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
     .project>summary:hover .project-pin-btn,.project>summary:focus-within .project-pin-btn,.project-pin-btn.pinned{opacity:1;pointer-events:auto}
     .project-pin-btn:focus-visible{opacity:1;pointer-events:auto;outline:2px solid var(--accent);outline-offset:2px}
     @media(hover:none),(pointer:coarse){.project-pin-btn{opacity:1;pointer-events:auto;width:40px;height:40px;min-height:40px}}
+
+/* The file viewer is independent of the existing chat tiling workspace. */
+html{--file-pane-size:min(calc(100vw - 80px),clamp(300px,var(--file-pane-w,38vw),65vw))}
+#filePreviewPane{position:fixed;inset:0 0 0 auto;width:var(--file-pane-size);min-width:0;max-width:100vw;height:100dvh;background:var(--surface,var(--bg));border-left:1px solid var(--line);z-index:25;overflow:hidden}
+#filePreviewPane[hidden],#filePreviewResizer[hidden]{display:none!important}
+#filePreviewContent{display:flex;flex-direction:column;min-height:0;height:100%;max-width:100%;padding:16px;box-sizing:border-box}
+.file-preview-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none}
+#filePreviewTitle{flex:1;min-width:0;overflow-wrap:anywhere}
+.file-preview-header button,.file-preview-toolbar button{min-height:36px;padding:5px 10px;flex:none}
+#filePreviewSource{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin:8px 0}
+.file-preview-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;flex:none}
+#filePreviewBody{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;overflow-wrap:anywhere;padding:4px}
+#filePreviewBody pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#filePreviewBody .pdf-preview-frame{height:100%;min-height:300px}
+#filePreviewBody:has(>.pdf-preview-frame){display:flex;flex-direction:column}
+#filePreviewLayoutHint{font-size:12px;color:var(--muted);margin:0 0 8px}
+#filePreviewResizer{position:fixed;top:0;bottom:0;right:var(--file-pane-size);width:6px;z-index:26;cursor:col-resize;touch-action:none;background:var(--line)}
+#filePreviewResizer:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+html.file-preview-docked #shell{width:calc(100% - var(--file-pane-size) - 6px)}
+html.file-preview-full #shell{visibility:hidden}
+html.file-preview-full #filePreviewPane{width:100vw;max-width:100vw}
+html.file-preview-resizing iframe{pointer-events:none}
+#filePreviewDialog{width:min(92vw,850px);max-height:85dvh;height:80dvh;padding:0;box-sizing:border-box}
+#filePreviewDialog #filePreviewExpand{display:none}
 </style>
 <style>
     .thread[data-tool="gemini"]{--tool-bar:#3478ed}
@@ -2099,7 +2123,8 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
 <dialog id="renameDialog" tabindex="-1" aria-labelledby="renameTitle"><h2 id="renameTitle">重命名会话</h2><label class="field" for="renameInput">会话名称</label><input id="renameInput" type="text" maxlength="200" required autocomplete="off"><p id="renameError" role="alert"></p><div class="dialog-actions"><button id="renameCancel" class="secondary" type="button">取消</button><button id="renameSave" class="primary" type="button">保存名称</button></div></dialog>
 <dialog id="forkConfirmDialog" tabindex="-1" aria-labelledby="forkConfirmTitle" aria-describedby="forkConfirmDescription"><h2 id="forkConfirmTitle">分叉会话？</h2><p id="forkConfirmDescription"></p><label class="field" for="forkTitleInput">新会话名称</label><input id="forkTitleInput" type="text" maxlength="200" required autocomplete="off"><div class="dialog-actions"><button id="forkCancel" class="secondary" type="button">取消</button><button id="forkConfirm" class="primary" type="button">确认分叉</button></div></dialog>
 <dialog id="deleteConfirmDialog" tabindex="-1" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmDescription"><h2 id="deleteConfirmTitle">删除会话？</h2><p id="deleteConfirmDescription"></p><div class="dialog-actions"><button id="deleteCancel" class="secondary" type="button">取消</button><button id="deleteConfirm" class="primary" type="button">确认删除</button></div></dialog>
-<dialog id="filePreviewDialog" aria-labelledby="filePreviewTitle" style="width:min(92vw,850px);max-height:85dvh;padding:20px;box-sizing:border-box"><header style="display:flex;align-items:center;gap:12px"><strong id="filePreviewTitle" style="flex:1;overflow-wrap:anywhere">文件预览</strong><button type="button" id="filePreviewClose" aria-label="关闭文件预览">✕</button></header><div id="filePreviewBody" class="markdown" style="overflow:auto;max-height:65dvh;margin-top:16px;overflow-wrap:anywhere"></div></dialog>
+<aside id="filePreviewPane" aria-label="文件预览" hidden></aside><div id="filePreviewResizer" role="separator" aria-label="调整文件预览宽度" aria-orientation="vertical" tabindex="0" hidden></div>
+<dialog id="filePreviewDialog" aria-labelledby="filePreviewTitle"><section id="filePreviewContent"><header class="file-preview-header"><strong id="filePreviewTitle">文件预览</strong><button type="button" id="filePreviewExpand">全屏预览</button><button type="button" id="filePreviewClose" aria-label="关闭文件预览">✕</button></header><div id="filePreviewSource"></div><nav class="file-preview-toolbar" aria-label="文件预览操作"><button type="button" id="filePreviewMode" hidden>查看源码</button><button type="button" id="filePreviewRefresh">刷新</button><button type="button" id="filePreviewDownload">下载原文件</button></nav><p id="filePreviewLayoutHint" hidden>聊天空间较窄，可收起列表或全屏预览；原聊天窗格保持不变。</p><div id="filePreviewBody" class="markdown"></div></section></dialog>
 <dialog id="forwardDialog" tabindex="-1" aria-labelledby="forwardTitle"><div class="settings-head"><h2 id="forwardTitle">转发给其他用户</h2><button id="forwardClose" type="button" aria-label="关闭转发"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="forwardContent"><label class="field" for="forwardTo">接收用户</label><select id="forwardTo"></select><p id="forwardHistoryNote" class="goal-cap-note" role="status"></p><label class="field" for="forwardNote">附言（可选）</label><input id="forwardNote" type="text" maxlength="500" placeholder="可以补充一句说明…" autocomplete="off"><label class="field" for="forwardPreview">转发内容</label><textarea id="forwardPreview" rows="5" readonly aria-label="源消息只读预览"></textarea><p id="forwardPrepareStatus" class="goal-cap-note" role="status"></p><div id="forwardPackage" aria-label="转发附件清单"></div><button id="forwardPrepare" class="secondary" type="button">重新准备附件</button><div id="forwardError" class="compose-error" role="alert"></div></div><div class="dialog-actions"><button id="forwardCancel" class="secondary" type="button">取消</button><button id="forwardSend" class="primary" type="button">确认转发</button></div></dialog>
 <dialog id="planDialog" tabindex="-1" aria-labelledby="planTitle"><div class="settings-head"><h2 id="planTitle">计划模式</h2><button id="planClose" type="button" aria-label="关闭计划模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="plan-tabs"><div class="plan-tab-group" role="tablist" aria-label="计划周期"><button id="planTabDaily" class="plan-tab" type="button" role="tab" aria-selected="true">今日计划</button><button id="planTabWeekly" class="plan-tab" type="button" role="tab" aria-selected="false">本周计划</button></div><span id="planPeriodLabel" class="plan-period"></span></div><section class="plan-summary" aria-label="整体执行进度"><div class="plan-summary-top"><span id="planOverallPct" class="plan-summary-pct">0%</span><span id="planSummaryMeta" class="plan-summary-meta">暂无计划项</span></div><div class="plan-bar-track"><div id="planBarRunning" class="plan-bar-running" style="width:0%"></div><div id="planBarDone" class="plan-bar-done" style="width:0%"></div></div></section><div class="plan-composer"><textarea id="planInput" rows="2" placeholder="输入每日/每周计划（支持多行批量添加，每行一条任务）…"></textarea><div class="plan-composer-actions"><button id="planAddBtn" class="secondary" type="button">+ 添加计划</button><button id="planArrangeBtn" class="secondary" type="button">AI 安排项目</button><button id="planRunAllBtn" class="primary" type="button">全部自动执行</button></div><p id="planStatus" class="plan-status" role="status"></p></div><div id="planTaskList" class="plan-list"></div></dialog>
 <dialog id="inboxDialog" tabindex="-1" aria-labelledby="inboxTitle"><div class="settings-head"><h2 id="inboxTitle">收到的消息</h2><button id="inboxClose" type="button" aria-label="关闭消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="inboxListView"><section id="superAgentPanel" class="super-agent-card" aria-label="我的专属 小助理"><label class="super-agent-head"><input id="superAgentEnabled" type="checkbox" checked><span class="super-agent-head-text"><span class="super-agent-head-title">我的专属 小助理<span id="superAgentPill" class="super-agent-pill" data-on="1">托管中</span></span><span class="super-agent-sub">仅管理你自己的项目仓库：Agent 间自动多轮迭代直到得出结论，遇阻塞自动停止并提醒人类处理</span><span id="superAgentRoleLine" class="super-agent-role"></span></span></label><div id="superAgentOpts" class="super-agent-opts"><div class="super-agent-ask-row"><input id="superAgentAskInput" type="text" maxlength="2000" placeholder="给你的 小助理 提需求（自动本地处理或联系对应负责人 Agent）…" autocomplete="off"><button id="superAgentAskBtn" class="primary" type="button">派给秘书</button></div><label class="super-agent-check"><input id="superAgentAutoReply" type="checkbox" checked><span>执行完成后自动把结果转发给对方</span></label><label class="super-agent-check"><input id="superAgentAllowNew" type="checkbox" checked><span>无匹配已有会话时自动在对应仓库新建会话</span></label><div class="super-agent-rules-row"><input id="superAgentRules" type="text" maxlength="600" placeholder="私人秘书偏好（可选），如：前端任务优先给 work-anywhere" autocomplete="off"><button id="superAgentSave" class="secondary" type="button">保存</button></div><p id="superAgentStatus" class="super-agent-status" role="status"></p><details id="superAgentTeam" class="super-agent-repos"><summary class="super-agent-repos-head"><span id="superAgentTeamTitle">团队角色分工</span></summary><div id="superAgentTeamList" class="super-agent-repo-list"></div></details><details id="superAgentRepos" class="super-agent-repos"><summary class="super-agent-repos-head"><span id="superAgentReposTitle">我的项目仓库摘要 (0)</span><button id="superAgentRefreshSum" class="secondary" type="button">刷新摘要</button></summary><div id="superAgentRepoList" class="super-agent-repo-list"></div></details></div></section><div id="inboxList" class="inbox-list"></div></div><div id="inboxDetailView" class="hidden"><div class="inbox-detail-meta"><strong id="inboxDetailFrom"></strong><span id="inboxDetailTime"></span></div><div id="inboxAgentBanner" class="inbox-agent-banner hidden"></div><div id="inboxDetailNote" class="inbox-detail-note hidden"></div><div id="inboxDetailBody" class="inbox-detail-body markdown"></div><div class="inbox-dispatch"><div id="inboxTargetControls"><label class="field" for="inboxTargetMachine">目标机器</label><select id="inboxTargetMachine"></select><label class="field" for="inboxTargetThread">转发到会话执行</label><select id="inboxTargetThread"></select><label class="field" for="inboxTargetModel">模型（留空使用目标默认）</label><input id="inboxTargetModel" type="text" maxlength="100" autocomplete="off"><p id="inboxDeliveryStatus" role="status"></p><button id="inboxDeliveryCheck" class="secondary" type="button" hidden>核对回执</button><button id="inboxDeliveryAgain" class="secondary" type="button" hidden>另发一次</button><a id="inboxDeliveryOpen" target="_blank" rel="noopener noreferrer" hidden>打开目标会话</a></div><p id="inboxNoMachine" class="hidden">尚未绑定电脑，仍可查看和下载附件。<a href="/">绑定电脑</a>后可发送到会话执行。</p><div id="inboxError" class="compose-error" role="alert"></div><div class="inbox-dispatch-actions"><button id="inboxBack" class="secondary" type="button">‹ 返回列表</button><button id="inboxCopy" class="secondary" type="button">复制</button><button id="inboxDelete" class="secondary" type="button">删除</button><button id="inboxAutoRoute" class="secondary" type="button">AI 自动分派</button><button id="inboxDispatch" class="primary" type="button">发送到会话执行</button></div></div></div></dialog>
@@ -2336,60 +2361,116 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(/^[a-z][a-z0-9+.-]*:/i.test(path)&&! /^[a-z]:[\\/]/i.test(path))return null;
     return path.replace(/#L\d+(?:C\d+)?$/,'');
   }
-  function openPdfPreview(name,inlineUrl,downloadUrl){
-    const dialog=$('filePreviewDialog'),body=$('filePreviewBody'),title=$('filePreviewTitle');
-    if(!dialog||!body||!title)return;
-    title.textContent=name||'PDF 预览';
-    body.replaceChildren();
-    const bar=document.createElement('div');bar.className='pdf-preview-bar';
-    const openTab=document.createElement('a');openTab.className='primary';openTab.href=inlineUrl;openTab.target='_blank';openTab.rel='noopener noreferrer';openTab.textContent='新标签全屏打开';
-    const dl=document.createElement('a');dl.className='secondary';dl.href=downloadUrl||inlineUrl;dl.download=name||'document.pdf';dl.textContent='下载 PDF';
-    bar.append(openTab,dl);
-    const frame=document.createElement('iframe');frame.className='pdf-preview-frame';frame.title=name||'PDF 预览';frame.src=inlineUrl;
-    body.append(bar,frame);
-    if(!dialog.open)dialog.showModal();
+  let filePreviewVersion=0,filePreviewContext=null,filePreviewData=null,filePreviewSourceMode=false,filePreviewFull=false,filePreviewFocus=null,filePreviewScroll=null;
+  function filePreviewOpen(){return !$('filePreviewPane').hidden||$('filePreviewDialog').open}
+  function filePreviewCurrent(context){
+    return filePreviewContext===context&&context.user===accountPreferencesUser&&context.epoch===machineEpoch&&selectedThread?.id===context.thread&&normalizeSourceMachine(threadMachineOf(context.thread))===context.viewerMachine;
   }
-  let filePreviewVersion=0;
-  document.addEventListener('click',async event=>{
-    if(event.target.closest('#filePreviewClose')){filePreviewVersion++;const d=document.getElementById('filePreviewDialog');const b=document.getElementById('filePreviewBody');if(b)b.replaceChildren();d.close();return}
-    const link=event.target.closest('a[data-preview-path]');if(!link)return;
-    event.preventDefault();const dialog=document.getElementById('filePreviewDialog'),body=document.getElementById('filePreviewBody'),title=document.getElementById('filePreviewTitle');
-    const version=++filePreviewVersion,path=link.dataset.previewPath;
-    const fname=path.split(/[\\/]/).pop()||'文件';title.textContent=fname;body.textContent='正在读取文件…';if(!dialog.open)dialog.showModal();
-    if(!selectedThread){body.textContent='请先打开对应会话';return}
-    const source={thread:selectedThread.id,machine:currentMachine};
-    if(isImagePath(path)){
-      const node=link.closest('.bubble');
-      source.machine=threadMachineOf(source.thread)||machines[0]?.id||'';
-      if((node?._assetThread&&node._assetThread!==source.thread)||(node?._assetMachine&&node._assetMachine!==source.machine)){
-        body.textContent='已切换会话或机器，请关闭后重新打开链接';return;
-      }
-      const img=document.createElement('img');
-      img.alt=fname;img.dataset.localImagePath=path;
-      try{img.dataset.localImageHref=decodeURIComponent(link.dataset.localImageHref||'')}catch{}
-      body.replaceChildren(img);
-      loadLocalImage(img,{...source,messageId:node?.dataset.messageId,streaming:node?.classList.contains('streaming'),preview:true});
-      return;
+  function filePreviewLayout(){
+    if(!filePreviewContext&&!filePreviewOpen())return;
+    const desktop=Boolean(paneHost)||matchMedia('(min-width:701px)').matches,dialog=$('filePreviewDialog'),pane=$('filePreviewPane'),content=$('filePreviewContent');
+    if(desktop){if(dialog.open)dialog.close();pane.append(content);pane.hidden=false}
+    else{pane.hidden=true;dialog.append(content);if(!dialog.open)dialog.showModal()}
+    document.documentElement.classList.toggle('file-preview-docked',desktop&&!filePreviewFull);
+    document.documentElement.classList.toggle('file-preview-full',desktop&&filePreviewFull);
+    $('filePreviewResizer').hidden=!desktop||filePreviewFull;
+    $('filePreviewExpand').textContent=filePreviewFull?'恢复分栏':'全屏预览';
+    const shell=$('shell'),count=Math.max(1,document.querySelectorAll('.tile-pane').length);
+    $('filePreviewLayoutHint').hidden=!desktop||filePreviewFull||shell.getBoundingClientRect().width/count>=500;
+  }
+  function closeFilePreview(){
+    const previous=filePreviewScroll;filePreviewScroll=null;
+    filePreviewVersion++;filePreviewContext=null;filePreviewData=null;filePreviewSourceMode=false;filePreviewFull=false;
+    $('filePreviewBody').replaceChildren();$('filePreviewPane').hidden=true;$('filePreviewResizer').hidden=true;
+    if($('filePreviewDialog').open)$('filePreviewDialog').close();
+    document.documentElement.classList.remove('file-preview-docked','file-preview-full','file-preview-resizing');
+    if(filePreviewFocus?.isConnected)filePreviewFocus.focus({preventScroll:true});filePreviewFocus=null;
+    if(previous)requestAnimationFrame(()=>{if(selectedThread?.id===previous.thread&&threadMachineOf(previous.thread)===previous.machine&&accountPreferencesUser===previous.user)$('history').scrollTop=previous.top});
+  }
+  function invalidateFilePreview(){
+    if(!filePreviewContext)return;
+    filePreviewVersion++;filePreviewData=null;filePreviewContext=null;filePreviewScroll=null;
+    $('filePreviewBody').textContent='已切换会话、机器或账号，请关闭后重新打开链接';
+    $('filePreviewMode').hidden=true;$('filePreviewRefresh').disabled=true;$('filePreviewDownload').disabled=true;
+  }
+  function beginFilePreview(context){
+    if(!filePreviewOpen())filePreviewScroll={thread:context.thread,machine:context.machine,user:accountPreferencesUser,top:$('history').scrollTop};
+    filePreviewContext={...context,user:accountPreferencesUser,epoch:machineEpoch,viewerMachine:normalizeSourceMachine(threadMachineOf(context.thread))};filePreviewData=null;filePreviewSourceMode=false;
+    $('filePreviewTitle').textContent=context.name||context.path?.split(/[\\/]/).pop()||'文件预览';
+    $('filePreviewSource').textContent=(machines.find(m=>m.id===context.machine)?.label||context.machine||'当前设备')+' · '+(context.path||context.name||'');
+    $('filePreviewBody').textContent='正在读取文件…';$('filePreviewMode').hidden=true;
+    $('filePreviewRefresh').disabled=false;$('filePreviewDownload').disabled=false;filePreviewLayout();return filePreviewContext;
+  }
+  function renderFilePreviewText(){
+    if(!filePreviewData)return;
+    const body=$('filePreviewBody'),data=filePreviewData;body.replaceChildren();
+    $('filePreviewMode').hidden=!data.markdown;$('filePreviewMode').textContent=filePreviewSourceMode?'渲染 Markdown':'查看源码';
+    if(data.markdown&&!filePreviewSourceMode&&window.markdownit){
+      const parser=window.markdownit({html:false,breaks:true});parser.renderer.rules.image=()=>'';
+      // External and relative resources stay inert; a document never expands its authorization scope.
+      parser.renderer.rules.link_open=()=>'<span>';parser.renderer.rules.link_close=()=>'</span>';body.innerHTML=parser.render(data.text);
+    }else{const pre=document.createElement('pre');pre.textContent=data.text;body.append(pre)}
+  }
+  async function loadFilePreview(context){
+    const version=++filePreviewVersion,body=$('filePreviewBody');
+    if(!filePreviewCurrent(context)){invalidateFilePreview();return}
+    body.textContent='正在读取文件…';filePreviewData=null;$('filePreviewMode').hidden=true;
+    if(context.kind==='pdf'){
+      const frame=document.createElement('iframe');frame.className='pdf-preview-frame';frame.title=context.name||'PDF 预览';frame.src=context.inlineUrl;
+      body.replaceChildren(frame);return;
     }
-    if(/\.pdf$/i.test(path)){
-      const pdfInline=machineUrl('/api/codex/threads/'+encodeURIComponent(source.thread)+'/pdf?path='+encodeURIComponent(path),source.machine);
-      const pdfDown=pdfInline+(pdfInline.includes('?')?'&':'?')+'download=1';
+    if(isImagePath(context.path)){
+      const img=document.createElement('img');img.alt=context.name;img.dataset.localImagePath=context.path;
+      if(context.imageHref){try{img.dataset.localImageHref=decodeURIComponent(context.imageHref)}catch{}}body.replaceChildren(img);
+      loadLocalImage(img,{thread:context.thread,machine:context.machine,messageId:context.messageId,streaming:context.streaming,preview:true});return;
+    }
+    if(/\.(docx|xlsx|pptx|zip|odt|ods|odp|rtf|tsv)$/i.test(context.path)){
+      body.textContent='此格式暂不支持可靠的只读预览，请使用“下载原文件”。';return;
+    }
+    if(/\.pdf$/i.test(context.path)){
+      const url=machineUrl('/api/codex/threads/'+encodeURIComponent(context.thread)+'/pdf?path='+encodeURIComponent(context.path),context.machine);
       try{
-        const probe=await fetch(pdfInline,{cache:'no-store'});
-        if(version!==filePreviewVersion||!dialog.open)return;
-        if(!probe.ok){let msg='当前设备暂不支持 PDF 预览';try{const j=await probe.json();if(j.error)msg=j.error}catch{}body.textContent=msg;return}
-        openPdfPreview(fname,pdfInline,pdfDown);
-      }catch(error){if(version===filePreviewVersion&&dialog.open)body.textContent=error.message||'暂时无法读取 PDF'}
+        const response=await fetch(url,{cache:'no-store',redirect:'error'});
+        if(version!==filePreviewVersion)return;if(!filePreviewCurrent(context)){invalidateFilePreview();return}
+        if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error||'PDF 暂不可读取')}
+        await response.body?.cancel();const frame=document.createElement('iframe');frame.className='pdf-preview-frame';frame.title=context.name;frame.src=url;body.replaceChildren(frame);
+      }catch(error){if(version===filePreviewVersion&&filePreviewOpen())body.textContent=error.message||'暂时无法读取 PDF'}
       return;
     }
-    try{const data=await api('/api/codex/threads/'+source.thread+'/file?path='+encodeURIComponent(path),{machine:source.machine});
-      if(version!==filePreviewVersion||!dialog.open)return;
-      if(selectedThread?.id!==source.thread||currentMachine!==source.machine){body.textContent='已切换会话或机器，请关闭后重新打开链接';return}
-      title.textContent=data.name;
-      // File previews disable links and images so relative paths and remote resources cannot escape this context.
-      if(data.markdown&&window.markdownit){const parser=window.markdownit({html:false,breaks:true});parser.renderer.rules.image=()=>'';parser.renderer.rules.link_open=()=>'<span>';parser.renderer.rules.link_close=()=>'</span>';body.innerHTML=parser.render(data.text)}
-      else{body.replaceChildren();const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=data.text;body.append(pre)}
-    }catch(error){if(version===filePreviewVersion&&dialog.open)body.textContent=error.stale?'已切换机器，请关闭后重新打开链接':error.message||'暂时无法读取文件'}
+    try{
+      const data=await api('/api/codex/threads/'+context.thread+'/file?path='+encodeURIComponent(context.path),{machine:context.machine});
+      if(version!==filePreviewVersion||!filePreviewOpen())return;
+      if(!filePreviewCurrent(context)){invalidateFilePreview();return}
+      if(typeof data.text!=='string')throw new Error('此文件暂不支持文本预览，请下载原文件');
+      $('filePreviewTitle').textContent=data.name||context.name;filePreviewData=data;renderFilePreviewText();
+    }catch(error){if(version===filePreviewVersion&&filePreviewOpen())body.textContent=error.stale?'已切换机器，请关闭后重新打开链接':error.message||'暂时无法读取文件'}
+  }
+  function openPdfPreview(name,inlineUrl,downloadUrl,source={}){
+    const context=beginFilePreview({kind:'pdf',name,inlineUrl,downloadUrl:downloadUrl||inlineUrl,thread:source.thread||selectedThread?.id,machine:source.machine||normalizeSourceMachine(threadMachineOf(selectedThread?.id))});
+    void loadFilePreview(context);
+  }
+  for(const event of ['wheel','touchmove','keydown'])$('history').addEventListener(event,()=>{if(filePreviewOpen())filePreviewScroll=null},{passive:true});
+  $('filePreviewClose').onclick=closeFilePreview;
+  $('filePreviewDialog').addEventListener('cancel',event=>{event.preventDefault();closeFilePreview()});
+  $('filePreviewMode').onclick=()=>{filePreviewSourceMode=!filePreviewSourceMode;renderFilePreviewText()};
+  $('filePreviewRefresh').onclick=()=>{if(filePreviewContext)void loadFilePreview(filePreviewContext)};
+  $('filePreviewDownload').onclick=()=>{const ctx=filePreviewContext;if(ctx&&filePreviewCurrent(ctx))void downloadLocalFile(ctx,$('filePreviewDownload'))};
+  $('filePreviewExpand').onclick=()=>{filePreviewFull=!filePreviewFull;filePreviewLayout()};
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('filePreviewPane').hidden&&!document.querySelector('dialog:modal'))closeFilePreview()});
+  addEventListener('resize',()=>{if(filePreviewOpen())filePreviewLayout()});
+  const fileResizer=$('filePreviewResizer');let fileResize=null;
+  function setFilePreviewWidth(value){const width=Math.min(innerWidth*.65,Math.max(300,value));document.documentElement.style.setProperty('--file-pane-w',width+'px');fileResizer.setAttribute('aria-valuenow',Math.round(width));filePreviewLayout()}
+  fileResizer.onpointerdown=event=>{if(event.button!==0)return;event.preventDefault();fileResize=event.pointerId;fileResizer.setPointerCapture(event.pointerId);document.documentElement.classList.add('file-preview-resizing')};
+  fileResizer.onpointermove=event=>{if(fileResize===event.pointerId)setFilePreviewWidth(innerWidth-event.clientX)};
+  fileResizer.onpointerup=fileResizer.onpointercancel=event=>{if(fileResize===event.pointerId){fileResize=null;document.documentElement.classList.remove('file-preview-resizing')}};
+  fileResizer.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home'].includes(event.key))return;event.preventDefault();setFilePreviewWidth(event.key==='Home'?innerWidth*.38:$('filePreviewPane').getBoundingClientRect().width+(event.key==='ArrowLeft'?20:-20))};
+  document.addEventListener('click',event=>{
+    const link=event.target.closest('a[data-preview-path]');if(!link)return;event.preventDefault();
+    const node=link.closest('.bubble'),thread=node?._assetThread||selectedThread?.id,machine=node?._assetMachine||threadMachineOf(thread)||currentMachine;
+    if(!thread||thread!==selectedThread?.id){composeError('请先打开文件所在会话');return}
+    filePreviewFocus=link;
+    const path=link.dataset.previewPath,context=beginFilePreview({kind:'file',path,name:path.split(/[\\/]/).pop(),thread,machine,messageId:node?.dataset.messageId,imageHref:link.dataset.localImageHref,streaming:node?.classList.contains('streaming')});
+    void loadFilePreview(context);
   });
   let projects=[],selectedThread=null,selectedProject=null,historyCursor=null,historyVersion=0,historyBusy=0,projectBusy=false,projectFingerprint='';
   const threadCache=new Map(),prefetchCache=new Map(),initialHistoryLimit=5,maxCachedThreads=20;
@@ -2916,6 +2997,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     $('empty').querySelector('strong').textContent=cliMode()?'继续你的工作':'继续你的 '+agentName+' 工作';
   }
   function resetChatPane(){
+    invalidateFilePreview();
     dirtyStreamNodes.clear();
     $('shell').classList.remove('chat-open');
     $('messages').replaceChildren();$('live').replaceChildren();
@@ -2996,6 +3078,22 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     }
     return [text.slice(0,splitAt),text.slice(splitAt)];
   }
+  async function downloadLocalFile(source,button){
+    const {path,name,thread,machine}=source,user=source.user??accountPreferencesUser;
+    const viewerMachine=source.viewerMachine??normalizeSourceMachine(threadMachineOf(thread));
+    const endpoint=/\.pdf$/i.test(path||'')?'pdf':'download';
+    const url=source.downloadUrl||machineUrl('/api/codex/threads/'+encodeURIComponent(thread)+'/'+endpoint+'?download=1&path='+encodeURIComponent(path),machine);
+    const label=button.textContent;button.disabled=true;button.textContent='下载中…';
+    try{
+      const response=await fetch(url,{cache:'no-store',redirect:'error'});
+      if(!response.ok){const error=await response.json().catch(()=>({}));throw new Error(error.error==='Not found'?'下载返回 404，无法确认是文件缺失还是接口不可用；请核对原文件和设备版本':error.error||({403:'没有权限下载此文件',404:'文件不存在或已移动',503:'设备离线或暂时无法下载'}[response.status])||'文件下载失败')}
+      if(!/^attachment\b/i.test(response.headers.get('Content-Disposition')||''))throw new Error('未收到文件，请重新登录后重试');
+      const blob=await response.blob();if(user!==accountPreferencesUser||selectedThread?.id!==thread||normalizeSourceMachine(threadMachineOf(thread))!==viewerMachine)throw new Error('已切换会话、设备或账号，下载未开始，请重新核对');
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name||'download';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      button.textContent='已请求下载';
+    }catch(error){button.textContent='重试';composeError(error.message||'下载失败，请检查设备连接')}
+    finally{button.disabled=false;setTimeout(()=>{if(!button.disabled)button.textContent=label},2200)}
+  }
   function addFileDownloads(body){
     for(const link of body.querySelectorAll('a[data-preview-path]')){
       if(link.nextElementSibling?.classList.contains('wa-file-download'))continue;
@@ -3006,29 +3104,12 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       button.type='button';button.className='wa-file-download';button.textContent='下载';
       button.setAttribute('aria-label','下载 '+name);
       link.after(button);
-      if(/\.(docx|xlsx|pptx|zip|odt|ods|odp|rtf|tsv)$/i.test(path)){
-        link.setAttribute('href','#download');
-        link.onclick=e=>{e.preventDefault();e.stopPropagation();button.click()};
-      }
       button.onclick=async e=>{
         e.preventDefault();e.stopPropagation();
         const node=link.closest('.bubble'),thread=node?._assetThread||selectedThread?.id;
         if(!thread||thread!==selectedThread?.id){composeError('请先打开文件所在会话');return}
         const machine=node?._assetMachine||threadMachineOf(thread)||currentMachine;
-        const endpoint=/\.pdf$/i.test(path)?'pdf':'download';
-        const url=machineUrl('/api/codex/threads/'+encodeURIComponent(thread)+'/'+endpoint+'?download=1&path='+encodeURIComponent(path),machine);
-        button.disabled=true;button.textContent='下载中…';
-        try{
-          const res=await fetch(url,{cache:'no-store',redirect:'error'});
-          if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error==='Not found'?'该设备的桥接需要更新':err.error||'文件下载失败')}
-          if(!/^attachment\b/i.test(res.headers.get('Content-Disposition')||''))throw Error('未收到文件，请重新登录后重试');
-          const blob=await res.blob(),a=document.createElement('a');
-          a.href=URL.createObjectURL(blob);a.download=name;
-          document.body.append(a);a.click();a.remove();
-          setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-          button.textContent='已请求下载';
-        }catch(err){button.textContent='重试';composeError(err.message||'下载失败，请检查设备连接')}
-        finally{button.disabled=false;setTimeout(()=>{if(!button.disabled)button.textContent='下载'},2200)}
+        await downloadLocalFile({path,name,thread,machine,user:accountPreferencesUser},button);
       };
     }
   }
@@ -3213,7 +3294,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
         if(isPdf){
           const inlineUrl=url+(url.includes('?')?'&':'?')+'inline=1';
           const previewBtn=document.createElement('button');previewBtn.type='button';previewBtn.className='primary message-asset-preview';previewBtn.textContent='预览 PDF';
-          previewBtn.onclick=()=>openPdfPreview(asset.name||'PDF 文档',inlineUrl,url);
+          previewBtn.onclick=()=>openPdfPreview(asset.name||'PDF 文档',inlineUrl,url,{thread:threadId,machine});
           actions.append(previewBtn);
         }
         const link=document.createElement('a');link.href=url;link.download=asset.name;link.textContent='下载 '+asset.name;
@@ -5209,6 +5290,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   }
   function activateThreadMachine(id){
     if(id===undefined||id===null||id===currentMachine)return;
+    invalidateFilePreview();
     machineEpoch++;for(const controller of machineRequests)controller.abort();machineRequests.clear();
     currentMachine=id;saveMachineChoice();syncCurrentActivityRef();
     eventStream?.close();eventStream=null;eventThread=null;
@@ -5248,6 +5330,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   }
   function enterMachine(id){
     // Open a machine: its data, no open session, and live events for it.
+    invalidateFilePreview();
     useMachine(id);paneSession.removeItem(machineKey('working996-thread'));
     resetChatPane();if(oneMachineAtATime())hydrateFromCache();else{rebuildMergedProjects();renderSidebar()}
   }
@@ -5586,6 +5669,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   async function openThread(project,thread,{promote=false,forward=false}={}){
     if(!promote&&focusExistingSplit(thread.id,sourceMachineId(project,thread)))return;
     closeQueueRecovery();
+    if(filePreviewContext&&(filePreviewContext.thread!==thread.id||filePreviewContext.viewerMachine!==sourceMachineId(project,thread)))invalidateFilePreview();
     if(!paneHost&&!restorePrimaryPane())return;
     $('historyAttachmentNotice')?.remove();
     historyAttachmentFailures.clear();
@@ -6063,6 +6147,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       const previousAttachmentUser=accountPreferencesUser;
       if(previousAttachmentUser&&previousAttachmentUser!==data.user){
         closeQueueRecovery();
+        closeFilePreview();
         if(!paneHost){
           disposeSplit();splitThread=null;splitMachine='';
           sessionStorage.removeItem('workanywhere-split-thread');setSplitOpen(false);
@@ -6417,7 +6502,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   $('older').onpointerdown=()=>{stickToBottom=false};
   $('older').onclick=()=>{stickToBottom=false;return loadHistory(true)};$('refresh').onclick=()=>loadProjects(false);$('back').onclick=()=>{pendingNewJobId=null;pendingNewThreadId=null;$('shell').classList.remove('chat-open');leaveThread();updateJumpButton()};
   // Going back to the list closes the conversation, so a later refresh or page reload stays on the list.
-  function leaveThread(){clearForwardSelection();closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');paneSession.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
+  function leaveThread(){invalidateFilePreview();clearForwardSelection();closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');paneSession.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
   $('newButton').onclick=()=>{delete $('newModel').dataset.manual;if(cliMode()){newTool=workspaceTools.includes(activeProvider)?activeProvider:(workspaceTools[0]||null);newRoot=selectedThread?selectedProject?.root||null:null;$('newModel').value='';newError(projects.length||!$('manageProjects').classList.contains('hidden')?'':'电脑尚未连接');fillNewDialog();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal();return}if(!visibleProjects().length){alert('电脑尚未连接');return}refreshNewProjects();const list=visibleProjects().filter(p=>!p.plain_chat);if(list.length)$('newProject').value=list.some(p=>projectOptionKey(p)===projectOptionKey(selectedProject))?projectOptionKey(selectedProject):projectOptionKey(list[0]);configureProvider({provider:workspaceProvider==='multi'?activeProvider:workspaceProvider});fillNewModels();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal()};
   $('newClear').onclick=()=>{if($('newReview').disabled)return;const field=newField();field.value='';newError('');field.focus()};
   let projectMode='create', directoryPath='', directoryVersion=0, projectTargetMachine='';

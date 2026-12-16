@@ -35,16 +35,70 @@ class PreviewRoutingTests(unittest.TestCase):
             spec.loader.exec_module(module)
             module.TOKEN_FILE = getattr(self.fixture, 'token' + name)
             module.visible_thread = lambda tid, root=root: {'cwd': str(root)} if tid == THREAD else None
-            module.project_roots = lambda root=root: [{'id': 'project', 'root': str(root)}]
+            module.project_roots = lambda root=root, extra=extra: [{'id': 'project', 'root': str(root)}, {'id': 'project', 'root': str(extra)}]
             # Supply the same trusted local grants that the config reader would
             # provide, without touching the user's real per-device config.
-            module.preview_file = lambda path, cwd, project_root, extra=extra: preview_file(path, cwd, project_root, allowed_roots=[extra])
+            module.preview_file = preview_file
             getattr(self.fixture, 'b' + name).server.RequestHandlerClass = module.Handler
             self.machines[name] = (root, extra, module)
 
     def get(self, path, machine='217'):
         query = urlencode({'path': str(path), 'machine': machine})
         return self.fixture.call_json('/api/codex/threads/' + THREAD + '/file?' + query)
+
+    def binary(self, path):
+        import urllib.request, urllib.error
+        request=urllib.request.Request('http://127.0.0.1:'+str(self.fixture.api.server_port)+path,headers={'X-WorkAnywhere-User':'jontyhuang'})
+        try:response=urllib.request.urlopen(request,timeout=15)
+        except urllib.error.HTTPError as error:response=error
+        with response:return response.status,dict(response.headers),response.read()
+
+    def test_registered_sibling_roots_are_scoped_and_revocable(self):
+        for machine, (root, extra, module) in self.machines.items():
+            target = extra / 'different name.py'
+            self.assertEqual(self.get(target,machine)[0],200)
+            module.project_roots = lambda root=root,extra=extra: [{'id':'project','root':str(root)}, {'id':'unrelated','root':str(extra)}]
+            self.assertEqual(self.get(target,machine)[0],403)
+            self.assertEqual(self.get('ignore_docs/report with space.txt',machine)[0],200)
+            module.project_roots = lambda root=root: [{'id':'project','root':str(root)}]
+            self.assertEqual(self.get(target,machine)[0],403)
+
+    def test_twenty_mib_download_is_bounded_and_exact(self):
+        import hashlib,tracemalloc
+        _,extra,_=self.machines['217'];target=extra/'boundary.bin';chunk=b'z'*(1024*1024);digest=hashlib.sha256()
+        with target.open('wb') as out:
+            for _ in range(20):out.write(chunk);digest.update(chunk)
+        tracemalloc.start()
+        try:
+            code,headers,raw=self.binary('/api/codex/threads/'+THREAD+'/download?'+urlencode({'path':str(target),'machine':'217'}))
+            _,peak=tracemalloc.get_traced_memory()
+        finally:tracemalloc.stop()
+        self.assertEqual(code,200);self.assertEqual(len(raw),20*1024*1024);self.assertEqual(hashlib.sha256(raw).hexdigest(),digest.hexdigest())
+        self.assertLess(peak,96*1024*1024,'single transfer remains bounded; cloud uses a spool')
+
+    def test_original_binary_downloads_pdf_and_error_classification(self):
+        for machine, (root, extra, module) in self.machines.items():
+            for name, raw in [('产物 notes.docx',b'PK-original-docx'),('表格.xlsx',b'PK-original-xlsx'),('report.pdf',b'%PDF-1.4 synthetic'),('archive.zip',bytes(range(256))*4096),('readme.md',b'# original markdown')]:
+                target=extra/name;target.write_bytes(raw)
+                url='/api/codex/threads/'+THREAD+'/download?'+urlencode({'path':str(target),'machine':machine})
+                code,headers,body=self.binary(url)
+                self.assertEqual(code,200,body[:200]);self.assertEqual(body,raw)
+                self.assertEqual(headers['Content-Type'],'application/octet-stream')
+                self.assertTrue(headers['Content-Disposition'].startswith('attachment; filename*='))
+                if name.endswith('.pdf'):
+                    code,headers,body=self.binary('/api/codex/threads/'+THREAD+'/pdf?'+urlencode({'path':str(target),'machine':machine}))
+                    self.assertEqual(code,200);self.assertEqual(body,raw);self.assertEqual(headers['Content-Type'],'application/pdf')
+            for path,status in [(extra/'missing.docx',404),(root.parent/'denied.docx',403)]:
+                if status==403:path.write_bytes(b'private outside file')
+                code,_,body=self.binary('/api/codex/threads/'+THREAD+'/download?'+urlencode({'path':str(path),'machine':machine}))
+                self.assertEqual(code,status,body);self.assertEqual(__import__('json').loads(body)['code'],'file_not_found' if status==404 else 'file_forbidden')
+            invalid=extra/'invalid.pdf';invalid.write_bytes(b'not PDF')
+            self.assertEqual(self.binary('/api/codex/threads/'+THREAD+'/pdf?'+urlencode({'path':str(invalid),'machine':machine}))[0],415)
+            big=extra/'too-big.bin'
+            with big.open('wb') as out:out.truncate(20*1024*1024+1)
+            self.assertEqual(self.binary('/api/codex/threads/'+THREAD+'/download?'+urlencode({'path':str(big),'machine':machine}))[0],413)
+            secret=extra/'.env';secret.write_bytes(b'synthetic secret')
+            self.assertEqual(self.binary('/api/codex/threads/'+THREAD+'/download?'+urlencode({'path':str(secret),'machine':machine}))[0],403)
 
     def test_same_relative_path_reads_only_selected_machine(self):
         for machine in self.machines:

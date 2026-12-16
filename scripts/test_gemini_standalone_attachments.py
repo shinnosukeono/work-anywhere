@@ -44,6 +44,18 @@ class StandaloneAttachments(unittest.TestCase):
             raw = response.read()
             return response.status, json.loads(raw) if response.headers.get_content_type() == 'application/json' else raw, dict(response.headers)
 
+    def test_original_file_download_and_pdf_remain_authenticated(self):
+        from urllib.parse import urlencode
+        target=self.root/'原始 文件.docx';raw=b'PK original bytes';target.write_bytes(raw)
+        url='/threads/'+TID+'/download?'+urlencode({'path':str(target)})
+        self.assertEqual(self.call(url,token='wrong')[0],403)
+        code,body,headers=self.call(url);self.assertEqual(code,200);self.assertEqual(body,raw)
+        self.assertTrue(headers['Content-Disposition'].startswith('attachment; filename*='))
+        target=self.root/'document.pdf';target.write_bytes(b'%PDF-1.4 synthetic')
+        code,body,headers=self.call('/threads/'+TID+'/pdf?'+urlencode({'path':str(target)}))
+        self.assertEqual(code,200);self.assertEqual(headers['Content-Type'],'application/pdf')
+        self.assertEqual(body,target.read_bytes())
+
     def payload(self, text='  原文 Gemini  '):
         return {'confirmed': True, 'text': text, 'mode': 'queue', 'images': [{'id': 'a'*32, 'name': '截图.png',
             'data': 'data:image/png;base64,' + base64.b64encode(fixture.checkerboard_png()).decode()}]}

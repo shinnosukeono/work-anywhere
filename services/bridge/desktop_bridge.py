@@ -32,6 +32,8 @@ import plan_control
 import codex_plan
 import forward_export
 from image_http import serve_image
+from file_http import serve_file
+import file_preview as file_access
 from reply_identity import ReplyIdentityStore
 import forward_delivery
 import question_replies
@@ -1497,10 +1499,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not item: return None
                 cwd = item.get('cwd') or ''
                 if not cwd or not Path(cwd).is_dir(): raise PreviewError(409, '会话缺少有效的项目工作目录')
-                project = match_project(cwd, project_roots())
+                roots = project_roots()
+                project = match_project(cwd, roots)
                 if not project: raise PreviewError(403, '会话目录不可用')
-                return {'cwd': cwd, 'root': project['root']}
+                siblings = [row['root'] for row in roots if project.get('id') and row.get('id') == project['id']]
+                return {'cwd': cwd, 'root': project['root'],
+                        'allowed_roots': lambda: [*file_access.configured_preview_roots(), *siblings]}
             if serve_image(self, url, image_context): return
+            if serve_file(self, url, image_context): return
             file_match = re.fullmatch(r"/threads/([0-9a-f-]{36})/file", url.path)
             if file_match:
                 if GEMINI.has_thread(file_match.group(1)):
@@ -1523,7 +1529,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not project:
                     return self.send_json(403, {'error': '会话目录不可用'})
                 try:
-                    data = preview_file(parse_qs(url.query).get('path', [''])[0], cwd, project['root'])
+                    scope = image_context(file_match.group(1))
+                    data = preview_file(parse_qs(url.query).get('path', [''])[0], cwd, project['root'], allowed_roots=scope['allowed_roots'])
                     return self.send_json(200, data)
                 except PreviewError as error:
                     return self.send_json(error.status, {'error': str(error)})

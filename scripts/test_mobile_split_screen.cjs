@@ -12,8 +12,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     const turnsPosted = [];
     let pauseSend;
     const histories = {
-      [tid(1)]: [{id: 'p1', role: 'user', text: '主屏问题'}, {id: 'p2', role: 'assistant', text: '主屏回复内容'}],
-      [tid(2)]: [{id: 's1', role: 'user', text: '副屏问题'}, {id: 's2', role: 'assistant', text: '副屏对照回复'}],
+      [tid(1)]: [{id: 'p1', role: 'user', text: '主屏问题'}, {id: 'p2', role: 'assistant', text: '主屏回复内容'},{id:'file-preview-test',role:'assistant',text:'[Preview file](notes.md)'}],
+      [tid(2)]: [{id: 's1', role: 'user', text: '副屏问题'}, {id: 's2', role: 'assistant', text: '副屏对照回复'},{id:'secondary-preview-test',role:'assistant',text:'[Secondary file](secondary.md)'}],
       [tid(4)]: [{id:'fourth',role:'assistant',text:'第四会话内容'}],
       [tid(3)]: [{id: 't1', role: 'user', text: '第三会话'}, {id: 't2', role: 'assistant', text: '第三会话内容'}],
     };
@@ -41,6 +41,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
           const asset='apps/mobile'+path;
           if(fs.existsSync(asset))return route.fulfill({contentType:path.endsWith('.png')?'image/png':'image/jpeg',body:fs.readFileSync(asset)});
         }
+        if(path.endsWith('/file'))return route.fulfill({json:{name:'notes.md',text:'# Separate file pane',markdown:true}});
         if (path === '/api/health') return route.fulfill({json: {ok: true, user: 'alice'}});
         if (path === '/api/preferences') return route.fulfill({json: {user: 'alice', revision: 1, settings: {theme: 'gemini-light', sendMode, runningSend: 'queued', fastDelivery: 'queue'}}});
         if (path === '/api/machines') return route.fulfill({json: {machines: [{id: '217', label: 'dev-217'}]}});
@@ -184,6 +185,17 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       const content=()=>page.frames().find(f=>f!==page.mainFrame()&&f.url().includes('996.oridock.com'));
       await right.locator('#messages [data-message-id="s2"]').waitFor({state:'visible'});
       assert.equal(await right.locator('#threadTitle').innerText(),'Secondary thread');
+      await page.locator('#reply').fill('file test left draft');await right.locator('#reply').fill('file test right draft');
+      const childSrc=await page.locator('#splitWindow').getAttribute('src');
+      await page.locator('#messages').getByRole('link',{name:'Preview file',exact:true}).click();
+      await page.locator('#filePreviewBody h1').waitFor();assert.equal(await page.locator('#splitWindow').count(),1,'file viewer does not replace the second chat');
+      assert.equal(await page.locator('#splitWindow').getAttribute('src'),childSrc);assert.equal(await right.locator('#reply').inputValue(),'file test right draft');assert.equal(await page.locator('#reply').inputValue(),'file test left draft');
+      await page.click('#filePreviewClose');assert.equal(await page.locator('#splitWindow').getAttribute('src'),childSrc);assert.equal(await right.locator('#threadTitle').innerText(),'Secondary thread');
+      await right.locator('#messages').getByRole('link',{name:'Secondary file',exact:true}).click();await right.locator('#filePreviewBody h1').waitFor();
+      assert.equal(await right.locator('#filePreviewDialog').evaluate(el=>el.matches(':modal')),false,'desktop iframe remains non-modal even when narrow');
+      assert.equal(await page.locator('#splitWindow').getAttribute('src'),childSrc);await right.locator('#filePreviewClose').click();
+      await page.locator('#reply').fill('');await right.locator('#reply').fill('');
+
       assert.equal(await right.locator('.skeleton-list').count(),0);
       await right.locator('#messages [data-message-id="s2"]').click();
       await page.click('#settingsButton');

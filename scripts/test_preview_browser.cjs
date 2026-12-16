@@ -21,7 +21,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.goto('http://workanywhere.test/');
   for(const machine of ['217','218']){
    if(machine==='218'){if(viewport.width<=700)await page.click('#back');await page.locator('#machineSwitch button[data-machine="218"]').click()}
-   await page.getByText('Preview '+machine,{exact:true}).first().click();
+   if(!await page.locator('#sessionSearch').isVisible())await page.locator('#sessionSearchToggle').click();
+   await page.locator('#sessionSearch').fill('Preview '+machine);
+   await page.getByRole('button',{name:'Preview '+machine,exact:true}).click();
    for(const [label,expected] of [['relative','answer from machine '+machine],['cross','authorized '+machine],['uri','answer from machine '+machine],['line','answer from machine '+machine]]){
     await page.locator('#messages').getByRole('link',{name:label,exact:true}).click();
     await page.waitForFunction(expected=>document.querySelector('#filePreviewBody').textContent.includes(expected),expected);

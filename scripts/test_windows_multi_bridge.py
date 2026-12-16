@@ -51,6 +51,18 @@ class WindowsAdapterTests(unittest.TestCase):
         conn.request('POST',path,body=body,headers=headers);response=conn.getresponse()
         return response.status,json.loads(response.read())
 
+    def test_original_downloads_route_to_codex_and_claude(self):
+        from urllib.parse import urlencode
+        other='22222222-2222-4222-8222-222222222222'
+        self.claude.STATE['threads'][other]={'id':other,'provider':'claude','cwd':str(self.root)}
+        target=self.root/'产物 original.docx';raw=bytes(range(256))*100;target.write_bytes(raw)
+        with patch.object(desktop,'project_roots',return_value=[{'id':'p','root':str(self.root)}]):
+            for tid in (CODEX,other):
+                connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10);self.addCleanup(connection.close)
+                connection.request('GET','/threads/'+tid+'/download?'+urlencode({'path':str(target)}),headers={'X-Voiceide-Bridge-Token':'test-token'})
+                response=connection.getresponse();self.assertEqual(response.status,200);self.assertEqual(response.read(),raw)
+                self.assertTrue(response.getheader('Content-Disposition').startswith('attachment; filename*='))
+
     def test_recovery_inventory_and_same_id_provider_routing_are_explicit(self):
         import queue_recovery
         jid = 'd' * 32

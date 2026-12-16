@@ -36,6 +36,7 @@ from image_attachments import MAX_REQUEST_BYTES
 from attachment_store import AttachmentStore, AttachmentError
 from attachment_http import serve_asset
 from image_http import serve_image
+from file_http import serve_file
 
 HOME = Path.home()
 CFG_DIR = HOME / ".config" / "voice-ide"
@@ -948,6 +949,7 @@ class Handler(BaseHTTPRequestHandler):
                     return {'cwd': item.get('cwd')} if item else None
             if serve_asset(self, url.path, asset_store(), lambda tid: tid in BRIDGE.state['threads']): return
             if serve_image(self, url, image_context): return
+            if serve_file(self, url, image_context): return
             if url.path == "/projects":
                 return self.send_json(200, {**BRIDGE.projects_snapshot(), "image_paste": True, "file_attachments": True, "attachment_schema": 1})
             if url.path == "/models":

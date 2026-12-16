@@ -22,6 +22,7 @@ import codex_shared
 import codex_plan
 import forward_export
 from image_http import serve_image
+from file_http import serve_file
 import forward_delivery
 from image_attachments import MAX_REQUEST_BYTES, attachment_client_id, attachment_message_id
 from attachment_store import AttachmentStore, AttachmentError
@@ -3091,6 +3092,7 @@ class Handler(BaseHTTPRequestHandler):
                 item = STATE['threads'].get(tid)
                 return {'cwd': item.get('cwd')} if item else None
         if serve_image(self, url, image_context): return
+        if serve_file(self, url, image_context): return
         file_match = re.fullmatch(r'/threads/([0-9a-f-]{36})/file', url.path)
         if file_match:
             with LOCK:

@@ -17,7 +17,7 @@ const {createHash}=require('node:crypto');
    const page=await context.newPage(),errors=[],paths=[];page.setDefaultTimeout(9000);
    page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>paths.push(r.url()));
    await page.addInitScript(()=>localStorage.setItem('workanywhere-provider','claude'));
-   await page.goto(base);await page.locator('.thread').filter({hasText:'hello'}).first().click();
+   await page.goto(base);await page.locator('details.project > summary').first().click();await page.locator('.thread').filter({hasText:'hello'}).first().click();
    const image=page.locator('img[data-local-image-path="测试 image.png"]');
    await image.waitFor();await image.scrollIntoViewIfNeeded();
    await page.waitForFunction(()=>{const img=document.querySelector('img[data-local-image-path="测试 image.png"]');return img?.naturalWidth===320&&img.naturalHeight===180});

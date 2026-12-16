@@ -201,7 +201,10 @@ def bridge_attachment(path: str, *, base: str, token_file: Path, spool=False):
         try:
             data = json.loads(exc.read(65536))
             error = data.get("error") if isinstance(data, dict) else None
-            return exc.code, {"error": error if isinstance(error, str) else "附件读取失败"}, None
+            result = {"error": error if isinstance(error, str) else "附件读取失败"}
+            if isinstance(data, dict) and isinstance(data.get("code"), str) and re.fullmatch(r"[a-z_]{1,64}", data["code"]):
+                result["code"] = data["code"]
+            return exc.code, result, None
         except (ValueError, OSError):
             return exc.code, {"error": "附件读取失败"}, None
     except (OSError, ValueError, urllib.error.URLError):
@@ -624,7 +627,7 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                 base=machine['base'], token_file=machine['token_file'], spool=True)
             # A pre-upgrade bridge returns 404 for /download. Only explicitly
             # staged, short-lived files bound to this exact request qualify.
-            if resource is None and status == 404 and download and not pdf_only:
+            if resource is None and status == 404 and download and not pdf_only and not body.get('code'):
                 from urllib.parse import quote
                 key = json.dumps([self.workspace()[0], machine['id'], machine['base'], path])
                 staged = Path('/run/voiceide-downloads') / hashlib.sha256(key.encode()).hexdigest()

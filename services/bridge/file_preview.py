@@ -99,6 +99,8 @@ def resolve_scoped_path(raw_path, cwd, project_root=None, *, allowed_roots=None,
         path = (requested if requested.is_absolute() else base / requested).resolve(strict=True)
         if not path.is_relative_to(root):
             grants = configured_preview_roots() if allowed_roots is None else allowed_roots
+            if callable(grants):
+                grants = grants()
             granted = None
             # Additional grants accept absolute links only; ../ never changes a relative link's scope.
             if requested.is_absolute():

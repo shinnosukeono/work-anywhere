@@ -4,12 +4,18 @@ const assert = require('node:assert/strict');
 async function startForwarding(page) {
   const fromList = !await page.locator('#settingsButton').isVisible();
   const threadId = fromList ? await page.evaluate(() => selectedThread.id) : null;
+  const threadTitle = fromList ? await page.evaluate(() => selectedThread.title) : null;
   if (fromList) await page.click('#back');
   await page.click('#settingsButton');
   await page.getByRole('button', {name:'转发消息', exact:true}).click();
   if (fromList) {
     await page.locator('#forwardThreadPicker').waitFor();
-    await page.locator(`#projects .thread[data-thread-id="${threadId}"]:visible`).first().click();
+    const target=page.locator(`#projects .thread[data-thread-id="${threadId}"]:visible`).first();
+    if(!await target.count()){
+      if(!await page.locator('#sessionSearch').isVisible())await page.locator('#sessionSearchToggle').click();
+      await page.locator('#sessionSearch').fill(threadTitle);
+    }
+    await target.click();
   }
   await page.locator('#forwardSelectionBar').waitFor();
   assert.equal(await page.locator('.forward-select:checked').count(), 0);
