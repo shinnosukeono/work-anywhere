@@ -63,15 +63,17 @@ form.addEventListener('submit',async event=>{
 
 
 def login_html():
-    """A separate, operator-configured site owns personal accounts and devices."""
+    """Personal accounts can use the /connect mount or a configured HTTPS site."""
     origin = os.environ.get("WORKANYWHERE_CONNECT_ORIGIN", "").strip()
-    match = re.fullmatch(r"https://[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
-                         r"(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::([1-9][0-9]{0,4}))?", origin)
-    if not match:
-        return LOGIN_HTML
-    if match[1] and (int(match[1]) in (80, 443) or int(match[1]) > 65535):
-        return LOGIN_HTML
+    if origin == '/connect':
+        signup = '/register'
+    else:
+        match = re.fullmatch(r"https://[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+                             r"(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::([1-9][0-9]{0,4}))?", origin)
+        if not match or (match[1] and (int(match[1]) in (80, 443) or int(match[1]) > 65535)):
+            return LOGIN_HTML
+        signup = origin + '/register'
     links = ('<nav class="personal" aria-label="个人账户">'
-             f'<a href="{origin}/register">创建账户</a>'
+             f'<a href="{signup}">创建账户</a>'
              f'已有个人账户？ <a href="{origin}/login">个人账户登录</a></nav>')
     return LOGIN_HTML.replace("<!-- personal-accounts -->", links)

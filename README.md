@@ -15,7 +15,7 @@ python3.11 -m venv .venv-connect
 .venv-connect/bin/python dist/workanywhere-connect/server.py --demo
 ```
 
-用浏览器访问 `http://127.0.0.1:19770/register`。本地测试邮箱在 `~/.local/share/wa-vps/test-mail.txt`。正式版需要独立 HTTPS 域名和发信配置。部署包为 `dist/workanywhere-connect.tar.gz`，请勿将整个服务端目录当作静态网站发布。
+用浏览器访问 `http://127.0.0.1:19770/register`。本地测试邮箱在 `~/.local/share/wa-vps/test-mail.txt`。正式版需要 HTTPS 和发信配置，可在已有网站的 `/connect/` 下部署并共用证书。部署包为 `dist/workanywhere-connect.tar.gz`，请勿将整个服务端目录当作静态网站发布。
 
 ## Linux 个人版快速安装
 

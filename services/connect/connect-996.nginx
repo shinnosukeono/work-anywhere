@@ -1,0 +1,41 @@
+# Include inside the existing 996.oridock.com TLS server and its publisher template.
+# The upstream runs with WA_BASE_PATH=/connect. Keep the prefix on every request.
+location = /register { return 302 /connect/register; }
+location = /connect { return 302 /connect/; }
+
+location ^~ /connect/ {
+    # Do not forward the original workspace's login cookies or cached Basic auth.
+    set $wa_session "";
+    set $wa_oauth "";
+    if ($http_cookie ~ "(?:^|;[ ]*)__Secure-wa_connect=([a-zA-Z0-9_-]{43})(?:;|$)") {
+        set $wa_session $1;
+    }
+    if ($http_cookie ~ "(?:^|;[ ]*)__Secure-wa_connect_oauth=([a-zA-Z0-9_-]{43})(?:;|$)") {
+        set $wa_oauth $1;
+    }
+    set $wa_bearer "";
+    if ($uri = /connect/link/approval) { set $wa_bearer $http_authorization; }
+    client_max_body_size 33m;
+    proxy_pass http://127.0.0.1:19770;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header Cookie "__Secure-wa_connect=$wa_session; __Secure-wa_connect_oauth=$wa_oauth";
+    proxy_set_header Authorization $wa_bearer;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_read_timeout 90s;
+    access_log off;
+}
+
+location = /connect/link/socket {
+    proxy_pass http://127.0.0.1:19770;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header Cookie "";
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 90s;
+    access_log off;
+}
