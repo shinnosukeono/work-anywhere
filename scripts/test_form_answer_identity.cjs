@@ -11,8 +11,9 @@ const second=ctx.formAnswerKey(id,'second','alpha','codex');ctx.completeFormRece
 console.log('PASS answers/posting receipts isolate account/machine/provider/thread/question, preserve legacy ambiguity and failed forms');
 
 (async()=>{
+ vm.runInContext(html.split('// BEGIN TRACKED JOB IDENTITY')[1].split('// END TRACKED JOB IDENTITY')[0],ctx);
  const start=html.indexOf('  function reflectDispatch('),end=html.indexOf('  function renderQuestions(',start);let calls=0,finish;
- Object.assign(ctx,{machineEpoch:1,selectedThread:{id,provider:'codex'},trackedJobs:{pending:{...info}},pendingNewJobId:null,pendingNewThreadId:null,saveTrackedJobs(){},queueSync(){},api:()=>{calls++;return new Promise(r=>finish=r)},renderQuestions(){throw Error('Must not render old source into Bob')},cliMode:()=>true});
+ Object.assign(ctx,{machineEpoch:1,selectedThread:{id,provider:'codex'},trackedJobs:{pending:{...info}},pendingNewJobId:null,pendingNewThreadId:null,pendingNewSource:null,saveTrackedJobs(){},queueSync(){},api:()=>{calls++;return new Promise(r=>finish=r)},renderQuestions(){throw Error('Must not render old source into Bob')},cliMode:()=>true});
  ctx.accountPreferencesUser='bob';vm.runInContext(html.slice(start,end),ctx);await ctx.pollTrackedJobs();assert.equal(calls,0,'Never poll Alice jobs authenticated as Bob');assert.ok(ctx.trackedJobs.pending,'Foreign job stays preserved');
  ctx.accountPreferencesUser='alice';const work=ctx.pollTrackedJobs();ctx.accountPreferencesUser='bob';finish({status:'completed',thread_id:id});await work;
  assert.equal(calls,1);assert.equal(ctx.answeredQuestions[key],true);assert.equal(Boolean(ctx.answeredQuestions[ctx.formAnswerKey(id,'question','alpha','codex')]),false);assert.equal(Object.keys(ctx.trackedJobs).length,0);
