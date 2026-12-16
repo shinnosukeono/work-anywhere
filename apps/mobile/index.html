@@ -2676,10 +2676,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     const node=$('connection');node.hidden=false;node.className='status offline';node.textContent='登录已失效，正在打开登录页…';
     location.replace('/login');
   }
-  // Older bridges and saved workspace snapshots can still include extension threads.
+  // Catalog authorization belongs to the API; source metadata does not grant or remove visibility.
   function supportedThread(thread){
-    const origin=thread?.session_origin||thread?.gemini_origin;
-    return !thread?.desktop_only&&!thread?.gemini_original&&(!origin||origin==='cli'||origin==='web');
+    return Boolean(thread&&typeof thread.id==='string'&&thread.id);
   }
   async function api(path,options={}){
     if(authRedirecting)throw Object.assign(new Error('请重新登录'),{auth:true,status:401});
