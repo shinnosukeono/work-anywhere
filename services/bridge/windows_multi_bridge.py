@@ -79,6 +79,16 @@ def forward_delivery_receipt(ident, intent):
     return claude.forward_delivery_receipt(ident, intent) or codex.forward_delivery_receipt(ident, intent)
 
 
+def recovery_controller(thread_id, *, provider=None):
+    if thread_id is None:
+        return [*codex.recovery_controller(None), claude.recovery_controller(None)]
+    candidates = [value for value in (codex.recovery_controller(thread_id, provider=provider),
+                  claude.recovery_controller(thread_id, provider=provider)) if value is not None]
+    if len(candidates) > 1:
+        raise ValueError('Ambiguous provider; review the retained record first')
+    return candidates[0] if candidates else None
+
+
 class Handler(codex.Handler):
     def delegate(self, target, method):
         original = self.__class__
@@ -104,6 +114,7 @@ class Handler(codex.Handler):
         try:
             if codex.forward_delivery.handle(self, path, codex.forward_delivery_store(), accept_forward_delivery,
                     forward_delivery_receipt, method='GET', schedule=codex.schedule_forward_delivery): return
+            if codex.queue_recovery.handle(self, path, recovery_controller): return
             if path == '/projects':
                 return self.send_json(200, projects())
             if path == '/models':
@@ -121,6 +132,7 @@ class Handler(codex.Handler):
             return self.send_json(403, {'error': 'Forbidden'})
         if codex.forward_delivery.handle(self, urlsplit(self.path).path, codex.forward_delivery_store(), accept_forward_delivery,
                 forward_delivery_receipt, schedule=codex.schedule_forward_delivery): return
+        if codex.queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller, post=True): return
         if urlsplit(self.path).path == '/quick-chat':
             try:
                 length = int(self.headers.get('Content-Length', '0'))

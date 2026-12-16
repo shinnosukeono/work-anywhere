@@ -51,6 +51,41 @@ class WindowsAdapterTests(unittest.TestCase):
         conn.request('POST',path,body=body,headers=headers);response=conn.getresponse()
         return response.status,json.loads(response.read())
 
+    def test_recovery_inventory_and_same_id_provider_routing_are_explicit(self):
+        import queue_recovery
+        jid = 'd' * 32
+        original = {'id': jid, 'thread_id': CODEX, 'status': 'recovery_pending',
+                    'recovery_original_status': 'waiting', 'draft_text': 'retained body',
+                    'input_text': 'private transport', 'attachments': []}
+        desktop.JOBS[jid] = dict(original)
+        desktop.QUEUE_DIR.mkdir(exist_ok=True)
+        (desktop.QUEUE_DIR / (jid + '.json')).write_text(json.dumps(original))
+        self.claude.STATE['threads'][CODEX] = {'id': CODEX, 'provider': 'claude', 'cwd': str(self.root)}
+        self.claude.STATE['jobs'][jid] = dict(original)
+        with self.claude.LOCK:
+            self.claude.save({})
+        def get(path, token='test-token'):
+            conn=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10)
+            self.addCleanup(conn.close)
+            conn.request('GET',path,headers={'X-Voiceide-Bridge-Token':token})
+            response=conn.getresponse()
+            return response.status,json.loads(response.read())
+        with patch.object(desktop, 'visible_thread', side_effect=lambda tid: {'id':tid,'provider':'codex','cwd':str(self.root)} if tid==CODEX else None):
+            self.assertEqual(get('/recovery', token='wrong')[0],403)
+            code,data=get('/recovery')
+            self.assertEqual(code,200,data)
+            rows={row['provider']:row for row in data['items'] if row['id']==jid}
+            self.assertEqual(set(rows),{'codex','claude'})
+            self.assertEqual(self.post('/threads/'+CODEX+'/recovery/'+jid,{'confirmed':True,'version':rows['codex']['version']})[0],400)
+            for provider in ('codex','claude'):
+                row=rows[provider]
+                code,result=self.post('/threads/'+CODEX+'/recovery/'+jid+'?provider='+provider,{'confirmed':True,'version':row['version']})
+                self.assertEqual(code,200,result)
+                self.assertEqual(result['status'],'waiting')
+            self.assertEqual(desktop.JOBS[jid]['status'],'waiting')
+            self.assertEqual(self.claude.STATE['jobs'][jid]['status'],'waiting')
+            self.assertEqual(get('/recovery')[1]['items'],[])
+
     def attachment(self,raw,name='文件 notes.bin'):
         return {'name':name,'type':'application/octet-stream','data':'data:application/octet-stream;base64,'+base64.b64encode(raw).decode()}
 
@@ -161,15 +196,15 @@ class WindowsAdapterTests(unittest.TestCase):
                 for name,client in [('extension','codex_vscode'),('unknown',None),('desktop','Codex Desktop')]])
         with patch.object(desktop,'CODEX_HOME',home),patch.object(desktop,'project_roots',return_value=[{'id':'p','name':'P','root':str(self.root)}]),patch.object(desktop,'gemini_ready',return_value=False),patch.object(desktop,'rpc',side_effect=AssertionError('metadata must not hydrate app-server')),patch.object(desktop.subprocess,'run',return_value=SimpleNamespace(stdout=b'{"threads":[]}')):
             result=desktop.threads_snapshot()
-            self.assertEqual({t['id'] for p in result['projects'] for t in p['threads']},{'mine','legacy'})
+            self.assertEqual({t['id'] for p in result['projects'] for t in p['threads']},{'mine','legacy','extension','desktop','unknown'})
+            self.assertNotIn('other', desktop.THREAD_CACHE, 'other-account rows remain excluded')
             with patch.object(desktop, 'THREAD_METADATA_READER', None), patch.object(desktop, 'rpc', return_value={
                     'data': [{'id': name, 'cwd': str(self.root), 'source': 'vscode'}
                              for name in ('extension', 'desktop', 'unknown')]}):
                 listing = desktop.threads_snapshot()
                 self.assertEqual({t['id'] for p in listing['projects'] for t in p['threads']},
-                                 {'mine','other','legacy'})
-                self.assertNotIn('extension', desktop.THREAD_CACHE)
-                self.assertIsNone(desktop.visible_thread('extension'))
+                                 {'mine','other','legacy','extension','desktop','unknown'})
+                self.assertIsNotNone(desktop.visible_thread('extension'))
             (home/'auth.json').write_text('{}')
             with self.assertRaises(RuntimeError):self.adapter.cached_account_threads()
 
