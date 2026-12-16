@@ -25,23 +25,29 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   return route.fulfill({json:{}});
  });
  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>projects.length>0);
- await page.locator('.project > summary').click();
+ if(!await page.locator('#projects .thread.running').isVisible())await page.locator('.project > summary').click();
  const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
  const refresh=async()=>{await page.evaluate(()=>loadProjects(true));await frames()};
  const state=()=>page.evaluate(id=>({label:document.querySelector(`#projects .thread[data-thread-id="${id}"] .task-label`)?.textContent,
-  pulse:!!document.querySelector(`#projects .thread[data-thread-id="${id}"] .thread-provider.running-indicator`),
+  pulse:!!document.querySelector(`#projects .thread[data-thread-id="${id}"].executing`),
   count:document.querySelector('#notificationCount').classList.contains('hidden')?'':document.querySelector('#notificationCount').textContent,
-  popup:[...document.querySelectorAll('#activityItems .completion-unread,#activityItems .running-indicator')].map(n=>n.textContent||n.title)}),running);
+  popup:[...document.querySelectorAll('#activityItems .completion-unread,#activityItems .thread.executing')].map(n=>n.classList.contains('executing')?'pulse':n.textContent)}),running);
 
  assert.deepEqual(await state(),{label:undefined,pulse:true,count:'',popup:[]});
- const row=page.locator('#projects .thread.running'),icon=row.locator('.thread-provider.running-indicator');
+ const row=page.locator('#projects .thread.running'),icon=row.locator('.thread-provider');
  assert.doesNotMatch(await row.innerText(),/运行中/);
  assert.match(await row.getAttribute('aria-label'),/运行中/);
- const motion=()=>icon.evaluate(el=>getComputedStyle(el,'::before').animationName);
- assert.equal(await motion(),'running-halo');
+ const motion=()=>row.evaluate(el=>getComputedStyle(el,'::after').animationName);
+ assert.equal(await motion(),'running-card-pulse');
+ assert.equal(await icon.evaluate(el=>el.getAnimations({subtree:true}).length),0,'the tool icon stays still');
+ assert.equal(await row.locator('.running-indicator').count(),0,'no extra status dot in the row');
+ assert(await row.evaluate(el=>{
+  const pulse=getComputedStyle(el,'::after');
+  return parseFloat(pulse.width)===el.clientWidth&&pulse.pointerEvents==='none'&&getComputedStyle(el).opacity==='1';
+ }),'the pulse spans the card without fading its content');
  await page.emulateMedia({reducedMotion:'reduce'});
  assert.equal(await motion(),'none');
- assert(await icon.evaluate(el=>getComputedStyle(el,'::after').content!=='none'));
+ assert(await row.evaluate(el=>getComputedStyle(el,'::after').boxShadow!=='none'),'reduced motion retains the static outline');
  await page.emulateMedia({reducedMotion:'no-preference'});
  phase='waiting';await refresh();
  assert.deepEqual(await state(),{label:'等待执行',pulse:false,count:'',popup:[]});
@@ -55,11 +61,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // The 最近 popup, left open, follows too.
  await page.evaluate(()=>showActivityPopup());await frames();
- assert.deepEqual((await state()).popup,['Claude Code · 运行中']);
+ assert.deepEqual((await state()).popup,['pulse']);
  pending=1;approvalAt=2000;await refresh();
  assert.deepEqual((await state()).popup,['等你批准'],'the open popup shows the new request');
  pending=0;await refresh();
- assert.deepEqual((await state()).popup,['Claude Code · 运行中'],'and drops it once answered');
+ assert.deepEqual((await state()).popup,['pulse'],'and drops it once answered');
  await page.evaluate(()=>document.querySelector('#activityDialog').close());
 
  // One request answered and the next one asked between two reads: same count, newer approval_at, the list is redrawn.
@@ -76,7 +82,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.locator('#threadActivity').innerText(),'');
  phase='idle';await refresh();
  assert(await page.locator('#threadActivity').isHidden());
- assert.equal(await page.locator('#projects .running-indicator').count(),0);
+ assert.equal(await page.locator('#projects .thread.executing').count(),0);
  assert.deepEqual(errors,[]);
  console.log('PASS: background refreshes follow approvals_pending / approval_at in the list, the news count and the open 最近 popup');
  }finally{await browser.close()}

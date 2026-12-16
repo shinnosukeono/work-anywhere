@@ -38,7 +38,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  assert.deepEqual(await page.locator('#activityItems .thread-title').allTextContents(),['Recent 5','Recent 4','Recent 3','Recent 2','Recent 1','Recent 0','First','Second']);
  assert.equal(await page.locator('#activityItems .done-dot').count(),0);
  assert.deepEqual(await page.locator('#activityItems .completion-unread').allTextContents(),['已完成']);
- assert.equal(await page.locator('#activityItems .thread.running .running-indicator').count(),1);
+ assert.equal(await page.locator('#activityItems .thread.running.executing').count(),1);
  assert.doesNotMatch(await page.locator('#activityItems').innerText(),/运行中/);
  assert.equal(await page.locator('#notificationCount').innerText(),'1');assert.equal(await page.locator('#activityTitle').innerText(),'近期会话');
  assert.equal(await page.locator('#recentView').count(),0);

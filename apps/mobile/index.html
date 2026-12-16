@@ -781,16 +781,19 @@ html[data-theme="classic"]{--running-ink:#1f6847;--running-bg:#e0f0e6;--running-
 .bubble.assistant.streaming .role:before{background:var(--running-dot)}
 .bubble.assistant.streaming .role:after{color:var(--running-ink)}
 .tool-running{background:var(--running-dot)}
-/* The icon stays sharp while its background pulses, without changing the title width. */
-.running-indicator{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;flex:none;width:13px;height:13px;vertical-align:middle}
-.running-indicator::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:var(--running-dot);opacity:.28;z-index:-1;pointer-events:none}
-.running-indicator::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--running-ink)}
-.thread-provider.running-indicator::after{position:absolute;right:-3px;top:-2px;width:5px;height:5px}
+/* Pulse a layer behind the row so titles, tool icons and selection stay steady. */
+.thread.executing{isolation:isolate}
+.thread.executing::after{
+  content:"";position:absolute;inset:1px 0;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:color-mix(in srgb,var(--running-dot) 16%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--running-dot) 54%,transparent);
+  opacity:.75
+}
+@keyframes running-card-pulse{0%,100%{opacity:.25}50%{opacity:1}}
+@media(prefers-reduced-motion:no-preference){.thread.executing::after{animation:running-card-pulse 2.6s ease-in-out infinite}}
 .thread-activity:has(.running-indicator){display:inline-flex;align-items:center;gap:6px;color:var(--running-ink);margin-top:0}
 .thread-activity:has(.running-indicator)::before{content:none}
-.thread-activity .running-indicator::before{inset:-1px}
-@keyframes running-halo{0%,100%{opacity:.14;transform:scale(.88)}50%{opacity:.44;transform:scale(1.06)}}
-@media(prefers-reduced-motion:no-preference){.running-indicator::before{animation:running-halo 2.2s ease-in-out infinite}}
+.thread-activity .running-indicator{width:7px;height:7px;margin:3px;border-radius:50%;background:var(--running-ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--running-dot) 28%,transparent)}
 
 /* Phone discussion entry shares the footer with computer status. */
 .sidebar-bottom{justify-content:space-between;align-items:center;gap:12px;padding:8px 16px max(8px,env(safe-area-inset-bottom))}
@@ -1793,7 +1796,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
 @media(max-width:700px),(pointer:coarse) and (max-height:500px){
   html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   #back{white-space:nowrap;min-width:44px;min-height:44px;padding:0 4px;font-size:16px;color:var(--accent)}
-  #back::first-letter{font:26px/1 -apple-system,BlinkMacSystemFont,sans-serif;vertical-align:-2px}
+  #back svg{display:block;width:24px;height:24px;margin:auto}
   html:not(.chat-window) #primaryPane .chat-title-line .fork-thread{width:44px;min-width:44px;height:44px;padding:12px}
   html:not(.chat-window) #primaryPane .chat-title-line button svg,#runningSummary .recent-icon{width:19px;height:19px}
   #primaryPane #runningSummary{width:44px;min-width:44px;min-height:44px;justify-content:center;padding:8px}
@@ -1981,7 +1984,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     <div id="sidebarResizer" class="pane-resizer sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="调整侧边栏宽度" title="拖拽调整侧边栏宽度（双击恢复默认）" tabindex="0"></div>
   </aside>
   <main class="chat" id="primaryPane">
-    <header class="chat-head"><button id="back" class="secondary back" type="button" aria-label="返回会话列表">‹</button><div class="chat-heading"><div class="chat-title-line"><div id="threadTitle" class="chat-title">选择一条会话</div><button id="cliResumeButton" type="button" hidden title="在终端继续当前会话" aria-label="在终端继续当前会话" aria-haspopup="dialog" aria-controls="cliResumeDialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="m6 8 4 4-4 4m7 0h5"/></svg></button><button id="renameThread" class="fork-thread" type="button" title="重命名会话" aria-label="重命名会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button><button id="pinThread" class="fork-thread pin-thread" type="button" hidden aria-pressed="false" title="置顶会话" aria-label="置顶会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button><button id="forkThread" type="button" class="fork-thread" title="从当前会话分叉" aria-label="从当前会话分叉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10M6 15c0-7 12-2 12-8"/></svg></button><button id="deleteThread" type="button" class="fork-thread delete-thread" title="删除会话" aria-label="删除会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button></div><div class="chat-meta"><div id="threadProject" class="chat-subtitle">从左侧打开 Codex 任务</div><span id="threadActivity" class="thread-activity hidden"></span></div></div><div class="chat-head-right"><button id="splitToggle" class="pane-icon-btn split-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="splitMenu" aria-label="分屏" title="选择分屏布局"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg><span>分屏</span></button><button id="runningSummary" aria-haspopup="dialog" class="running-summary notifications" type="button" aria-live="polite" aria-label="最近会话"><svg class="recent-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span id="runningLabel"></span><span id="notificationCount" class="notification-count hidden" aria-hidden="true"></span></button></div></header>
+    <header class="chat-head"><button id="back" class="secondary back" type="button" aria-label="返回会话列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><div class="chat-heading"><div class="chat-title-line"><div id="threadTitle" class="chat-title">选择一条会话</div><button id="cliResumeButton" type="button" hidden title="在终端继续当前会话" aria-label="在终端继续当前会话" aria-haspopup="dialog" aria-controls="cliResumeDialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="m6 8 4 4-4 4m7 0h5"/></svg></button><button id="renameThread" class="fork-thread" type="button" title="重命名会话" aria-label="重命名会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button><button id="pinThread" class="fork-thread pin-thread" type="button" hidden aria-pressed="false" title="置顶会话" aria-label="置顶会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button><button id="forkThread" type="button" class="fork-thread" title="从当前会话分叉" aria-label="从当前会话分叉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10M6 15c0-7 12-2 12-8"/></svg></button><button id="deleteThread" type="button" class="fork-thread delete-thread" title="删除会话" aria-label="删除会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button></div><div class="chat-meta"><div id="threadProject" class="chat-subtitle">从左侧打开 Codex 任务</div><span id="threadActivity" class="thread-activity hidden"></span></div></div><div class="chat-head-right"><button id="splitToggle" class="pane-icon-btn split-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="splitMenu" aria-label="分屏" title="选择分屏布局"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg><span>分屏</span></button><button id="runningSummary" aria-haspopup="dialog" class="running-summary notifications" type="button" aria-live="polite" aria-label="最近会话"><svg class="recent-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span id="runningLabel"></span><span id="notificationCount" class="notification-count hidden" aria-hidden="true"></span></button></div></header>
 
     <div id="forwardSelectionBar" class="hidden" role="region" aria-label="选择要转发的消息"><span id="forwardSelectionCount" aria-live="polite"></span><button id="forwardSelectionCancel" class="secondary" type="button">取消多选</button><button id="forwardSelectionNext" class="primary" type="button">下一步</button></div>
     <div id="history" class="history"><div id="empty" class="empty"><strong>继续你的 Codex 工作</strong>打开一条会话，继续你的下一步。</div><button id="older" class="secondary older hidden" type="button">加载更早的消息</button><div id="messages"></div><div id="live"></div></div>
@@ -4438,9 +4441,10 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(awaiting)return '待回答';
     return thread?.runtime_phase==='waiting'?'等待执行':'';
   }
-  function runningIndicator(icon=document.createElement('span')){
-    icon.classList.add('running-indicator');
-    icon.title=icon.title?icon.title+' · 运行中':'运行中';
+  function runningIndicator(){
+    const icon=document.createElement('span');
+    icon.className='running-indicator';
+    icon.title='运行中';
     icon.setAttribute('aria-label',icon.title);
     icon.setAttribute('role','img');
     return icon;
@@ -4593,10 +4597,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     const running=isRunning(thread);
     const priority=pendingThreadLabel(thread,awaitingReply);
     const queued=running&&thread.queued_count?thread.queued_count+' 待执行':'';
-    if(running&&!priority){
-      const icon=name.querySelector('.thread-provider');
-      if(icon&&providerIcons[thread.provider])runningIndicator(icon);
-      else meta.append(runningIndicator());
+    const executing=running&&!priority;
+    if(executing){
+      button.classList.add('executing');
       state='，运行中'+(queued?'，'+queued:'');
     }
     if(priority||queued){
@@ -4604,7 +4607,8 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       meta.append(label);
       if(priority)state='，'+priority;
     }
-    if(meta.childNodes.length)name.append(meta);button.append(name);button.title=thread.title;
+    if(meta.childNodes.length)name.append(meta);button.append(name);
+    button.title=executing?thread.title+' · 运行中':thread.title;
     if(formNews||(!isRunning(thread)&&isThreadUnread(thread.id,mId))){const dot=document.createElement('span');dot.className='done-dot';dot.textContent='1';dot.title=formNews?'有新消息':'任务已结束，尚未查看';button.append(dot);state='，'+dot.title}
     button.setAttribute('aria-label',thread.title+(pinned?'，已置顶':'')+state);
     let hoverTimer=null;
@@ -4809,12 +4813,6 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     list.forEach((folder,index)=>{folder.name=names[index]});
     return list;
   }
-  // Phones: count other unread sessions within the picked tool, like the list.
-  function renderBackLabel(){
-    const unread=new Set(visibleThreadEntries().filter(({thread})=>thread.id!==selectedThread?.id&&hasThreadNotice(thread.id,thread._machine)).map(({thread})=>thread.id)).size;
-    $('back').textContent=unread?'‹ '+unread:'‹';
-    $('back').setAttribute('aria-label',unread?'返回会话列表，'+unread+' 个会话有新消息':'返回会话列表');
-  }
   // Per tool on this machine: sessions with a reply not yet seen, and tasks running, so a new reply in another tool
   // shows without switching to it, even when its project is collapsed.
   function renderToolBadges(){
@@ -4856,7 +4854,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(archived.length)fragment.append(archivedProjectsGroup(archived.map(projectGroup)));
     if(visibleProjects().length||fragment.childNodes.length)nav.replaceChildren(fragment);
     else nav.textContent=cliMode()?'还没有项目':'没有找到 '+agentName+' 项目';
-    nav.scrollTop=prevScroll;if(cliMode())renderBackLabel();
+    nav.scrollTop=prevScroll;
 
     if($('activityDialog').open)renderActivityPopup();
     renderToolBadges();
@@ -5679,7 +5677,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     // The desktop workspace lists several machines' sessions: opening one moves to its machine. The CLI lists one machine's.
     const targetMachine=thread?._machine??project?._machine??currentMachine;
     if(!cliBridge()&&targetMachine!==undefined&&targetMachine!==currentMachine)activateThreadMachine(targetMachine);
-    pendingNewJobId=null;pendingNewThreadId=null;selectedProject=project;selectedThread=thread;paneSession.setItem(machineKey('working996-thread'),thread.id);$('shell').classList.add('chat-open');highlightActiveThread(thread.id);if(cliMode())renderBackLabel();
+    pendingNewJobId=null;pendingNewThreadId=null;selectedProject=project;selectedThread=thread;paneSession.setItem(machineKey('working996-thread'),thread.id);$('shell').classList.add('chat-open');highlightActiveThread(thread.id);
     const opening=showThread();
     if(forward)beginForwardSelection();
     await opening;
