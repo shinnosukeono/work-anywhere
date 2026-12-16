@@ -1745,13 +1745,16 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
 .tile-pane:not(.connected)>.chat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px}
 .tile-empty{margin:auto;overflow:auto;padding:16px;max-width:min(410px,100%)}
 .shell.resizing .pane-window{pointer-events:none}
-.pane-tabs{position:absolute;inset:0 0 auto;height:84px;display:flex;flex-direction:column;background:var(--surface);border-bottom:1px solid var(--line)}
-.pane-tab-row{height:36px;flex:none;display:flex;align-items:center;gap:4px;padding:3px 8px;overflow-x:auto;scrollbar-width:thin}
-.pane-actions{height:48px;flex:none;display:flex;align-items:center;gap:4px;padding:4px 8px;background:var(--bg);overflow-x:auto;scrollbar-width:thin}
-.pane-action{flex:none;min-height:40px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-2);font-size:12px;white-space:nowrap}
+.pane-tabs{position:absolute;inset:0 0 auto;height:48px;display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--surface);border-bottom:1px solid var(--line)}
+.pane-tab-row{height:40px;min-width:0;flex:1;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:thin}
+.pane-actions{height:40px;flex:none;display:flex;align-items:center;gap:4px}
+.pane-action{flex:none;min-height:40px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--ink-2);font-size:12px;white-space:nowrap}
 .pane-action:hover:not(:disabled){background:var(--surface-hover);color:var(--ink)}
-.pane-action[data-pane-action^="add-"]{color:var(--on-accent-soft);background:var(--accent-soft)}
-.pane-action[data-pane-action="close"]{margin-left:auto}
+.pane-action[data-pane-menu="add"]{color:var(--on-accent-soft);background:var(--accent-soft)}
+.primary-pane-close{display:none}
+#shell.split-open #primaryPane #splitToggle{display:none}
+#shell.split-open #primaryPane .primary-pane-close{display:inline-flex}
+html.chat-window #splitControls>:not(#splitClose){display:none!important}
 .settings-extension{margin:0 0 20px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .settings-extension h3{margin:0 0 12px;font-size:13px;font-weight:600;color:var(--muted)}
 .settings-extension-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -1761,7 +1764,7 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
 .settings-extension-toggle{display:flex;align-items:center;gap:9px;min-height:44px;margin-top:8px;font-size:13px;color:var(--ink-2);cursor:pointer}
 .settings-extension-toggle input{width:18px;height:18px;accent-color:var(--accent)}
 .settings-extension-note{margin:0;font-size:11px;color:var(--muted)}
-.pane-tab{border:1px solid transparent;box-shadow:none;flex:none;min-height:28px;max-width:180px;padding:3px 8px;border-radius:6px;background:transparent;color:var(--ink-2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pane-tab{border:1px solid transparent;box-shadow:none;flex:none;min-height:40px;max-width:180px;padding:3px 8px;border-radius:6px;background:transparent;color:var(--ink-2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pane-tab:hover{background:var(--surface-hover)}
 .pane-tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .pane-tab[aria-pressed="true"]{background:var(--accent-soft);color:var(--on-accent-soft)}
@@ -2055,15 +2058,13 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
 <div id="splitMenu" class="project-menu hidden" role="menu" aria-label="分屏布局">
   <button type="button" role="menuitemradio" tabindex="-1" aria-checked="false" data-layout="columns"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>左右分屏</button>
   <button type="button" role="menuitemradio" tabindex="-1" aria-checked="false" data-layout="rows"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/></svg>上下分屏</button>
-  <button type="button" role="menuitem" tabindex="-1" data-pane-action="add-columns" hidden>向右拆分当前窗格</button>
-  <button type="button" role="menuitem" tabindex="-1" data-pane-action="add-rows" hidden>向下拆分当前窗格</button>
+  <button type="button" role="menuitem" tabindex="-1" data-pane-action="add-columns" hidden>向右分屏</button>
+  <button type="button" role="menuitem" tabindex="-1" data-pane-action="add-rows" hidden>向下分屏</button>
   <button type="button" role="menuitem" tabindex="-1" data-pane-action="zoom" id="paneMenuZoom" hidden>放大当前窗格</button>
-  <button type="button" role="menuitem" tabindex="-1" data-pane-action="balance" hidden>均分所有窗格</button>
-  <button type="button" role="menuitem" tabindex="-1" data-pane-action="swap" hidden>交换相邻窗格</button>
+  <button type="button" role="menuitem" tabindex="-1" data-pane-action="balance" hidden>均分大小</button>
+  <button type="button" role="menuitem" tabindex="-1" data-pane-action="swap" hidden>交换位置</button>
   <button type="button" role="menuitem" tabindex="-1" data-pane-action="promote" hidden>在主屏打开</button>
-  <button type="button" role="menuitem" tabindex="-1" data-pane-action="close" hidden>关闭当前窗格</button>
-  <button type="button" role="menuitem" tabindex="-1" id="splitMenuClose" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>关闭分屏</button>
-  <div id="paneShortcutHelp" class="pane-shortcuts" hidden>Ctrl + Alt + 方向键：切换窗格<br>Ctrl + Alt + Enter：放大 / 还原</div>
+  <button type="button" role="menuitem" tabindex="-1" data-pane-action="close" hidden>关闭当前分屏</button>
 </div>
 <div id="projectMenu" class="project-menu hidden" role="menu" aria-label="项目操作"><button id="projectMenuItem" type="button" role="menuitem"></button></div>
 <dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle"><div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="settingsClose" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-body"><button id="accountSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button>
@@ -10118,9 +10119,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   // A binary layout tree owns geometry; live chat DOM and iframes stay mounted.
   // Keeping leaves as siblings avoids reparenting (which reloads an iframe).
   var paneRecords=new Map(),paneTree={id:'primary'},paneSerial=1,paneZoom=null;
-  const PANE_LIMIT=6,PANE_GAP=6,PANE_MIN_W=280,PANE_MIN_H=270;
+  const PANE_LIMIT=6,PANE_GAP=6,PANE_MIN_W=280,PANE_MIN_H=270,PANE_TOOLBAR_H=48;
   const paneBars=new Map();
-  var paneWorkspace,paneTabs,restoringPanes=false,autoPaneZoom=false;
+  var paneWorkspace,paneTabs,restoringPanes=false,autoPaneZoom=false,splitMenuTrigger=null,openSplitMenu=null;
   function paneLeaves(node=paneTree){return node.a?[...paneLeaves(node.a),...paneLeaves(node.b)]:[node.id]}
   function paneParent(id,node=paneTree){
     if(!node.a)return null;
@@ -10186,7 +10187,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     const parent=paneParent(activePane);
     const key=JSON.stringify([ids,ids.map(id=>paneTargetFor(id)?.id),ids.map(id=>id==='primary'?selectedThread?.title:paneRecords.get(id)?.title),activePane,!!paneZoom,autoPaneZoom,parent?.axis]);
     if(paneTabs.dataset.state===key)return;
-    paneTabs.dataset.state=key;paneTabs.replaceChildren();
+    closeSplitMenu();paneTabs.dataset.state=key;paneTabs.replaceChildren();
     const row=document.createElement('div');row.className='pane-tab-row';paneTabs.append(row);
     for(const id of ids){
       const button=document.createElement('button');button.type='button';button.className='pane-tab';
@@ -10199,16 +10200,17 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       status.textContent='空间较小，单窗格显示';row.append(status);
     }
     const actions=document.createElement('div');actions.className='pane-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','分屏操作');
-    const entries=[['add-columns','右侧拆分','向右拆分当前窗格'],['add-rows','下方拆分','向下拆分当前窗格'],
-      ['rotate','换方向','切换当前区域的分屏方向'],['zoom',paneZoom?'还原':'放大',paneZoom?'还原布局':'放大当前窗格'],
-      ['swap','交换','交换相邻窗格'],['balance','均分','均分所有窗格'],['close','关闭窗格','关闭当前窗格'],['exit','退出分屏','退出分屏']];
-    for(const [action,label,description] of entries){
-      const button=document.createElement('button');button.type='button';button.className='pane-action';button.dataset.paneAction=action;
-      button.textContent=label;button.title=description;button.setAttribute('aria-label',description);
-      button.disabled=(action.startsWith('add-')&&ids.length>=PANE_LIMIT)||(['rotate','swap','balance'].includes(action)&&!parent)||(action==='zoom'&&autoPaneZoom&&!paneZoom);
-      if(action==='zoom'&&button.disabled)button.title='放宽窗口后自动恢复分屏布局';
-      if(action.startsWith('add-')&&button.disabled)button.title='最多打开 6 个窗格，请先关闭一个窗格';
-      button.onclick=()=>paneCommand(action);actions.append(button);
+    for(const [id,label,mode] of [['paneAdd','添加会话','add'],['paneMore',paneZoom?'还原分屏':'更多','more'],['paneExit','结束分屏','exit']]){
+      const button=document.createElement('button');button.type='button';button.id=id;button.className='pane-action';button.textContent=label;
+      if(mode==='exit')button.onclick=()=>paneCommand('exit');
+      else if(mode==='more'&&paneZoom)button.onclick=()=>paneCommand('zoom');
+      else{
+        button.dataset.paneMenu=mode;button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','splitMenu');
+        button.onclick=()=>openSplitMenu?.(button,mode);
+        button.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();openSplitMenu?.(button,mode,e.key==='ArrowUp')}};
+      }
+      if(mode==='add'&&ids.length>=PANE_LIMIT){button.disabled=true;button.title='最多同时打开 6 个会话，请先关闭一个分屏'}
+      actions.append(button);
     }
     paneTabs.append(actions);
   }
@@ -10225,9 +10227,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     }
     const w=paneWorkspace.clientWidth,h=paneWorkspace.clientHeight;
     const min=paneMinimum(paneTree);
-    autoPaneZoom=splitOpen&&(min.w>w+1||min.h>h-(splitOpen?84:0)+1);
+    autoPaneZoom=splitOpen&&(min.w>w+1||min.h>h-(splitOpen?PANE_TOOLBAR_H:0)+1);
     updatePaneTabs(ids);
-    const top=paneTabs.hidden?0:84;
+    const top=paneTabs.hidden?0:PANE_TOOLBAR_H;
     for(const p of paneRecords.values())p.el.hidden=true;
     function place(id,rect){
       const p=paneRecords.get(id);if(!p)return;
@@ -10309,8 +10311,8 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   function closeSplitMenu(restoreFocus=false){
     const menu=$('splitMenu');if(menu.classList.contains('hidden'))return;
     menu.classList.add('hidden');
-    const button=paneHost?$('paneSplit'):$('splitToggle');button?.setAttribute('aria-expanded','false');
-    if(restoreFocus)button?.focus({preventScroll:true});
+    const button=splitMenuTrigger;splitMenuTrigger=null;button?.setAttribute('aria-expanded','false');
+    if(restoreFocus&&button?.isConnected)button.focus({preventScroll:true});
   }
   function paneMenuState(){
     const ids=paneLeaves();return {open:splitOpen,count:ids.length,rows:paneParent(activePane)?.axis==='rows',zoomed:!!paneZoom,canClose:splitOpen};
@@ -10332,29 +10334,39 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(action.startsWith('focus-'))focusNeighbor(action.slice(6));
   }
   function initSplitMenu(){
-    const button=paneHost?$('paneSplit'):$('splitToggle'),menu=$('splitMenu');
+    const button=$('splitToggle'),menu=$('splitMenu');
     const items=()=>[...menu.querySelectorAll('button:not([hidden]):not(:disabled)')];
-    function show(last=false){
-      if(!paneHost&&!desktopSplit())return;
-      const state=paneHost?paneHost.menuState():paneMenuState();
-      for(const item of menu.querySelectorAll('[data-layout]'))item.setAttribute('aria-checked',String(state.open&&item.dataset.layout===(state.rows?'rows':'columns')));
-      for(const item of menu.querySelectorAll('[data-pane-action]')){
-        item.hidden=!state.open||(item.dataset.paneAction==='promote'&&!paneHost);item.disabled=item.dataset.paneAction.startsWith('add-')&&state.count>=PANE_LIMIT;
+    function show(trigger=button,mode='layout',last=false){
+      if(!desktopSplit())return;
+      if(splitMenuTrigger===trigger&&!menu.classList.contains('hidden')){closeSplitMenu(true);return}
+      closeSplitMenu();splitMenuTrigger=trigger;
+      const state=paneMenuState();
+      for(const item of menu.querySelectorAll('[data-layout]')){
+        item.hidden=mode==='add';
+        item.setAttribute('aria-checked',String(state.open&&item.dataset.layout===(state.rows?'rows':'columns')));
+        item.lastChild.textContent=state.open?(item.dataset.layout==='rows'?'上下排列':'左右排列'):(item.dataset.layout==='rows'?'向下分屏':'向右分屏');
       }
-      $('splitMenuClose').hidden=!state.open;$('paneShortcutHelp').hidden=!state.open;
-      $('paneMenuZoom').textContent=state.zoomed?'还原布局':'放大当前窗格';
-      menu.classList.remove('hidden');button.setAttribute('aria-expanded','true');
-      const box=button.getBoundingClientRect();
+      for(const item of menu.querySelectorAll('[data-pane-action]')){
+        const action=item.dataset.paneAction,adding=action.startsWith('add-');
+        item.hidden=!state.open||(mode==='add'?!adding:mode!=='more'||adding)||(action==='promote'&&activePane==='primary');
+        item.disabled=adding&&state.count>=PANE_LIMIT||action==='zoom'&&autoPaneZoom&&!paneZoom;
+      }
+      $('paneMenuZoom').textContent=state.zoomed?'还原分屏':'放大当前会话';
+      menu.setAttribute('aria-label',mode==='more'?'更多分屏操作':mode==='add'?'添加会话':'选择分屏方向');
+      menu.classList.remove('hidden');trigger.setAttribute('aria-expanded','true');
+      const box=trigger.getBoundingClientRect();
       menu.style.left=Math.max(8,Math.min(innerWidth-menu.offsetWidth-8,box.right-menu.offsetWidth))+'px';
       menu.style.top=Math.max(8,Math.min(box.bottom+6,innerHeight-menu.offsetHeight-8))+'px';
       const choices=items();(last?choices.at(-1):choices[0])?.focus({preventScroll:true});
     }
-    button.onclick=()=>menu.classList.contains('hidden')?show():closeSplitMenu(true);
-    button.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();show(e.key==='ArrowUp')}};
+    openSplitMenu=show;
+    button.onclick=()=>show();
+    button.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();show(button,'layout',e.key==='ArrowUp')}};
     menu.onclick=e=>{
       const item=e.target.closest('button');if(!item||item.hidden||item.disabled)return;
-      const action=item.id==='splitMenuClose'?'exit':item.dataset.paneAction||item.dataset.layout;
-      closeSplitMenu(true);(paneHost?paneHost.command:paneCommand)(action);
+      const action=item.dataset.paneAction||item.dataset.layout,triggerId=splitMenuTrigger?.id;
+      closeSplitMenu();paneCommand(action);
+      const trigger=$(triggerId)||$('splitToggle');if(trigger?.getClientRects().length)trigger.focus({preventScroll:true});
     };
     menu.onkeydown=e=>{
       if(e.key==='Tab'){closeSplitMenu(true);return}
@@ -10363,7 +10375,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       e.preventDefault();const list=items(),step=e.key==='ArrowUp'?-1:1;
       const next=e.key==='Home'?0:e.key==='End'?list.length-1:(list.indexOf(e.target)+step+list.length)%list.length;list[next].focus();
     };
-    const dismiss=e=>{if(!menu.contains(e.target)&&!button.contains(e.target))closeSplitMenu()};
+    const dismiss=e=>{if(!menu.contains(e.target)&&!splitMenuTrigger?.contains(e.target))closeSplitMenu()};
     document.addEventListener('pointerdown',dismiss,true);document.addEventListener('focusin',dismiss);
     window.addEventListener('blur',()=>closeSplitMenu());window.addEventListener('resize',()=>closeSplitMenu());
   }
@@ -10604,6 +10616,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     $('primaryPane').before(paneWorkspace);paneWorkspace.append($('primaryPane'),$('splitPane'));$('splitResizer').remove();
     paneTabs=document.createElement('nav');paneTabs.className='pane-tabs';paneTabs.setAttribute('aria-label','切换聊天窗格');paneTabs.hidden=true;paneWorkspace.append(paneTabs);
     $('shell').classList.add('has-pane-workspace');$('primaryPane').classList.add('tile-pane');
+    const close=document.createElement('button');close.id='primaryPaneClose';close.type='button';close.className='pane-icon-btn primary-pane-close';
+    close.title='关闭当前分屏';close.setAttribute('aria-label','关闭当前分屏');close.innerHTML=$('splitClose').innerHTML;close.onclick=()=>closePane('primary');
+    $('splitToggle').before(close);
     paneRecords.set('primary',{id:'primary',el:$('primaryPane')});
     const observer=new ResizeObserver(()=>layoutPanes());observer.observe(paneWorkspace);
     splitMedia.addEventListener('change',()=>{closeSplitMenu();layoutPanes();syncSplitWithProjects()});
@@ -10611,14 +10626,10 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   }
   function connectChatPane(){
     const controls=$('splitControls');
-    const add=document.createElement('button');add.id='paneSplit';add.type='button';add.className='pane-icon-btn';add.textContent='分屏';
-    add.setAttribute('aria-label','窗格操作');add.setAttribute('aria-haspopup','menu');add.setAttribute('aria-expanded','false');add.setAttribute('aria-controls','splitMenu');
-    controls.prepend(add);$('splitToggle').replaceWith(controls);initSplitMenu();
-    $('splitSwap').hidden=$('splitPromote').hidden=false;
-    $('splitLayout').onclick=paneHost.toggleSplitDirection;
+    $('splitLayout').hidden=$('splitSwap').hidden=$('splitPromote').hidden=true;
+    $('splitToggle').replaceWith(controls);
+    $('splitClose').title='关闭当前分屏';$('splitClose').setAttribute('aria-label','关闭当前分屏');
     $('splitClose').onclick=paneHost.close;
-    $('splitSwap').onclick=paneHost.swap;
-    $('splitPromote').onclick=paneHost.promote;
     document.addEventListener('pointerdown',paneHost.activate,true);
     document.addEventListener('focusin',paneHost.activate);
     paneHost.connect({
