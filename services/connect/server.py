@@ -36,7 +36,9 @@ async def form(req):
         raise web.HTTPBadRequest(text='请求格式错误')
 
 
-def create(origin, state, demo=False):
+def create(origin, state, demo=False, base_path=''):
+    if base_path not in ('', '/connect'):
+        raise ValueError('WA_BASE_PATH 只支持空值或 /connect')
     parsed = urlsplit(origin)
     if not re.fullmatch(r'https?://[a-z0-9][a-z0-9.-]*(?::[0-9]+)?', origin) or parsed.port in (0, 443, 80):
         raise ValueError('请使用完整站点地址，不含路径、尾斜杠或默认端口')
@@ -48,9 +50,12 @@ def create(origin, state, demo=False):
     if state.is_symlink() or state.stat().st_uid != os.getuid() or state.stat().st_mode & 0o077:
         raise ValueError('请使用本人所有、权限为 700 的独立数据目录')
     db = Store(state/'connect.sqlite')
-    auth = Auth(db, origin, state/'test-mail.txt' if demo else None)
+    public_url = origin + base_path
+    auth = Auth(db, origin, state/'test-mail.txt' if demo else None, base_path=base_path)
     relay = Relay(auth)
-    workspace = (STATIC/'workspace.html').read_text()
+    workspace = (STATIC/'workspace.html').read_text().replace('__WA_BASE__', base_path)
+    index = (STATIC/'index.html').read_text().replace('href="/', f'href="{base_path}/').replace(
+        'src="/', f'src="{base_path}/')
     installer = (STATIC/'install.sh').read_bytes()
 
     @web.middleware
@@ -65,7 +70,7 @@ def create(origin, state, demo=False):
             if req.method == 'POST':
                 if req.content_type != 'application/json':
                     raise web.HTTPUnsupportedMediaType()
-                if req.path != '/link/claim' and req.headers.getall('Origin', []) != [origin]:
+                if req.path != base_path+'/link/claim' and req.headers.getall('Origin', []) != [origin]:
                     raise web.HTTPForbidden(text='请求来源不匹配')
             # Only a loopback proxy that overwrites this header is used in production.
             if not demo and req.headers.get('X-Real-IP'):
@@ -81,24 +86,24 @@ def create(origin, state, demo=False):
     async def headers(req, response):
         response.headers.update({'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
             'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN'})
-        scripts = "'self' 'unsafe-inline'" if req.path.startswith('/d/') and '/api/' not in req.path else "'self'"
+        scripts = "'self' 'unsafe-inline'" if req.path.startswith(base_path+'/d/') and '/api/' not in req.path else "'self'"
         response.headers['Content-Security-Policy'] = (
             f"default-src 'self'; script-src {scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
             "frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'")
 
-    auth_pages = ('/login', '/register', '/reset-password')
+    auth_pages = tuple(base_path+p for p in ('/login', '/register', '/reset-password'))
 
     async def page(req):
         user = db.browser(auth.token(req))
         if not user and req.path not in auth_pages:
-            raise web.HTTPSeeOther('/login')
+            raise web.HTTPSeeOther(base_path+'/login')
         if user and req.path in auth_pages:
-            raise web.HTTPSeeOther('/')
+            raise web.HTTPSeeOther(base_path+'/')
         if req.match_info.get('device'):
             device = req.match_info['device']
             db.owned(user['id'], device)
             return web.Response(text=workspace.replace('__WA_DEVICE_ID__', device), content_type='text/html')
-        return web.FileResponse(STATIC/'index.html')
+        return web.Response(text=index, content_type='text/html')
 
     async def session(req):
         user = db.browser(auth.token(req))
@@ -114,7 +119,7 @@ def create(origin, state, demo=False):
         for row in rows:
             row['online'] = row['id'] in relay.peers
         if pending:
-            pending['command'] = (f"curl -fsS {origin}/install.sh | bash -s -- --server {origin} "
+            pending['command'] = (f"curl -fsS {public_url}/install.sh | bash -s -- --server {public_url} "
                                   f"--pair {pending['ticket']} --autostart")
         return web.json_response(dict(devices=rows, pending=pending, now=int(time.time()), email=user['email']))
 
@@ -157,25 +162,27 @@ def create(origin, state, demo=False):
         return web.FileResponse(STATIC/req.match_info['name'])
 
     async def manifest(req):
-        return web.json_response(dict(name='Work Anywhere', start_url='/', display='standalone'))
+        return web.json_response(dict(name='Work Anywhere', start_url=base_path+'/', scope=base_path+'/', display='standalone'))
 
     app = web.Application(client_max_size=MAX_BODY+1, middlewares=[guard])
     app.on_response_prepare.append(headers)
     app.on_shutdown.append(relay.close)
     app.add_routes([
-        web.get('/', page), *(web.get(path, page) for path in auth_pages),
-        web.get('/d/{device:[a-f0-9]{24}}', page),
-        web.get('/install.sh', download), web.get('/manifest.webmanifest', manifest),
-        web.get('/{name:connect\\.(js|css)}', asset),
-        web.get('/api/auth/session', session),
-        web.post('/api/auth/{op:login|register|reset|code|logout}', accounts),
-        web.get('/oauth/{provider:github|google}', auth.oauth),
-        web.get('/oauth/{provider:github|google}/callback', auth.oauth),
-        web.get('/api/devices', listing),
-        web.post('/api/devices/{op:invite|confirm|cancel|revoke|rename}', devices),
-        web.post('/link/claim', claim), web.get('/link/approval', approval), web.get('/link/socket', relay.link),
-        web.route('*', '/d/{device:[a-f0-9]{24}}/api/{operation:.*}', relay.proxy),
-        web.static('/assets/', STATIC/'assets')
+        web.get(base_path+'/', page), *(web.get(path, page) for path in auth_pages),
+        web.get(base_path+'/d/{device:[a-f0-9]{24}}', page),
+        web.get(base_path+'/install.sh', download), web.get(base_path+'/manifest.webmanifest', manifest),
+        web.get(base_path+'/{name:connect\\.(js|css)}', asset),
+        web.get(base_path+'/{name:storage\\.js}', asset),
+        web.get(base_path+'/api/auth/session', session),
+        web.post(base_path+'/api/auth/{op:login|register|reset|code|logout}', accounts),
+        web.get(base_path+'/oauth/{provider:github|google}', auth.oauth),
+        web.get(base_path+'/oauth/{provider:github|google}/callback', auth.oauth),
+        web.get(base_path+'/api/devices', listing),
+        web.post(base_path+'/api/devices/{op:invite|confirm|cancel|revoke|rename}', devices),
+        web.post(base_path+'/link/claim', claim), web.get(base_path+'/link/approval', approval),
+        web.get(base_path+'/link/socket', relay.link),
+        web.route('*', base_path+'/d/{device:[a-f0-9]{24}}/api/{operation:.*}', relay.proxy),
+        web.static(base_path+'/assets/', STATIC/'assets')
     ])
     return app
 
@@ -184,6 +191,7 @@ if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument('--origin', default=os.getenv('WA_ORIGIN', ''))
+    parser.add_argument('--base-path', default=os.getenv('WA_BASE_PATH', ''))
     parser.add_argument('--port', type=int, default=int(os.getenv('WA_PORT', '19770')))
     parser.add_argument('--state', type=Path, default=Path(os.getenv('WA_STATE', '~/.local/share/wa-vps')).expanduser())
     parser.add_argument('--demo', action='store_true', help='only on loopback, write local verification mail to test-mail.txt')
@@ -191,5 +199,5 @@ if __name__ == '__main__':
     origin = args.origin or (f'http://127.0.0.1:{args.port}' if args.demo else '')
     if args.demo:
         print('本机测试邮箱文件', args.state/'test-mail.txt', flush=True)
-    web.run_app(create(origin, args.state, args.demo), host='127.0.0.1', port=args.port, access_log=None,
+    web.run_app(create(origin, args.state, args.demo, args.base_path), host='127.0.0.1', port=args.port, access_log=None,
                 shutdown_timeout=4)

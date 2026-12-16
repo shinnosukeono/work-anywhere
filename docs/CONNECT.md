@@ -36,7 +36,7 @@
 
 ## VPS 部署
 
-建议使用独立域名和独立系统账号。自助版的数据库和账号体系独立于原有内测站，不会自动迁移内测账号。运行单个服务进程，活跃的设备连接位于进程内存中。不要在同一数据库上启动多个互不通信的进程或负载均衡副本。
+可以复用已有 HTTPS 站点或使用独立域名。为服务分配单独的系统账号。自助版的数据库和账号体系独立于原有内测站，不会自动迁移内测账号。运行单个服务进程，活跃的设备连接位于进程内存中。不要在同一数据库上启动多个互不通信的进程或负载均衡副本。
 
 ### 构建和本地试跑
 
@@ -52,7 +52,7 @@ python3.11 -m venv .venv-connect
 
 浏览器访问 `http://127.0.0.1:19770/register`。演示模式将邮箱验证码写入服务端当前用户的 `~/.local/share/wa-vps/test-mail.txt`，不发送邮件。该模式仅用于本机测试，不可挂到公网。添加设备的本机测试命令里包含回环地址，应在同一主机执行。要额外执行移动端和桌面浏览器验收，需能在 Node.js 中加载 Playwright 并安装 Chromium，可用 `CHROME_PATH` 指定浏览器，再运行 `scripts/test_connect.py -v --ui`。
 
-### 配置独立站点
+### 安装服务
 
 在 VPS 上准备 Python 3.11、Nginx、有效 TLS 证书及一个可用于验证注册和重置密码的 SMTP 账号。以下示例在 Debian 系的全新测试 VPS 上由管理员执行。已有同名用户或目录时请先确认归属。不要把状态目录、配置文件和服务端源码暴露为静态下载。
 
@@ -71,7 +71,8 @@ sudoedit /etc/workanywhere-connect.env
 填写管理员私有配置文件，示例域名和占位值需要替换。不要把实际密码放入仓库。端口 465 使用 SMTP TLS，其他端口使用 STARTTLS。正式部署需要能收到验证邮件。
 
 ```ini
-WA_ORIGIN=https://work.example.com
+WA_ORIGIN=https://996.oridock.com
+WA_BASE_PATH=/connect
 WA_SMTP_HOST=smtp.example.com
 WA_SMTP_PORT=465
 WA_SMTP_USER=mailbox@example.com
@@ -79,9 +80,27 @@ WA_SMTP_PASSWORD=replace-this-value
 WA_MAIL_FROM=mailbox@example.com
 ```
 
+### 复用 996.oridock.com
+
+在上面的同域配置下，`WA_ORIGIN` 只写协议和主机名。`WA_BASE_PATH=/connect` 是固定挂载路径。原工作区保留 `/`、`/login` 和 `/api/`，个人账户使用 `/connect/login` 和 `/connect/api/`。客户直接打开 `https://996.oridock.com/register` 时，Nginx 将其引导至 `/connect/register`。无需新增 DNS 记录或申请另一张证书。
+
+1. 在 VPS 启动文末的 systemd 服务。检查 `curl -fsS -H 'Host: 996.oridock.com' http://127.0.0.1:19770/connect/api/auth/session` 的 `demo` 为 `false`。
+2. 管理员备份当前站点的活动配置和发布模板。在两份文件已有的 996 HTTPS `server` 块各添加一行 `include /opt/workanywhere-connect/connect-996.nginx;`。保留原来的登录、授权和其他站点配置。仅使用同域片段，不要把独立站点的 `nginx.conf` 加入原站。执行 `nginx -t`，通过后重新加载 Nginx。
+3. 检查 `/register`、`/connect/install.sh` 和 `/connect/api/auth/session`。匿名访问 `/connect/api/devices` 应返回 401。按下文完成收信、注册、设备和原站登录验收。
+4. 在原站 API 的 systemd 环境设置 `WORKANYWHERE_CONNECT_ORIGIN=/connect`，重启原站 API。此时 `/login` 才显示「创建账户」和「个人账户登录」。请勿把 SMTP 密钥放入原站配置。
+5. 回退时先撤销原站入口的环境配置并重启原站 API。再从两处 Nginx 配置撤销这行 include，通过 `nginx -t` 后 reload。停用中转服务前先确认没有设备任务，保留状态目录和发信配置。
+
+同域部署下，共用浏览器源。个人账户使用专用 Cookie 名及 `/connect/` 路径。反向代理只转发自助站点需要的 Cookie，个人账户退出只清理自己的浏览器缓存。路径和 Cookie 作用域不能提供跨源安全隔离，只在两个应用属于同一信任范围时使用此方案。可选的 GitHub、Google 回调为 `https://996.oridock.com/connect/oauth/github/callback` 和 `https://996.oridock.com/connect/oauth/google/callback`。
+
+### 独立域名部署（可选）
+
+独立站点将 `WA_ORIGIN` 设为独立域名的完整 HTTPS 地址，删除 `WA_BASE_PATH`。仅在此方案使用下面的示例域名、回调和 Nginx 片段。
+
 按需配置 `WA_GITHUB_ID`、`WA_GITHUB_SECRET` 或 `WA_GOOGLE_ID`、`WA_GOOGLE_SECRET`。每组 ID 和密钥都存在时才显示相应登录按钮。回调分别为 `https://work.example.com/oauth/github/callback` 和 `https://work.example.com/oauth/google/callback`。本站通过已验证邮箱匹配同一账号。授权配置可参考 [GitHub OAuth 应用授权](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)、[GitHub 邮箱权限](https://docs.github.com/en/rest/users/emails) 和 [Google Web OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)。
 
 将包内 `nginx.conf` 作为片段放入对应域名已有的 HTTPS `server` 块。该片段保留 Host，覆盖客户端来源地址，为 `/link/socket` 启用 WebSocket 升级，并支持工作台事件流。请确保域名与 `WA_ORIGIN` 一致，不带结尾斜杠。只需对外提供 HTTPS 站点，后端固定监听回环地址。避免上游代理记录授权头、OAuth 回调参数和请求正文。
+
+### 启动服务
 
 ```bash
 sudo chmod 600 /etc/workanywhere-connect.env
@@ -94,9 +113,9 @@ sudo systemctl reload nginx
 
 服务状态目录为 `/var/lib/workanywhere-connect`，由 systemd 创建并限制为服务账号访问。升级前备份 SQLite 数据及关联的 WAL 文件，停止服务后再换部署包，保留独立配置和状态目录。回退可恢复之前的部署包及对应数据库备份。不要在客户设备上重复执行安装命令来修复 VPS 侧配置。
 
-首次部署也可以采用包内的 `site.nginx.example` 独立站点模板。先设置 DNS 和签发证书，将模板中的示例域名、证书及 ACME 路径换成实际值，并确认 Nginx 加载该配置。保留现有工作区站点及其发布模板。正式站点应只运行一个后端实例，切勿使用 `--demo`。通过反向代理检查 `/api/auth/session` 的 `demo` 为 `false`，匿名访问 `/api/devices` 应返回 401。检查注册页和安装脚本属于本次发布版本，再验证真实邮箱收信。
+独立域名首次部署也可以采用包内的 `site.nginx.example` 独立站点模板。先设置 DNS 和签发证书，将模板中的示例域名、证书及 ACME 路径换成实际值，并确认 Nginx 加载该配置。保留现有工作区站点及其发布模板。正式站点应只运行一个后端实例，切勿使用 `--demo`。通过反向代理检查 `/api/auth/session` 的 `demo` 为 `false`，匿名访问 `/api/devices` 应返回 401。检查注册页和安装脚本属于本次发布版本，再验证真实邮箱收信。
 
-### 从原工作区登录页引导个人用户
+### 从原工作区登录页引导至独立域名
 
 先在自助接入站点验证 `/register` 收信、创建账户、退出和 `/login` 重新登录。可以直接发送自助接入站点的 `/register` 链接给客户。已登录的用户再次访问该链接会回到自己的设备列表。
 

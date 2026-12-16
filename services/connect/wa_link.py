@@ -24,7 +24,7 @@ MARKER = '# Work Anywhere Connect user service\n'
 
 
 def endpoint(server):
-    if not server or not re.fullmatch(r'https?://[a-z0-9][a-z0-9.-]*(?::[0-9]+)?', server):
+    if not server or not re.fullmatch(r'https?://[a-z0-9][a-z0-9.-]*(?::[0-9]+)?(?:/connect)?', server):
         raise ValueError('请使用网站生成的安装命令')
     parsed = urlsplit(server)
     if parsed.scheme != 'https' and parsed.hostname not in ('127.0.0.1', 'localhost'):
@@ -40,7 +40,7 @@ def call(server, path, data=None, key=None):
     if key:
         headers['Authorization'] = 'Bearer ' + key
     try:
-        client.request('POST' if data else 'GET', path, json.dumps(data) if data else None, headers)
+        client.request('POST' if data else 'GET', url.path+path, json.dumps(data) if data else None, headers)
         response = client.getresponse()
         if response.status != 200:
             raise ValueError('绑定请求已失效或服务不可用，请返回网站重新添加设备')

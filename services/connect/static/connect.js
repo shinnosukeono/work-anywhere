@@ -2,7 +2,8 @@
 const $ = id => document.getElementById(id);
 const names = {codex:'Codex',claude:'Claude Code',gemini:'Gemini'};
 const tools = agents => agents.map(a=>names[a]).join('  ·  ');
-const mode={'/login':'login','/register':'register','/reset-password':'reset'}[location.pathname];
+const basePath=new URL(document.currentScript.src).pathname.slice(0,-'/connect.js'.length);
+const mode={'/login':'login','/register':'register','/reset-password':'reset'}[location.pathname.slice(basePath.length)];
 let pending=null, revision=0, current=null, noticeTimer, connected='', lastList='', loading=false;
 
 function notify(message,ok=false){
@@ -13,8 +14,8 @@ function notify(message,ok=false){
   noticeTimer=setTimeout(()=>$('notice').hidden=true,5200);
 }
 async function api(path,body){
-  const response=await fetch('/api/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
-  if(response.status===401 && !mode){location.replace('/login');throw Error('请登录')}
+  const response=await fetch(basePath+'/api/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+  if(response.status===401 && !mode){location.replace(basePath+'/login');throw Error('请登录')}
   const result=await response.json();
   if(!response.ok)throw Error(result.error||'请求失败，请稍后重试');
   return result;
@@ -39,7 +40,7 @@ function setupAuth(){
   code.disabled=login;
   submit.textContent=login?'登录':reset?'保存并登录':'创建账户';
   if(!login){
-    $('toggle').href='/login';
+    $('toggle').href=basePath+'/login';
     $('toggle').textContent=reset?'返回登录':'已有账户？登录';
   }
   $('forgot').hidden=reset;
@@ -83,11 +84,15 @@ function setupAuth(){
     try{
       await api('auth/'+mode,{email:email.value,password:password.value,code:code.value});
       password.value=code.value='';
-      location.replace('/');
+      location.replace(basePath+'/');
     }catch(e){error.textContent=e.message;submit.disabled=false}
   };
 }
-$('logout').onclick=()=>run($('logout'),async()=>{await api('auth/logout',{});location.replace('/login')});
+$('logout').onclick=()=>run($('logout'),async()=>{
+  await api('auth/logout',{});
+  await clearConnectStorage();
+  location.replace(basePath+'/login');
+});
 $('add').onclick=()=>run($('add'),async()=>{await api('devices/invite',{});connected='';await refresh()});
 $('cancel').onclick=()=>run($('cancel'),async()=>{await api('devices/cancel',{ticket:pending.ticket});await refresh()});
 $('copy').onclick=async()=>{
@@ -141,7 +146,7 @@ function card(device){
   hint.hidden=device.online;
   hint.textContent=waiting?'请保持安装终端打开，设备上线后即可使用。':'在设备上运行 ~/.local/bin/workanywhere-connect start';
   const link=node.querySelector('a');
-  if(device.online)link.href='/d/'+device.id;
+  if(device.online)link.href=basePath+'/d/'+device.id;
   else link.setAttribute('aria-disabled','true');
   node.querySelector('.rename').onclick=()=>edit(device,true);
   node.querySelector('.unlink').onclick=()=>edit(device,false);

@@ -50,11 +50,14 @@ def send_mail(email, purpose, code):
 
 
 class Auth:
-    def __init__(self, store, origin, outbox=None):
+    def __init__(self, store, origin, outbox=None, *, base_path=''):
         self.db = store
-        self.origin = origin
+        self.base_path = base_path
+        self.public_url = origin + base_path
         self.secure = origin.startswith('https://')
         self.cookie = '__Host-wa_session' if self.secure else 'wa_dev_session'
+        if base_path:
+            self.cookie = '__Secure-wa_connect' if self.secure else 'wa_dev_connect'
         self.outbox = outbox
         self.hasher = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
         self.dummy = self.hasher.hash(secrets.token_hex(32))
@@ -66,6 +69,10 @@ class Auth:
 
     def token(self, req):
         return req.cookies.get(self.cookie, '')
+
+    def set_cookie(self, response, name, value, age):
+        response.set_cookie(name, value, max_age=age, path=self.base_path+'/',
+                            httponly=True, secure=self.secure, samesite='Lax')
 
     def require(self, req):
         user = self.db.browser(self.token(req))
@@ -88,16 +95,18 @@ class Auth:
 
     def login(self, req, email, password=None, oauth=False):
         token = self.db.session(email, self.token(req), password=password, oauth=oauth)
-        response = web.HTTPSeeOther('/') if oauth else web.json_response({'ok': True})
-        response.set_cookie(self.cookie, token, max_age=604800, httponly=True, secure=self.secure, samesite='Lax')
+        response = web.HTTPSeeOther(self.base_path+'/') if oauth else web.json_response({'ok': True})
+        self.set_cookie(response, self.cookie, token, 604800)
         return response
 
     async def handle(self, req, op, data):
         if op == 'logout':
             self.db.logout(self.token(req))
             response = web.json_response({'ok': True})
-            response.set_cookie(self.cookie, '', max_age=0, secure=self.secure, httponly=True, samesite='Lax')
-            response.headers['Clear-Site-Data'] = '"cache", "storage"'
+            self.set_cookie(response, self.cookie, '', 0)
+            # Clear-Site-Data affects every application sharing this origin.
+            if not self.base_path:
+                response.headers['Clear-Site-Data'] = '"cache", "storage"'
             return response
         email = address(data.get('email', ''))
         self.limit(('auth', req.remote), 60)
@@ -147,7 +156,7 @@ class Auth:
         self.limit(('oauth', req.remote), 40)
         client, key = self.providers[provider]
         authorize, token, profile, scope = HOSTS[provider]
-        redirect = f'{self.origin}/oauth/{provider}/callback'
+        redirect = f'{self.public_url}/oauth/{provider}/callback'
         self.flows = {k: v for k, v in self.flows.items() if v[0] > time.time()}
         cookie = self.cookie + '_oauth'
         if not req.path.endswith('/callback'):
@@ -157,7 +166,7 @@ class Auth:
             query = urlencode(dict(client_id=client, redirect_uri=redirect, scope=scope, state=state,
                                    response_type='code', code_challenge=challenge, code_challenge_method='S256'))
             response = web.HTTPFound(authorize+'?'+query)
-            response.set_cookie(cookie, state, max_age=600, httponly=True, secure=self.secure, samesite='Lax')
+            self.set_cookie(response, cookie, state, 600)
             raise response
         state = req.query.get('state', '')
         if not state or state != req.cookies.get(cookie) or self.flows.get(state, (0, None))[1] != provider:
@@ -176,9 +185,9 @@ class Auth:
                 else:
                     raw = data['email'] if data.get('email_verified') is True else ''
         except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, ValueError, TypeError, AttributeError):
-            raise web.HTTPSeeOther('/login?error=oauth')
+            raise web.HTTPSeeOther(self.base_path+'/login?error=oauth')
         if not raw:
-            raise web.HTTPSeeOther('/login?error=oauth')
+            raise web.HTTPSeeOther(self.base_path+'/login?error=oauth')
         response = self.login(req, address(raw), oauth=True)
-        response.set_cookie(cookie, '', max_age=0, secure=self.secure, httponly=True, samesite='Lax')
+        self.set_cookie(response, cookie, '', 0)
         raise response

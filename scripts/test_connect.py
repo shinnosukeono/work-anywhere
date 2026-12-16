@@ -36,7 +36,7 @@ os.umask(0o077)
 ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain('cert.pem','key.pem')
 port=int(sys.argv[1])
-web.run_app(create(f'https://127.0.0.1:{port}',Path('portal'),True),host='127.0.0.1',port=port,
+web.run_app(create(f'https://127.0.0.1:{port}',Path('portal'),True,sys.argv[2]),host='127.0.0.1',port=port,
             access_log=None,ssl_context=ctx,shutdown_timeout=1)
 """
 
@@ -115,7 +115,8 @@ class Connect(unittest.TestCase):
         cls.context = ssl.create_default_context(cafile=cls.bundle/'cert.pem')
 
     def setUp(self):
-        self.http = self._testMethodName == 'test_ui'
+        self.http = self._testMethodName in ('test_ui','test_ui_shared')
+        self.prefix = '/connect' if self._testMethodName.endswith('_shared') else ''
         with socket.socket() as s:
             s.bind(('127.0.0.1',0))
             self.port = s.getsockname()[1]
@@ -132,8 +133,8 @@ class Connect(unittest.TestCase):
             self.server.wait(timeout=8)
 
     def launch(self):
-        args = ['server.py','--demo','--port',str(self.port),'--state','portal'] if self.http else [
-            '-c', TLS_SERVER, str(self.port)]
+        args = ['server.py','--demo','--port',str(self.port),'--state','portal',
+                '--base-path',self.prefix] if self.http else ['-c', TLS_SERVER, str(self.port),self.prefix]
         self.server = subprocess.Popen([sys.executable,*args],cwd=self.bundle,
             env={'HOME':str(self.root),'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'},stdout=subprocess.DEVNULL)
         def ready():
@@ -350,10 +351,55 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         self.req('/link/approval',status=401,user=None,Authorization='Bearer '+key)
         self.assertEqual(self.req('/api/devices')['devices'],[])
 
+    def test_paths_and_cookies_shared(self):
+        self.req('/api/auth/session',status=404)
+        self.req('/api/devices',status=404)
+        self.req('/register',status=404)
+        conn,resp=self.open('/connect/')
+        try:
+            self.assertEqual(resp.status,303)
+            self.assertEqual(resp.getheader('Location'),'/connect/login')
+        finally:
+            conn.close()
+        self.assertIn(b'href="/connect/register"', self.req('/connect/login'))
+        self.assertEqual(self.req('/connect/manifest.webmanifest')['scope'],'/connect/')
+        api='/connect/api/'
+        self.req(api+'devices',status=401,Cookie='__Host-workanywhere-session=legacy')
+        data=dict(email='personal@example.test',password='correct horse battery')
+        self.req(api+'auth/code',dict(email=data['email'],purpose='register'))
+        code=self.mail.read_text().splitlines()[-1].split()[-1]
+        conn,resp=self.open(api+'auth/register',dict(data,code=code))
+        try:
+            self.assertEqual(resp.status,200)
+            cookie=resp.getheader('Set-Cookie')
+            self.assertTrue(cookie.startswith('__Secure-wa_connect='))
+            for field in ('Secure', 'HttpOnly', 'Path=/connect/'):
+                self.assertIn(field,cookie)
+            self.cookies['alice']=cookie.split(';')[0]
+        finally:
+            conn.close()
+        self.req(api+'devices/invite',{})
+        self.assertIn('--server '+self.origin+'/connect --pair ',self.req(api+'devices')['pending']['command'])
+        conn,resp=self.open(api+'auth/logout',{})
+        try:
+            self.assertEqual(resp.status,200)
+            self.assertIn('Path=/connect/',resp.getheader('Set-Cookie'))
+            self.assertIsNone(resp.getheader('Clear-Site-Data'))
+        finally:
+            conn.close()
+        self.req(api+'devices',status=401)
+
+    def check_ui(self):
+        subprocess.run(['node',Path(__file__).with_name('test_connect_ui.cjs'),self.origin+self.prefix,
+                        self.bundle,sys.executable],timeout=90,check=True)
+
     @unittest.skipUnless(UI,'pass --ui with Playwright and Chromium')
     def test_ui(self):
-        subprocess.run(['node',Path(__file__).with_name('test_connect_ui.cjs'),self.origin,
-                        self.bundle,sys.executable],timeout=90,check=True)
+        self.check_ui()
+
+    @unittest.skipUnless(UI,'pass --ui with Playwright and Chromium')
+    def test_ui_shared(self):
+        self.check_ui()
 
 
 if __name__ == '__main__':
