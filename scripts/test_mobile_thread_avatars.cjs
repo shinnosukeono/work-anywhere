@@ -52,7 +52,9 @@ const listing={provider:'multi',desktop_ui:true,device:'217',
     return {id:button.dataset.threadId,count:button.querySelectorAll('.thread-provider').length,first:button.firstElementChild===badge,
      logo:use.getAttribute('href'),title:badge.title,ink:use.getBBox().width,size:icon.width,
      fits:button.scrollWidth<=button.clientWidth+1&&icon.right<text.left&&text.width>0,
-     timeAbove:!!time&&time.getBoundingClientRect().bottom<=text.top+1,
+     timeFits:!!time&&(button.closest('.project')
+      ?!button.querySelector('.thread-project')&&time.getBoundingClientRect().left>=text.right-1
+      :time.getBoundingClientRect().bottom<=text.top+1),
      centered:Math.abs(icon.top+icon.height/2-frame.top-frame.height/2)<1};
    }));
    assert.deepEqual([...new Set(layout.map(row=>row.title))].sort(),Object.values(agents).sort());
@@ -60,7 +62,7 @@ const listing={provider:'multi',desktop_ui:true,device:'217',
     const provider=listing.projects[Number(row.id.at(-2))].provider;
     assert.equal(row.count,1);assert(row.first);assert.equal(row.title,agents[provider]);
     assert.equal(row.logo,'#thread-logo-'+provider);
-    assert(row.ink>0&&row.size>=20&&row.fits&&row.centered&&row.timeAbove,JSON.stringify(row));
+    assert(row.ink>0&&row.size>=20&&row.fits&&row.centered&&row.timeFits,JSON.stringify(row));
    }
   };
   for(const [width,theme] of [[1280,'gemini-light'],[320,'gemini-dark'],[390,'classic'],[430,'orange']]){

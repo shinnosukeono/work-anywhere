@@ -25,10 +25,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    await page.getByRole('button',{name:'收起分区：'+label,exact:true}).click();await page.getByRole('button',{name:'展开分区：'+label,exact:true}).waitFor();assert.equal(await section.locator('details.project').count(),0);
    await page.reload();await page.getByRole('button',{name:'展开分区：'+label,exact:true}).waitFor();await page.getByRole('button',{name:'展开分区：'+label,exact:true}).click();await section.locator('details.project').first().waitFor();
    assert.equal(await section.locator('details.project[open]').count(),1,'project open state survives independent section folding/reload');
-   if(width===1280)await one.locator('summary').hover();await page.getByRole('button',{name:'置顶项目：One',exact:true}).click();await page.getByRole('button',{name:'取消项目置顶：One',exact:true}).waitFor();
+   await page.locator('#settingsButton').click();await page.locator('#projectPinsSettings').click();
+   await page.getByRole('button',{name:'置顶项目：One',exact:true}).click();await page.getByRole('button',{name:'取消项目置顶：One',exact:true}).waitFor();
    assert.equal(await section.locator('details.project').count(),1);assert.equal(await page.locator('#projects details.project').filter({hasText:'One'}).count(),1);
    state=(await command('state')).state;assert.equal(state.projects[Object.keys(state.projects).find(k=>JSON.parse(k)[1]==='folder:p1')],id);
    await page.getByRole('button',{name:'取消项目置顶：One',exact:true}).click();await section.locator('details.project').filter({hasText:'One'}).waitFor();
+   await page.locator('#projectPinsClose').click();await page.locator('#settingsClose').click();
    await page.getByRole('button',{name:'重命名分区：'+label,exact:true}).click();await page.locator('#sidebarSectionName').fill(label+' renamed');await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'});
    // A second device reads durable membership; another login never receives it.
    const device=await browser.newContext({viewport:{width:1280,height:900},extraHTTPHeaders:{'X-WorkAnywhere-User':'alice'}});await device.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};localStorage.setItem('workanywhere-provider','codex')});const second=await device.newPage();await second.goto(origin);await second.getByRole('button',{name:'收起分区：'+label+' renamed',exact:true}).waitFor();

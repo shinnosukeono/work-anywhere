@@ -295,7 +295,7 @@ async function actions(browser,kind){
   assert.equal(await focusedKey(),key(1));
   assert.equal(await shown('P1'),false,label+'a focused row alone keeps its button out of sight');
   await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(()=>document.activeElement.className),'project-pin-btn',label+'Tab reaches independent project pin first');
+  assert.equal(await page.evaluate(()=>document.activeElement.className),'project-section-btn',label+'Tab reaches the section picker first');
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(()=>document.activeElement.className),'project-archive',label+'Tab reaches the button');
   assert.equal(await shown('P1'),true,label+'which shows while it has keyboard focus');

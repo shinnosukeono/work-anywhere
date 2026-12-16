@@ -15,6 +15,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    const page=await context.newPage(),errors=[];debugPage=page;page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
    const group=id=>page.locator('details.project[data-project-id="'+id+':folder:/same/project"]');
    await group('alpha').waitFor();await group('beta').waitFor();await page.getByRole('button',{name:'全部会话 · 24',exact:true}).waitFor();
+   // Identical names and paths must remain distinguishable in the pin manager.
+   await page.locator('#settingsButton').click();await page.locator('#projectPinsSettings').click();
+   const pinRows=page.locator('#projectPinsList .project-pin-row:visible');
+   assert.equal(await pinRows.count(),2);
+   await page.locator('#projectPinsSearch').fill('Device Beta');
+   assert.equal(await pinRows.count(),1);assert.match(await pinRows.innerText(),/Device Beta/);
+   await page.locator('#projectPinsSearch').fill('/same/project');assert.equal(await pinRows.count(),2);
+   await page.locator('#projectPinsClose').click();await page.locator('#settingsClose').click();
    await page.getByRole('button',{name:'创建分区',exact:true}).click();await page.locator('#sidebarSectionName').fill('Matrix '+width);await page.locator('#sidebarSectionSave').click();await page.locator('#sidebarSectionDialog').waitFor({state:'hidden'});
    const sectionId=(await command('state')).state.sections.find(s=>s.name==='Matrix '+width).id;
    async function move(machine){const button=group(machine).locator('.project-section-btn');if(width===1280)await group(machine).locator('summary').hover();await button.click();await page.locator('#sidebarSectionTarget').selectOption(sectionId);await page.locator('#sidebarSectionSave').click();await page.locator('#sidebarSectionDialog').waitFor({state:'hidden'})}

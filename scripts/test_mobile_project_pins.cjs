@@ -5,7 +5,8 @@ const tid=n=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0');
  fs.mkdirSync('artifacts/project-pin-ui',{recursive:true});
  for(const width of [1280,390]){
   const context=await browser.newContext({viewport:{width,height:900},...(width===390?{hasTouch:true,isMobile:true}:{})});const page=await context.newPage();page.setDefaultTimeout(8000);
-  const errors=[],mutations=[];let pins=[],threads=[],fail=false;
+  const errors=[],mutations=[];let pins=[],threads=[],fail=false,release;
+  const firstSave=new Promise(resolve=>release=resolve);
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};localStorage.setItem('workanywhere-provider','codex')});
   await page.route('**/*',async route=>{const req=route.request(),path=new URL(req.url()).pathname;
@@ -13,7 +14,7 @@ const tid=n=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0');
     if(path==='/')return route.fulfill({contentType:'text/html',body:fs.readFileSync('apps/mobile/index.html','utf8')});
    if(path==='/assets/markdown-it.min.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('apps/mobile/vendor/markdown-it.min.js')});
    if(path==='/api/codex/projects/pin'&&req.method()==='POST'){
-    const data=req.postDataJSON();mutations.push(data);if(fail)return route.fulfill({status:503,json:{error:'synthetic save failure'}});
+    const data=req.postDataJSON();mutations.push(data);if(mutations.length===1)await firstSave;if(fail)return route.fulfill({status:503,json:{error:'synthetic save failure'}});
     pins=pins.filter(k=>k!==data.project);if(data.pinned)pins.unshift(data.project);return route.fulfill({json:{pinned_projects:pins}});
    }
    if(path==='/api/codex/pin'&&req.method()==='POST'){const data=req.postDataJSON();threads=threads.filter(k=>k!==data.thread);if(data.pinned)threads.push(data.thread);return route.fulfill({json:{pinned_threads:threads}})}
@@ -24,19 +25,51 @@ const tid=n=>'11111111-1111-4111-8111-'+String(n).padStart(12,'0');
   });
   await page.goto('http://workanywhere.test');await page.locator('.project[data-project-id$="folder:p2"]').waitFor();
   const order=()=>page.locator('#projects details.project').evaluateAll(es=>es.map(e=>e.dataset.projectId.split('folder:').pop()));
-  const pin=async(name)=>{if(width===1280)await page.getByRole('button',{name}).hover();await page.getByRole('button',{name}).click()};
-  // Desktop hover first, touch exposes the same independent action.
-  if(width===1280)await page.locator('.project[data-project-id$="folder:p2"]>summary').hover();
-  await pin('置顶项目：Project Two');await page.getByRole('button',{name:'取消项目置顶：Project Two'}).waitFor();
+  const dialog=page.locator('#projectPinsDialog'),search=dialog.getByRole('searchbox');
+  const openPins=async()=>{
+   await page.locator('#settingsButton').click();
+   await page.getByRole('button',{name:'项目置顶',exact:true}).click();
+   await dialog.waitFor();
+  };
+  const action=name=>dialog.getByRole('button',{name,exact:true});
+  const save=async(name,next)=>{
+   await action(name).click();
+   await action(next).and(dialog.locator('[aria-disabled=false]')).waitFor();
+  };
+  const checkTree=async()=>{
+   if(width===1280)await page.locator('.project[data-project-id$="folder:p2"]>summary').hover();
+   assert.equal(await page.locator('#projects .project-pin-btn').count(),0);
+   for(const row of await page.locator('details.project > summary').all()){
+    const box=await row.boundingBox();
+    assert(box.height<=48 && box.height>=(width===390?44:40),JSON.stringify(box));
+    assert(await row.evaluate(el=>el.scrollWidth<=el.clientWidth),'row must fit the sidebar');
+   }
+  };
+  await checkTree();await openPins();
+  await search.fill('not-a-project');await dialog.getByText('没有匹配的项目').waitFor();
+  await search.fill('two');assert.equal(await dialog.locator('.project-pin-btn:visible').count(),1);
+  await action('置顶项目：Project Two').click();
+  const pending=action('取消项目置顶：Project Two');
+  await pending.and(dialog.locator('[aria-disabled=true]')).waitFor();
+  assert.equal(await pending.getAttribute('aria-pressed'),'true');
   assert.equal((await order())[0],'p2');assert.equal(await page.locator('.project[data-project-id$="folder:p2"]').getAttribute('open'),null);assert.deepEqual(threads,[]);
-  if(width===1280)await page.locator('.project[data-project-id$="folder:p1"]>summary').hover();await pin('置顶项目：Project One');
+  await page.waitForFunction(()=>document.activeElement?.classList.contains('project-pin-btn'));
+  release();await pending.and(dialog.locator('[aria-disabled=false]')).waitFor();
+  assert.equal(await search.inputValue(),'two');await search.fill('');
+  await save('置顶项目：Project One','取消项目置顶：Project One');
   assert.deepEqual((await order()).slice(0,2),['p1','p2']);assert.equal(await page.locator('.project[data-project-id$="folder:p1"]').count(),1);
-  await page.reload();await page.getByRole('button',{name:'取消项目置顶：Project One'}).waitFor();assert.deepEqual((await order()).slice(0,2),['p1','p2']);
-  await pin('取消项目置顶：Project One');assert.equal((await order())[0],'p2');
-  fail=true;if(width===1280)await page.locator('.project[data-project-id$="folder:p1"]>summary').hover();await pin('置顶项目：Project One');
-  await page.getByText('项目置顶状态尚未保存，请刷新核对后重试',{exact:true}).waitFor();assert.equal((await order())[0],'p2');
+  assert.equal(await dialog.locator('#projectPinsCount').innerText(),'已置顶 2');
+  await page.locator('#projectPinsClose').click();await page.locator('#settingsClose').click();await checkTree();
+  await page.reload();await page.locator('.project[data-project-id$="folder:p2"]').waitFor();
+  await openPins();await action('取消项目置顶：Project One').waitFor();assert.deepEqual((await order()).slice(0,2),['p1','p2']);
+  await save('取消项目置顶：Project One','置顶项目：Project One');assert.equal((await order())[0],'p2');
+  fail=true;await action('置顶项目：Project One').click();
+  await dialog.getByText('项目置顶状态尚未保存，请刷新核对后重试',{exact:true}).waitFor();assert.equal((await order())[0],'p2');
   assert.deepEqual(threads,[]);assert.equal(mutations.length,4);
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  assert.equal(await page.locator('#settingsDialog').isVisible(),true);
+  await page.locator('#settingsClose').click();
   await page.screenshot({path:'artifacts/project-pin-ui/pins-'+width+'.png',animations:'disabled'});assert.deepEqual(errors,[]);await context.close();
  }
- console.log('PASS project pin hover/touch, newest-first, unique tree, no summary toggle, reload, failure rollback and independence from thread pins at1280/390; synthetic HTTP');
+ console.log('PASS settings-only project pin, filter, pending, compact row, newest-first, unique tree, no summary toggle, reload, failure rollback and independence from thread pins at1280/390; synthetic HTTP');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

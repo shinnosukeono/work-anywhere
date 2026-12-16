@@ -142,15 +142,15 @@
     :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .secondary:hover,:where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .icon:hover{background:var(--surface-hover);color:var(--ink)}
     .icon{font-size:20px}
     .projects{overflow:auto;overscroll-behavior:contain;padding:2px 10px 24px;flex:1;scrollbar-width:thin}
-    .project{margin:2px 0;border-radius:20px}
+    .project{margin:1px 0;border-radius:10px}
     .project[open]{padding-bottom:6px}
-    .project summary,.project-fold>summary{list-style:none;cursor:pointer;color:var(--ink-2);font-size:13px;font-weight:600;padding:8px 12px;min-height:40px;border-radius:999px;display:flex;align-items:center;gap:8px;transition:background .15s}
+    .project summary,.project-fold>summary{list-style:none;cursor:pointer;color:var(--ink-2);font-size:13px;font-weight:600;padding:8px 12px;min-height:40px;border-radius:10px;display:flex;align-items:center;gap:8px;transition:background .15s}
     .project summary:before,.project-fold>summary:before{content:"";flex:none;width:6px;height:6px;margin:0 4px 0 3px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;opacity:.75;transform:rotate(-45deg);transition:transform .18s}
     .project[open] summary:before,.project-fold[open]>summary:before{transform:rotate(45deg) translate(-2px,-1px)}
     .project summary::-webkit-details-marker,.project-fold>summary::-webkit-details-marker{display:none}
     .project-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .project-time{flex:none;color:var(--muted);font-size:12px;font-weight:400}
-    .project-count{flex:none;min-width:22px;padding:0 7px;border-radius:999px;background:var(--surface-strong);color:var(--ink-2);font-size:11px;font-weight:600;line-height:20px;text-align:center}
+    .project-time{flex:none;color:var(--muted);font-size:11px;font-weight:400}
+    .project-count{flex:none;min-width:22px;padding:0 5px;border-radius:6px;background:var(--surface-strong);color:var(--ink-2);font-size:11px;font-weight:500;line-height:19px;text-align:center}
     :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .project summary:hover,:where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .project-fold>summary:hover{background:var(--surface-hover)}
     .project-fold{margin:8px 0 0;padding-top:6px;border-top:1px solid var(--line)}.project-fold>summary{color:var(--muted)}
     .project>summary{touch-action:pan-y}
@@ -170,7 +170,7 @@
     .project-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
     .thread{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:40px;text-align:left;border:0;background:transparent;color:var(--ink);border-radius:20px;padding:9px 14px;line-height:1.4;font-size:14px;margin:1px 0;box-shadow:none;transition:background .15s,color .15s}
     .project .thread{width:calc(100% - 14px);margin:1px 0 1px 14px}
-    .project .thread-item{position:relative;display:flex;align-items:center;width:calc(100% - 14px);margin:1px 0 1px 14px;border-radius:20px}
+    .project .thread-item{position:relative;display:flex;align-items:center;width:calc(100% - 20px);margin:1px 0 1px 20px;border-radius:10px}
     .project .thread-item .thread{width:100%;margin:0;touch-action:pan-y}
     .project .thread-item.swiping{overflow-x:clip}
     .project .thread-item.swiping>.thread{position:relative;transition:transform .18s cubic-bezier(.2,.8,.2,1),background .15s}
@@ -207,7 +207,7 @@
     .thread-project-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
     .thread-device-sep{flex:none;opacity:.65}
     .thread-device{flex:none;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .project-device{flex:none;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:400;color:var(--muted)}
+    .project-device{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:400;color:var(--muted)}
 
     .thread.running .thread-title{font-weight:500}
     .task-label{display:inline-flex;align-items:center;gap:5px;padding:0 8px 0 7px;border-radius:999px;background:var(--ok-soft);font-size:11px;font-weight:600;line-height:20px;white-space:nowrap;flex:none;color:var(--ok)}
@@ -1599,11 +1599,29 @@ html[data-theme="gemini-dark"] .provider-switch.machine-switch button.machine-pi
 .gpt-effort-buttons button{width:auto;min-height:30px;margin:0;padding:5px 9px;font-size:12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink-2);box-shadow:none}
 .gpt-effort-buttons button[aria-pressed="true"]{background:var(--accent-soft);color:var(--on-accent-soft);border-color:var(--accent)}
 
-    .project-pin-btn{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;min-height:28px;padding:5px;border:0;background:transparent;color:var(--muted);opacity:0;pointer-events:none}
-    .project-pin-btn svg{width:17px;height:17px}
-    .project>summary:hover .project-pin-btn,.project>summary:focus-within .project-pin-btn,.project-pin-btn.pinned{opacity:1;pointer-events:auto}
-    .project-pin-btn:focus-visible{opacity:1;pointer-events:auto;outline:2px solid var(--accent);outline-offset:2px}
-    @media(hover:none),(pointer:coarse){.project-pin-btn{opacity:1;pointer-events:auto;width:40px;height:40px;min-height:40px}}
+    #projectPinsDialog{width:min(92vw,460px);margin-block:min(8dvh,64px) auto;max-height:calc(100dvh - min(8dvh,64px) - 16px);padding:14px 20px 10px;overflow:hidden}
+    #projectPinsDialog[open]{display:flex;flex-direction:column}
+    #projectPinsDialog .settings-head{flex:none;gap:8px;margin-bottom:10px}
+    #projectPinsCount{font-size:12px;color:var(--muted);margin-right:auto}
+    #projectPinsClose{background:transparent;border:0;color:var(--accent);font-size:14px;font-weight:600;min-height:44px;padding:0 10px;border-radius:10px}
+    #projectPinsSearch{flex:none;width:100%;min-height:42px;padding:8px 12px;border:1px solid var(--line-strong);background:var(--field-bg);color:var(--ink);border-radius:12px;font-size:16px}
+    #projectPinsList{overflow-y:auto;min-height:0;overscroll-behavior:contain;margin:8px -4px 0;padding:0 4px}
+    .project-pin-row{display:flex;align-items:center;gap:12px;padding:10px 0;min-height:62px;border-bottom:1px solid var(--line)}
+    .project-pin-row[hidden],#projectPinsError:empty{display:none}
+    .project-pin-row:last-child{border:0}
+    .project-pin-info{flex:1;min-width:0}
+    .project-pin-info strong,.project-pin-info small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;font-weight:600}
+    .project-pin-info small{margin-top:3px;color:var(--muted);font-size:12px;font-weight:400}
+    .project-pin-info small:empty{display:none}
+    .project-pin-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-width:86px;min-height:40px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink-2);font-size:13px}
+    .project-pin-btn svg{width:15px;height:15px}
+    .project-pin-btn[aria-pressed=true]{border-color:transparent;background:var(--accent-soft);color:var(--on-accent-soft)}
+    .project-pin-btn[aria-disabled=true]{cursor:progress;opacity:.6}
+    #projectPinsDialog :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    #projectPinsError{margin:8px 0 0;color:var(--danger,#b91c1c);font-size:13px}
+    #projectPinsEmpty{text-align:center;color:var(--muted);font-size:14px;margin:28px 0}
+    @media(hover:hover){#projectPinsClose:hover,.project-pin-btn:hover{background:var(--surface-hover);color:var(--ink)}}
+    @media(pointer:coarse){.project-pin-btn{min-height:44px}}
 
 /* The file viewer is independent of the existing chat tiling workspace. */
 html{--file-pane-size:min(calc(100vw - 80px),clamp(300px,var(--file-pane-w,38vw),65vw))}
@@ -1636,30 +1654,52 @@ html.file-preview-resizing iframe{pointer-events:none}
 #filePreviewDialog:has(.file-image-stage) #filePreviewExpand{display:inline-flex}
 #filePreviewDialog.file-preview-modal-full{width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;inset:0;margin:0;border-radius:0}
 
-    .sidebar-section-heading{display:flex;align-items:center;gap:6px;padding:10px 7px;color:var(--muted);font-size:12px}
-    .sidebar-section-heading>span,.sidebar-section-toggle{flex:1;min-width:0}
-    .sidebar-section-heading button{border:0;background:transparent;color:inherit;padding:5px;font-size:12px;min-height:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .sidebar-section-toggle{text-align:left;font-weight:600}.sidebar-section-empty{font-size:12px;color:var(--muted);padding:0 12px 7px}
-    .project-section-btn{flex:none;border:0;background:transparent;color:var(--muted);padding:3px;width:28px;min-height:28px;font-size:18px;opacity:0;pointer-events:none}
-    .project>summary:hover .project-section-btn,.project>summary:focus-within .project-section-btn{opacity:1;pointer-events:auto}
-    .project-section-label{font-size:10px;color:var(--muted);max-width:65px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    /* Reserve the first line for the project name and actions; source/time never squeeze it to zero. */
-    .project>summary{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto auto;column-gap:4px;row-gap:2px}
-    .project>summary:before{grid-column:1;grid-row:1}
-    .project>summary>.project-name{grid-column:2;grid-row:1}
-    .project>summary>.project-pin-btn{grid-column:3;grid-row:1}
-    .project>summary>.project-section-btn{grid-column:4;grid-row:1}
-    .project>summary>.project-count{grid-column:5;grid-row:1}
-    .project>summary>.project-device{grid-column:2;grid-row:2;max-width:100%}
-    .project>summary>.project-time{grid-column:3/6;grid-row:2;text-align:right}
-    .project>summary>.project-archive{grid-column:3/6;grid-row:2;justify-self:end}
-    .project>summary>.project-section-label{grid-column:2/6;grid-row:3;max-width:100%}
+    /* Compact project tree. Metadata and actions share one line, even on touch screens. */
+    .sidebar-section-heading{display:flex;align-items:center;gap:4px;padding:2px 4px 2px 9px;color:var(--muted);font-size:12px}
+    .projects>.sidebar-section-heading{border-top:1px solid var(--line);margin:6px 3px 2px;padding:5px 0 0 6px}
+    .sidebar-section-heading>span,.sidebar-section-toggle{flex:1;min-width:0;font-weight:600}
+    .sidebar-section-heading button{border:0;border-radius:8px;background:transparent;color:inherit;padding:4px 7px;font-size:12px;min-height:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .sidebar-section-heading .sidebar-section-toggle{text-align:left;padding-left:0;color:var(--ink-2)}
+    .sidebar-section-empty{font-size:12px;color:var(--muted);padding:0 12px 7px}
+    .sidebar-section{margin:2px 0 6px}
+    .project>summary{gap:8px;padding:4px 9px;font-size:14px;color:var(--ink-2)}
+    .project>summary:before{margin:0 5px 0 3px;color:var(--muted)}
+    .project[open]>summary{color:var(--ink)}
+    .project-info{flex:1;min-width:0;line-height:1.4}
+    .project-info .project-name{display:block}
+    .project-section-label{display:block;max-width:100%;color:var(--muted);font-size:11px;font-weight:400;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+    .project-time,.project-count,.projects .thread-time{font-variant-numeric:tabular-nums}
+    .project-section-btn{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;flex:none;border:0;border-radius:8px;background:transparent;color:var(--muted);padding:0;font-size:18px}
+    .project>summary:has(:focus-visible) .project-section-btn{position:static;clip-path:none;width:30px;height:30px}
+    .projects :is(summary,button):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+    .projects .thread{border-radius:10px}
+    .project .thread-item:before{content:"";position:absolute;top:-1px;bottom:-1px;left:-7px;width:1px;background:var(--line)}
+    .project .thread-item .thread{padding:7px 9px;font-size:13px}
+    .projects .thread.active:before{content:"";position:absolute;inset:24% auto 24% 0;width:3px;border-radius:3px;background:var(--accent)}
+    .projects .thread.active .thread-title{font-weight:600}
+    .projects .thread-meta{font-size:11px}
+    .projects .session-list-header{min-height:38px}
+    .projects #runningTasks{margin:4px 0 8px;padding:0}
+    html:not([data-theme="orange"]) #projects #runningTasks{background:transparent;box-shadow:none;border:0;backdrop-filter:none}
+    .projects .thread.executing:after{box-shadow:none;background:color-mix(in srgb,var(--running-dot) 13%,transparent)}
+    .projects #runningTasks .thread{padding:7px 9px;border-radius:10px}
+    .projects #runningTasks .thread-project{font-size:11px}
+    @media(hover:hover){
+      .project>summary:hover .project-section-btn{position:static;clip-path:none;width:30px;height:30px}
+      .project-section-btn:hover,.sidebar-section-heading button:hover{color:var(--ink);background:var(--surface-strong)}
+      .project>summary:hover:has(.project-archive) .project-count,.project>summary:has(.project-archive:focus-visible) .project-count{display:none}
+    }
+    @media(hover:none),(pointer:coarse){
+      .project>summary{min-height:44px;padding:1px 2px 1px 9px;gap:6px}
+      .project>summary .project-section-btn,.project>summary:has(:focus-visible) .project-section-btn{position:static;clip-path:none;width:42px;height:44px}
+      .sidebar-section-heading button,.projects .session-list-toggle,.projects .thread{min-height:44px}
+    }
     #sidebarSectionDialog{max-width:min(420px,calc(100vw - 32px));width:100%;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
     #sidebarSectionDialog form{display:block}#sidebarSectionDialog h2{font-size:18px;margin:0 0 12px}#sidebarSectionDialog label{display:block;font-size:14px}#sidebarSectionDialog label[hidden]{display:none}
     #sidebarSectionDialog input,#sidebarSectionDialog select{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:10px}
     #sidebarSectionHint{font-size:13px;color:var(--muted)}#sidebarSectionError{color:var(--danger,#d55);font-size:13px}
     .sidebar-dialog-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:16px}.sidebar-dialog-actions button{padding:8px 14px}
-    @media(hover:none),(pointer:coarse){.project-section-btn{opacity:1;pointer-events:auto;width:36px;min-height:40px}.sidebar-section-heading button{min-height:40px}}
+
 </style>
 <style>
 #history[data-tool="gemini"]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23838b96%22%20stroke-opacity%3D%22.085%22%20stroke-width%3D%221.45%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%202c1.2%206%204%208.8%2010%2010-6%201.2-8.8%204-10%2010-1.2-6-4-8.8-10-10%206-1.2%208.8-4%2010-10Z%22%2F%3E%3C%2Fsvg%3E")}
@@ -2137,7 +2177,15 @@ SOFTWARE.
   <button type="button" role="menuitem" tabindex="-1" data-pane-action="close" hidden>关闭当前分屏</button>
 </div>
 <div id="projectMenu" class="project-menu hidden" role="menu" aria-label="项目操作"><button id="projectMenuItem" type="button" role="menuitem"></button></div>
+<dialog id="projectPinsDialog" aria-labelledby="projectPinsTitle">
+  <div class="settings-head"><h2 id="projectPinsTitle">项目置顶</h2><span id="projectPinsCount"></span><button id="projectPinsClose" type="button" autofocus>完成</button></div>
+  <input type="search" id="projectPinsSearch" placeholder="搜索项目、路径或设备" aria-label="搜索项目、路径或设备" autocomplete="off">
+  <p id="projectPinsError" role="alert"></p>
+  <div id="projectPinsList"></div>
+  <p id="projectPinsEmpty" role="status" hidden></p>
+</dialog>
 <dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle"><div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="settingsClose" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-body"><button id="accountSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button>
+  <button id="projectPinsSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="projectPinsDialog" aria-labelledby="projectPinsLabel" aria-describedby="projectPinsHint"><span><strong id="projectPinsLabel">项目置顶</strong><small id="projectPinsHint">选择在侧栏顶部优先显示的项目</small></span><span aria-hidden="true">›</span></button>
   <button id="forwardSettings" class="settings-entry" type="button" aria-labelledby="forwardSettingsTitle" aria-describedby="forwardSettingsHint"><span><strong id="forwardSettingsTitle">转发消息</strong><small id="forwardSettingsHint">选择会话和消息，发给其他用户</small></span><span aria-hidden="true">›</span></button>
   <section class="settings-extension" aria-labelledby="extensionsTitle"><h3 id="extensionsTitle">扩展工具</h3><div class="settings-extension-row"><div><strong>飞书 CLI</strong><small>日程、云文档、消息和任务</small></div><button id="feishuSettingsOpen" class="secondary" type="button" aria-label="打开飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog">打开</button></div><label class="settings-extension-toggle"><input id="feishuShortcutToggle" type="checkbox" disabled><span>在侧栏显示飞书入口</span></label><p class="settings-extension-note">默认隐藏；此选项按账号保存在当前浏览器。</p></section>
   <fieldset id="modelDefaults"><legend>网页默认模型</legend><div id="modelDefaultRows"></div><small>按设备保存，作为新建、常规对话和未单独切换模型的会话默认值。对话内手动切换的模型会持续保留，直到再次切换或修改此处默认模型。共享终端可在聊天框左下角切换模型，独立窗口仍用本地设置。</small></fieldset><fieldset class="theme-options"><legend>配色</legend><label class="theme-option"><input type="radio" name="theme" value="gemini-light"><span class="theme-swatch" data-swatch="gemini-light" aria-hidden="true"></span><span>晴空极光</span></label><label class="theme-option"><input type="radio" name="theme" value="gemini-dark"><span class="theme-swatch" data-swatch="gemini-dark" aria-hidden="true"></span><span>猫头鹰</span></label><label class="theme-option"><input type="radio" name="theme" value="classic"><span class="theme-swatch" data-swatch="classic" aria-hidden="true"></span><span>卡皮巴拉</span></label><label class="theme-option"><input type="radio" name="theme" value="orange"><span class="theme-swatch" data-swatch="orange" aria-hidden="true"></span><span>小熊猫</span></label></fieldset><label class="business-mode-row"><input id="businessModeToggle" name="businessMode" type="checkbox"><span><strong>商务版</strong><small>隐藏主题背景插画与装饰元素，保持极简清爽</small></span></label><fieldset id="sendModeOptions" class="running-send-options cli-only"><legend>发送模式</legend><div class="delivery-modes"><label><input type="radio" name="sendMode" value="fast"><span>快速模式<small>点击发送直接执行</small></span></label><label><input type="radio" name="sendMode" value="confirm"><span>确认模式<small>发送前弹窗核对并选择执行方式</small></span></label></div><div id="fastDeliveryOptions" class="fast-sub-options desktop-only hidden"><div class="fast-sub-label">运行中发送方式</div><div class="delivery-modes"><label><input type="radio" name="fastDelivery" value="queue"><span>排队<small>本轮结束后执行</small></span></label><label><input type="radio" name="fastDelivery" value="immediate"><span>立即执行<small>直接发给会话</small></span></label></div></div></fieldset><fieldset id="runningSendOptions" class="running-send-options cli-only"><legend>运行中发送</legend><div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队<small>等这一轮结束后再执行</small></span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入<small>送进正在运行的这一轮，下一步就能看到；Gemini 仍排队</small></span></label></div></fieldset><p class="settings-note">配色与发送偏好随账号同步；商务版显示仅保存在这台设备上。</p><section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
@@ -4731,7 +4779,7 @@ SOFTWARE.
     brand.innerHTML='<svg aria-hidden="true" focusable="false"><use href="#thread-logo-'+provider+'"/></svg>';
     return brand;
   }
-  function threadButton(project,thread,showProject=false,time=activityTime(thread)){
+  function threadButton(project,thread,showProject=!cliBridge(),time=activityTime(thread)){
     const button=document.createElement('button'),name=document.createElement('span'),archived=(thread.title||'').endsWith(archivedSuffix);
     const pinKey=threadPinKey(thread,project),pinned=Boolean(pinKey&&pinnedThreads.has(pinKey));
     button.dataset.sourceMachine=sourceMachineId(project,thread);
@@ -4742,7 +4790,7 @@ SOFTWARE.
     button.setAttribute('aria-description',avatar.title);
     const splitMatch=openPaneTargets().some(target=>target.id===thread.id&&button.dataset.sourceMachine===normalizeSourceMachine(target.machine));
     button.type='button';button.dataset.threadId=thread.id;if(pinKey)button.dataset.pinKey=pinKey;button.className='thread'+(thread.id===selectedThread?.id&&button.dataset.sourceMachine===normalizeSourceMachine(currentMachine)?' active':'')+(splitMatch?' split-active':'')+(isRunning(thread)?' running':'')+(archived?' archived':'')+(pinned?' pinned':'');
-    const cli=cliBridge(),withContext=!cli||showProject&&!thread.plain_chat&&!project?.plain_chat;
+    const cli=cliBridge(),withContext=showProject&&(!cli||!thread.plain_chat&&!project?.plain_chat);
     name.className='thread-name';
     const context=withContext?document.createElement('span'):null;
     if(context){
@@ -4897,9 +4945,10 @@ SOFTWARE.
   };
   function projectSectionButton(project){const b=sectionAction('项目分区：'+project.name,()=>openSectionEditor('move',project));b.className='project-section-btn';b.textContent='⋯';b.title='移动项目到分区';return b}
   function appendSidebarProjects(fragment,listed){
-    const toolbar=document.createElement('div');toolbar.className='sidebar-section-heading';const label=document.createElement('span');label.textContent='Projects';toolbar.append(label,sectionAction('创建分区',()=>openSectionEditor('create')));fragment.append(toolbar);
+    const toolbar=document.createElement('div');toolbar.className='sidebar-section-heading';const label=document.createElement('span');label.textContent='项目';
+    const create=sectionAction('创建分区',()=>openSectionEditor('create'));create.textContent='＋ 分区';toolbar.append(label,create);fragment.append(toolbar);
     const pinned=listed.filter(p=>pinnedProjects.includes(projectArchiveKey(p))),normal=listed.filter(p=>!pinnedProjects.includes(projectArchiveKey(p)));
-    for(const p of pinned){const group=projectGroup(p),s=sidebarState?.sections.find(s=>s.id===sidebarState.projects[sectionProjectKey(p)]);if(s){const badge=document.createElement('span');badge.className='project-section-label';badge.textContent=s.name;badge.title='所属分区：'+s.name;group.querySelector('summary').append(badge)}fragment.append(group)}
+    for(const p of pinned){const group=projectGroup(p),s=sidebarState?.sections.find(s=>s.id===sidebarState.projects[sectionProjectKey(p)]);if(s){const badge=document.createElement('span');badge.className='project-section-label';badge.textContent=s.name;badge.title='所属分区：'+s.name;group.querySelector('.project-info').append(badge)}fragment.append(group)}
     for(const s of sidebarState?.sections||[]){
       const section=document.createElement('section');section.className='sidebar-section';section.dataset.sectionId=s.id;const head=document.createElement('div');head.className='sidebar-section-heading';
       const toggle=sectionAction((s.collapsed?'展开分区：':'收起分区：')+s.name,()=>void mutateSidebar({action:'collapse',section:s.id,collapsed:!s.collapsed}).catch(e=>showArchiveFailure(e.message)));
@@ -4917,17 +4966,69 @@ SOFTWARE.
     for(const [key,pinned] of pendingProjectPin)if(pinned)next.unshift(key);
     const changed=JSON.stringify(next)!==JSON.stringify(pinnedProjects);pinnedProjects=next;return changed;
   }
-  function projectPinButton(project){
-    const key=projectArchiveKey(project),pinned=pinnedProjects.includes(key),button=document.createElement('button');
-    button.type='button';button.className='project-pin-btn'+(pinned?' pinned':'');
-    button.title=pinned?'取消项目置顶':'置顶项目';button.setAttribute('aria-label',button.title+'：'+project.name);
-    button.setAttribute('aria-pressed',pinned?'true':'false');button.innerHTML=pinned?pinIconSvg:pinOutlineSvg;
-    button.onclick=event=>{event.preventDefault();event.stopPropagation();void setProjectPinned(key,!pinnedProjects.includes(key))};
-    return button;
+  function sidebarProjectGroups(){
+    const visible=visibleProjects();
+    return splitProjects(cliMode()?folderProjects(visible):visible);
+  }
+  function filterProjectPins(){
+    const query=$('projectPinsSearch').value.trim().toLowerCase();
+    let shown=0;
+    for(const row of $('projectPinsList').children){
+      row.hidden=!row.dataset.search.includes(query);
+      if(!row.hidden)shown++;
+    }
+    $('projectPinsEmpty').hidden=shown>0;
+    $('projectPinsEmpty').textContent=query?'没有匹配的项目':'当前没有可置顶的项目';
+  }
+  function renderProjectPins({listed,archived}){
+    const list=$('projectPinsList');
+    // Reuse rows so saving a pin or polling for activity never moves the focused control.
+    const rows=new Map(Array.from(list.children,row=>[row.dataset.key,row]));
+    let total=0;
+    for(const project of [...listed,...archived]){
+      const key=projectArchiveKey(project),pinned=pinnedProjects.includes(key);
+      const source=sourceMachineId(project),device=knownSourceMachineLabel(source,project._machineLabel)||source;
+      const detail=[archivedProjects.has(key)?'已归档':'',device,project.root].filter(Boolean).join(' · ');
+      let row=rows.get(key);
+      if(!row){
+        row=document.createElement('div');row.className='project-pin-row';row.dataset.key=key;
+        row.innerHTML='<div class="project-pin-info"><strong></strong><small></small></div><button type="button" class="project-pin-btn"></button>';
+        row.querySelector('button').onclick=()=>void setProjectPinned(key,!pinnedProjects.includes(key));
+        list.append(row);
+      }
+      rows.delete(key);
+      const title=row.querySelector('strong'),description=row.querySelector('small'),button=row.querySelector('button');
+      title.title=title.textContent=project.name;description.title=description.textContent=detail;
+      button.title=pinned?'取消项目置顶':'置顶项目';
+      button.setAttribute('aria-label',button.title+'：'+project.name);
+      button.setAttribute('aria-description',detail);
+      button.setAttribute('aria-disabled',String(pendingProjectPin.has(key)));
+      if(button.getAttribute('aria-pressed')!==String(pinned)){
+        button.setAttribute('aria-pressed',String(pinned));
+        button.innerHTML=pinned?pinIconSvg+'已置顶':pinOutlineSvg+'置顶';
+      }
+      row.dataset.search=(project.name+' '+detail).toLowerCase();
+      if(pinned)total++;
+    }
+    for(const row of rows.values())row.remove();
+    $('projectPinsCount').textContent='已置顶 '+total;
+    filterProjectPins();
+  }
+  $('projectPinsSettings').onclick=()=>{
+    $('projectPinsSearch').value='';$('projectPinsError').textContent='';
+    renderProjectPins(sidebarProjectGroups());$('projectPinsDialog').showModal();
+  };
+  $('projectPinsSearch').oninput=filterProjectPins;
+  $('projectPinsClose').onclick=()=>$('projectPinsDialog').close();
+  $('projectPinsDialog').onclose=()=>$('projectPinsList').replaceChildren();
+  function projectPinError(text){
+    if($('projectPinsDialog').open)$('projectPinsError').textContent=text;
+    else showArchiveFailure(text);
   }
   async function setProjectPinned(key,pinned){
-    if(!accountPreferencesUser){showArchiveFailure('正在确认账号，请稍后再置顶');void syncAccountPreferences();return}
+    if(!accountPreferencesUser){projectPinError('正在确认账号，请稍后再置顶');void syncAccountPreferences();return}
     if(!key||pendingProjectPin.has(key))return;
+    $('projectPinsError').textContent='';
     const before=[...pinnedProjects],user=accountPreferencesUser;
     pendingProjectPin.set(key,pinned);projectPinTurn++;
     pinnedProjects=pinnedProjects.filter(k=>k!==key);if(pinned)pinnedProjects.unshift(key);redrawArchive();
@@ -4939,7 +5040,7 @@ SOFTWARE.
       // Roll back only this key. Concurrent changes to other projects survive.
       pinnedProjects=pinnedProjects.filter(k=>k!==key);
       if(before.includes(key))pinnedProjects.splice(Math.min(before.indexOf(key),pinnedProjects.length),0,key);
-      showArchiveFailure('项目置顶状态尚未保存，请刷新核对后重试');
+      projectPinError('项目置顶状态尚未保存，请刷新核对后重试');
     }else{
       // Other mutation responses can be older snapshots. Keep local ordering
       // for those keys until a new project read after all requests completes.
@@ -4972,7 +5073,8 @@ SOFTWARE.
   // A redraw outside loadProjects() leaves the list fingerprint behind, so the next list redraws as well.
   function redrawArchive(){projectFingerprint='';renderSidebar();syncPinButton()}
   function projectThreadRow(project,thread){
-    const row=document.createElement('div'),button=threadButton(project,thread);
+    // The project heading identifies this folder and device. Keep the source line in flat lists.
+    const row=document.createElement('div'),button=threadButton(project,thread,false);
     const key=threadPinKey(thread,project),pinned=Boolean(key&&pinnedThreads.has(key));
     row.className='thread-item'+(pinned?' pinned':'');row.dataset.threadId=thread.id;if(key)row.dataset.pinKey=key;
     const pinBtn=document.createElement('button');pinBtn.type='button';pinBtn.className='thread-pin-btn';
@@ -5025,13 +5127,16 @@ SOFTWARE.
   }
   function projectGroup(project){
     const group=document.createElement('details'),head=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span'),latest=latestActivity(project);group.className='project';group.dataset.projectId=project.id;group.dataset.archiveKey=projectArchiveKey(project);
-    group.open=sidebarState&&sidebarUser===accountPreferencesUser?sidebarState.open_projects.includes(sectionProjectKey(project)):openProjects.has(project.id);label.className='project-name';label.textContent=project.name;count.className='project-count';count.textContent=String(project.threads.length);head.append(label);
-    if(activeMachineIds().length>1&&project._machineLabel){const dev=document.createElement('span');dev.className='project-device';dev.textContent='· '+project._machineLabel;head.append(dev)}
+    group.open=sidebarState&&sidebarUser===accountPreferencesUser?sidebarState.open_projects.includes(sectionProjectKey(project)):openProjects.has(project.id);
+    label.className='project-name';label.textContent=project.name;count.className='project-count';count.textContent=String(project.threads.length);
+    const info=document.createElement('span');info.className='project-info';label.title=project.name;info.append(label);head.append(info);
+    if(activeMachineIds().length>1){
+      const dev=document.createElement('span');dev.className='project-device';dev.title=dev.textContent=threadMachineLabel(project);info.append(dev);
+    }
     if(latest){const time=document.createElement('span');time.className='project-time';time.dataset.time=String(latest);time.textContent=relativeTime(latest);head.append(time)}
-    head.append(projectPinButton(project));
-    head.append(projectSectionButton(project));
+    head.append(count,projectSectionButton(project));
     if(cliBridge())head.append(archiveButton(project));
-    head.append(count);group.append(head);
+    group.append(head);
     if(group.open)populateProjectGroup(group,project);
     head.addEventListener('click',()=>populateProjectGroup(group,project));// fill before the group opens, so it never shows empty
     let previousOpen=group.open;group.addEventListener('toggle',()=>{if(!group.isConnected||group.open===previousOpen)return;const next=group.open;previousOpen=next;if(next){openProjects.add(project.id);populateProjectGroup(group,project)}else openProjects.delete(project.id);if(sidebarState)void mutateSidebar({action:'project_open',project:sectionProjectKey(project),open:next}).catch(error=>{showArchiveFailure(error.message);redrawArchive()})});
@@ -5104,9 +5209,15 @@ SOFTWARE.
         }else if(all.length)fragment.append(sessionListHeader(null,all.length));
       }
     }
-    const {listed,archived}=query||allSessionsOpen?{listed:[],archived:[]}:splitProjects(cliMode()?folderProjects(visibleProjects()):visibleProjects());
-    if(!query&&!allSessionsOpen)appendSidebarProjects(fragment,listed);
-    if(archived.length)fragment.append(archivedProjectsGroup(archived.map(projectGroup)));
+    const showGroups=!query&&!allSessionsOpen,pinsOpen=$('projectPinsDialog').open;
+    if(showGroups||pinsOpen){
+      const groups=sidebarProjectGroups();
+      if(pinsOpen)renderProjectPins(groups);
+      if(showGroups){
+        appendSidebarProjects(fragment,groups.listed);
+        if(groups.archived.length)fragment.append(archivedProjectsGroup(groups.archived.map(projectGroup)));
+      }
+    }
     if(visibleProjects().length||fragment.childNodes.length)nav.replaceChildren(fragment);
     else nav.textContent=cliMode()?'还没有项目':'没有找到 '+agentName+' 项目';
     nav.scrollTop=prevScroll;
