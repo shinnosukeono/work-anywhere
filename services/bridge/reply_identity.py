@@ -157,7 +157,16 @@ class ReplyIdentityStore:
         try:
             rows = assets.enrich_delivery(thread_id, rows)
         except (OSError, sqlite3.Error, AttachmentError):
-            if attachment_error is None:
+            # Without an independent public-text receipt, a bridge input may
+            # still contain private attachment paths. Do not publish its wire
+            # prompt just because the attachment index is unavailable.
+            unresolved = any(row.get('role') == 'user'
+                             and (row.get('_bridge_delivery') or row.get('_bridge_creation')
+                                  and any(marker in (row.get('text') or '') for marker in (
+                                      '[Work Anywhere 图片附件]', '[用户上传的文件]',
+                                      '<work_anywhere_delivery>')))
+                             and row.get('id') not in known for row in rows)
+            if attachment_error is None or unresolved:
                 raise
             attachment_error()
             # Identity resolution above remains authoritative. Never fake asset bindings.

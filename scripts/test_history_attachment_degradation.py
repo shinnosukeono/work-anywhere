@@ -61,6 +61,17 @@ class HistoryFailureTests(unittest.TestCase):
         self.assertNotIn('private model body', json.dumps(data))
         self.assertNotIn('work_anywhere_delivery', json.dumps(data))
 
+    def test_unverified_created_attachment_prompt_stays_closed_when_index_fails(self):
+        self.fx.turns[0]['items'][0]['content'][0]['text'] = (
+            'original input\n\n[Work Anywhere 图片附件]\nprivate/local/path.png')
+        store = b.asset_store()
+        with patch.object(store, 'enrich_delivery', side_effect=sqlite3.OperationalError('offline')), \
+                patch.object(b, 'asset_store', return_value=store):
+            code, data = self.read()
+        self.assertEqual(code, 503)
+        self.assertNotIn('messages', data)
+        self.assertNotIn('private/local/path.png', json.dumps(data))
+
     def test_native_failure_is_not_reported_as_attachment_failure(self):
         with patch.object(b, 'rpc', side_effect=b.codex_native.CodexRpcError('private startup path')):
             code, data = self.read()
