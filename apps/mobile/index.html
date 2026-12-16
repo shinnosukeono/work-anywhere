@@ -360,9 +360,6 @@
     #activityClose svg,#settingsClose svg{width:18px;height:18px}
     .activity-empty{padding:20px 8px;text-align:center;color:var(--muted);font-size:13px}
     .bubble.assistant{position:relative}
-    .bubble.assistant:has(.copy-message){padding-top:4px}
-    .bubble.assistant:has(.copy-message) .role{min-height:24px;padding-right:36px;margin-bottom:7px}
-    .bubble.assistant:has(.copy-message) .role[hidden]{display:block;visibility:hidden}
     .bubble.assistant.streaming .role{display:flex;align-items:center;gap:6px}
     .bubble.assistant.streaming .role::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok-dot);flex:none;animation:stream-pulse 1.2s ease-in-out infinite}
     .bubble.assistant.streaming .role::after{content:"· 输出中";color:var(--ok);font-weight:500}
@@ -381,9 +378,6 @@
     @keyframes view-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
     @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
     @keyframes stream-pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
-    .copy-message{position:absolute;top:0;right:0;display:grid;place-items:center;width:32px;height:32px;min-height:32px;padding:7px;border:0;border-radius:50%;background:transparent;color:var(--muted)}
-    .copy-message svg{width:18px;height:18px}
-    :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .copy-message:hover{background:var(--surface-hover);color:var(--ink)}
     .provider-switch{display:flex;gap:4px;margin:0 16px 10px;padding:3px;background:var(--seg-track);border-radius:999px}
     .machine-row{display:flex;align-items:center;gap:6px;margin:0 16px 10px}
     .machine-row .machine-switch{flex:1;min-width:0;margin:0}
@@ -416,7 +410,6 @@
     .provider-switch [data-provider="claude"] svg{color:var(--prov-claude)}
     .provider-switch [data-provider="gemini"] svg{color:var(--prov-gemini)}
     .session-search{position:relative;margin:0 16px 8px}
-    .bubble.user .message-actions{display:flex;justify-content:flex-end}
     .message-attachments{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;max-width:100%}.message-asset{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%;overflow-wrap:anywhere}.message-asset img{display:block;max-width:100%;width:auto;height:auto;max-height:360px;object-fit:contain;border-radius:10px;border:1px solid var(--line-strong);background:var(--field-bg)}.message-asset-name,.message-asset-state{font-size:12px;line-height:1.5}.message-asset-state{color:var(--muted)}.message-asset button{align-self:flex-start;min-height:36px}.message-asset a{overflow-wrap:anywhere}
     .image-attachments{display:flex;gap:8px;padding:8px 12px;flex-wrap:wrap}.image-attachment{position:relative}.image-attachment img{width:76px;height:76px;object-fit:cover;border-radius:10px;border:1px solid var(--line-strong);background:var(--field-bg)}.image-attachment button{position:absolute;right:0;top:0;border:0;border-radius:50%;background:#222;color:white;width:24px;height:24px;padding:0}
     .attachment-picker{flex:none}.attachment-picker #attachmentAdd{width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:21px;line-height:1;touch-action:manipulation}.attachment-menu{position:fixed;z-index:200;width:210px;padding:6px;border:1px solid var(--line-strong);border-radius:14px;background:var(--card);box-shadow:0 8px 28px #0003}.attachment-menu button{display:block;width:100%;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;font-size:14px}.attachment-menu button:focus-visible{outline:2px solid var(--accent)}.attachment-menu button:hover{background:var(--field-bg)}.attachment-menu button:disabled{opacity:.55}.attachment-menu small{display:block;padding:0 12px 7px;color:var(--muted);font-size:11px}
@@ -709,8 +702,6 @@ html[data-theme="classic"] .markdown code{border:1px solid rgba(181,133,66,.22)}
 html[data-theme="classic"] .usage-inline .usage-week{color:#a67432}
 html[data-theme="classic"] .model-button{color:#465249}
 html[data-theme="classic"] .session-tools .session-action{color:#566258}
-html[data-theme="classic"] .copy-message{color:#777c6f}
-html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .copy-message:hover,html[data-theme="classic"] :where(body.can-hover) .copy-message:hover{color:#a67432;background:rgba(240,234,220,.78)}
 
 
 
@@ -734,9 +725,6 @@ html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .copy-message:h
 
 .history,#messages,#live{gap:10px}
 .bubble .role{margin-bottom:3px;line-height:20px}
-.bubble.assistant:has(.copy-message){padding-top:0}
-.bubble.assistant:has(.copy-message) .role{min-height:24px;margin-bottom:2px;padding-right:34px;display:flex;align-items:center}
-.bubble.assistant .copy-message{top:0;width:28px;height:24px;min-height:24px;padding:3px 5px}
 .markdown p{margin-bottom:.5em}.markdown>:last-child{margin-bottom:0}
 @media(max-width:700px){.history{padding-top:12px;padding-bottom:12px}}
 @media(pointer:coarse) and (max-height:500px){:where(html.cli-mode:not(.desktop-multi)) .history{padding-top:12px;padding-bottom:12px}}
@@ -745,16 +733,9 @@ html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .copy-message:h
 
 .bubble.assistant{line-height:1.45}
 
-.bubble.turn-end{position:relative;padding-bottom:28px;margin-top:3px}.bubble.turn-end .copy-message{position:absolute;top:auto;bottom:0;right:0;width:28px;height:28px;min-height:28px;padding:5px}.bubble.assistant .role[hidden]{display:none!important}
-
-.bubble.turn-end{padding-bottom:0}
-.bubble.assistant:has(.copy-message) .role{min-height:0;padding-right:0;margin-bottom:3px;line-height:20px}
-.bubble.assistant .copy-message{position:static;display:grid;margin:4px 0 0 auto;width:28px;height:28px;min-height:28px;padding:5px}
-
+.bubble.assistant .role[hidden]{display:none!important}
 .bubble.turn-end{margin-top:4px;margin-bottom:8px}.bubble.turn-end:last-child{margin-bottom:0}
 
-.bubble.assistant:has(.copy-message) .role{display:flex;align-items:center;min-height:24px;padding-right:34px;margin-bottom:2px}
-.bubble.assistant .copy-message{position:absolute;top:0;right:0;bottom:auto;display:grid;margin:0;width:28px;height:24px;min-height:24px;padding:3px 5px}
 
 #messages>.bubble.user+.bubble.assistant,#live>.bubble.user+.bubble.assistant,#messages>.bubble.assistant+.bubble.user,#live>.bubble.assistant+.bubble.user{margin-top:8px}
 
@@ -930,8 +911,6 @@ html[data-theme="orange"] .model-button{color:#575047}
 html[data-theme="orange"]:where(:not(.cli-mode),.desktop-multi) .model-button:hover,html[data-theme="orange"] :where(body.can-hover) .model-button:hover,html[data-theme="orange"]:where(:not(.cli-mode),.desktop-multi) .settings-button:hover,html[data-theme="orange"] :where(body.can-hover) .settings-button:hover{background:#e7e0d6}
 html[data-theme="orange"] .usage-inline .usage-week{color:#80638b}
 html[data-theme="orange"] .session-tools .session-action{color:#6c6156}
-html[data-theme="orange"] .copy-message{color:#8c8175}
-html[data-theme="orange"]:where(:not(.cli-mode),.desktop-multi) .copy-message:hover,html[data-theme="orange"] :where(body.can-hover) .copy-message:hover{color:#aa4d32;background:#eee3d7}
 .theme-swatch[data-swatch="orange"]{--sw-main:#faf8f4;--sw-side:#eeeae3;--sw-bubble:#3d3531;--sw-accent:#c45c36;background:repeating-linear-gradient(90deg,#cf6b40 0 8px,#5e2e1e 8px 12px) top left/100% 4px no-repeat,radial-gradient(circle at 76% 32%,rgba(214,116,66,.28) 0,transparent 46%),linear-gradient(135deg,#fbf6ee 0 54%,#e8d6c4 54% 76%,#c66039 76%)}
 
 /* Compact form footer; empty feedback must not reserve space. */
@@ -1176,7 +1155,6 @@ html[data-theme="orange"] #recentTasks .thread.active{background:#f0d8c8;color:#
   #draftActionsDialog{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;border-radius:24px 24px 0 0;padding:20px 20px max(20px,env(safe-area-inset-bottom))}
 }
 /* Message selection and inbox */
-.bubble.user .copy-message{position:static;display:inline-grid;vertical-align:middle;width:32px;height:32px;min-height:32px;padding:7px;margin:6px 0 0}
 #forwardThreadPicker{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 16px;color:var(--ink-2);font-size:14px}
 #forwardThreadCancel{flex:none;min-height:44px}
 .brand-actions{display:flex;align-items:center;gap:2px;margin-left:auto;flex:none}
@@ -1844,17 +1822,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   #jumpBottom.hidden{transform:translateY(8px)}
   #jumpBottom span{display:none}
   #history .bubble:is(.assistant,.user){font-size:16px;line-height:1.65;overflow-wrap:anywhere}
-  /* Copy sits next to the first line. Attachments and selection still get the full width. */
-  #history .bubble.user{
-    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:4px;
-    max-width:92%;padding:5px 5px 5px 14px;border-radius:18px 6px 18px 18px;line-height:1.5;
-  }
-  .bubble.user>.message-body{grid-column:1;padding:6px 0;text-wrap-style:pretty}
-  .bubble.user>:is(.role,.message-attachments,.forward-select-label){grid-column:1/-1}
-  .bubble.user .copy-message{width:36px;height:36px;margin:0;color:inherit;opacity:.65}
-  #history .copy-message svg{width:16px;height:16px}
-  #history .bubble.assistant>.role{min-height:32px;margin-bottom:3px;font-size:13px;line-height:32px;letter-spacing:0;color:var(--ink-2)}
-  #history .bubble.assistant .copy-message{width:32px;height:32px;padding:8px}
+  #history .bubble.user{max-width:92%;padding:10px 14px;border-radius:18px 6px 18px 18px;line-height:1.5}
+  .bubble.user>.message-body{text-wrap-style:pretty}
+  #history .bubble.assistant>.role{font-size:13px;letter-spacing:0;color:var(--ink-2)}
 
   .message-body.markdown{overflow-wrap:anywhere;line-break:strict;text-wrap-style:pretty}
   .message-body.markdown p{margin-bottom:.75em}
@@ -2820,7 +2790,6 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     const field=document.createElement('textarea'),focus=document.activeElement;field.value=text;field.style.cssText='position:fixed;left:-9999px;top:0';field.setAttribute('readonly','');document.body.append(field);
     try{field.select();field.setSelectionRange(0,text.length);if(!document.execCommand('copy'))throw new Error('copy failed')}finally{field.remove();focus?.focus({preventScroll:true})}
   }
-  const copyIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>',copySuccessIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',copyErrorIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v7m0 3v2"/></svg>';
   let agentName='Codex',workspaceProvider='codex',activeProvider='claude',providerFallback=null,usageData=null;
   // The CLI workspace (claude_bridge.py) shows one tool at a time and remembers it; the desktop workspace (the admin's page) picks
   // several tools and remembers the list. The CLI never reads that list, so a choice made on the desktop page cannot pull it over.
@@ -3176,7 +3145,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     }
     addFileDownloads(body);
   }
-  function bindMessageAction(button,action){
+  function bindForwardSelectionTap(button){
     let press=null;
     const cancel=event=>{
       if(!press||press.id!==event.pointerId)return;
@@ -3196,53 +3165,30 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     button.onpointercancel=cancel;
     button.onclick=event=>{
       const cancelled=event.detail>0&&press?.cancelled;press=null;
-      if(cancelled)event.preventDefault();else return action?.();
+      if(cancelled)event.preventDefault();
     };
   }
-  function attachCopyButton(item){
-    const existing=item.querySelector('.copy-message');
-    if(existing){
-      existing.disabled=!(item._copyText??item._rawText);
-      existing.title=item._copyLabel||'复制最终结论';existing.setAttribute('aria-label',existing.title);return;
-    }
-    const copy=document.createElement('button');copy.type='button';copy.className='copy-message';copy.innerHTML=copyIcon;copy.title=item._copyLabel||'复制最终结论';copy.setAttribute('aria-label',copy.title);
-    copy.disabled=!(item._copyText??item._rawText);
-    bindMessageAction(copy,async()=>{try{const text=item._copyText??item._rawText;if(!text)throw new Error('No reply');await copyReply(text);copy.innerHTML=copySuccessIcon;copy.title='已复制';copy.setAttribute('aria-label','已复制')}catch{copy.title='复制失败，请重试';copy.setAttribute('aria-label','复制失败，请重试');copy.innerHTML=copyErrorIcon}setTimeout(()=>{copy.innerHTML=copyIcon;copy.title=item._copyLabel||'复制最终结论';copy.setAttribute('aria-label',copy.title)},1800)});
-    // Keep action targets above attachments whose late dimensions can expand the card.
-    const attachments=item.querySelector('.message-attachments');
-    const actions=document.createElement('div');actions.className='message-actions';
-    actions.append(copy);item.insertBefore(actions,attachments);
-  }
-  let copyGroupsPending=false;
-  function refreshCopyGroups(){
-    copyGroupsPending=false;
+  let messageGroupsPending=false;
+  function refreshMessageGroups(){
+    messageGroupsPending=false;
     for(const containerId of ['messages','live']){
       const box=$(containerId);if(!box)continue;
-      let group=[];const retained=new Set();
-      const attach=node=>{retained.add(node);attachCopyButton(node)};
-      const flush=()=>{
-        if(!group.length)return;
-        const first=group[0];first._copyText=group.map(node=>node._rawText||'').filter(Boolean).join('\n\n');first._copyLabel='复制这组进度消息';
-        if(first._copyText||first._attachments?.length){attach(first);const label=first.querySelector('.role');if(label){label.hidden=false;label.textContent=agentName}}
-        group=[];
-      };
+      // Commands between progress updates do not start a new group.
+      let first=true;
       for(const node of box.querySelectorAll('.bubble')){
         const role=node.dataset.role,phase=node.dataset.phase||'';
-        delete node._copyText;delete node._copyLabel;
-        if(role==='user'){flush();node._copyLabel='复制我的消息';if((node._rawText||node._attachments?.length)&&!node.classList.contains('streaming'))attach(node);continue}
-        if(phase.startsWith('turn_')){flush();continue}
+        if(role==='user'||phase.startsWith('turn_')||phase==='final_answer'){first=true;continue}
         if(role!=='assistant')continue;
-        if(phase==='commentary'){const label=node.querySelector('.role');if(label&&!node.classList.contains('streaming')){label.hidden=true;label.textContent=''}}
-        if(phase==='final_answer'){
-          flush();if((node._rawText||node._attachments?.length)&&!node.classList.contains('streaming'))attach(node);
-        }else group.push(node);
+        if(first||(phase==='commentary'&&!node.classList.contains('streaming'))){
+          const label=node.querySelector('.role');
+          if(label){label.hidden=!first;label.textContent=first?agentName:''}
+        }
+        first=false;
       }
-      flush();
-      for(const node of box.querySelectorAll('.bubble'))if(!retained.has(node)){node.querySelector('.message-actions')?.remove();node.querySelector('.copy-message')?.remove()}
     }
-    renderForwardSelection();
+    if(forwardSelection)renderForwardSelection();
   }
-  function scheduleCopyGroups(){if(!copyGroupsPending){copyGroupsPending=true;queueMicrotask(refreshCopyGroups)}}
+  function scheduleMessageGroups(){if(!messageGroupsPending){messageGroupsPending=true;queueMicrotask(refreshMessageGroups)}}
   // Resource URLs are made from this message's immutable machine/thread context, never server-supplied paths.
   function sameMessageAssets(a,b){return JSON.stringify(messageAssets(a).map(x=>x.id))===JSON.stringify(messageAssets(b).map(x=>x.id))}
   function messageAssets(assets){
@@ -3347,7 +3293,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(body){if(role==='assistant'&&markdown)renderMarkdownBody(body,shown,streaming);else body.textContent=shown}
     hydrateLocalImages(item);
     if(role==='command'){if(streaming)item.scrollTop=item.scrollHeight;scheduleFoldCommands()}
-    scheduleCopyGroups();
+    scheduleMessageGroups();
     return item;
   }
   function bubble(role,text,parent,id,phase,streaming=false,animate=false,attachments=[]){
@@ -5985,9 +5931,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
         if(!incomingIds.has(prev.dataset.messageId)&&prev._rawText)bubble(bubbleRole(prev.dataset.role||'assistant'),prev._rawText,fragment,prev.dataset.messageId,prev.dataset.phase||'',true,false,prev._attachments);
       }
       // Hide the "load older" button before measuring: on the oldest page it disappears from above what is on screen.
-      // The older page joins the first copy group and its commands fold before the view is put back where the reader was:
+      // The older page joins the first progress group and its commands fold before the view is put back where the reader was:
       // done later, those changes would move what is on screen (Safari has no scroll anchoring).
-      if(older){const anchor=firstVisibleMessage(box,viewport);$('older').classList.toggle('hidden',!data.next_cursor);box.prepend(fragment);refreshCopyGroups();foldCommands();if(anchor?.node.isConnected)viewport.scrollTop+=anchor.node.getBoundingClientRect().top-anchor.top;else viewport.scrollTop=oldTop+viewport.scrollHeight-oldHeight;lastScrollTop=viewport.scrollTop;updateJumpButton()}
+      if(older){const anchor=firstVisibleMessage(box,viewport);$('older').classList.toggle('hidden',!data.next_cursor);box.prepend(fragment);refreshMessageGroups();foldCommands();if(anchor?.node.isConnected)viewport.scrollTop+=anchor.node.getBoundingClientRect().top-anchor.top;else viewport.scrollTop=oldTop+viewport.scrollHeight-oldHeight;lastScrollTop=viewport.scrollTop;updateJumpButton()}
       else{
         box.replaceChildren(fragment);scrollToBottom(false);
         if(deferredItems.length){
@@ -8207,7 +8153,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       if(!label){
         label=document.createElement('label');label.className='forward-select-label';
         const check=document.createElement('input');check.type='checkbox';check.className='forward-select';check.setAttribute('aria-label','选择这条消息转发');
-        bindMessageAction(check);
+        bindForwardSelectionTap(check);
         check.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();check.click()}};
         label.append(check,document.createTextNode('选择此消息'));item.prepend(label);
         check.onchange=()=>{if(!forwardSelection)return;if(check.checked)forwardSelection.keys.add(key);else forwardSelection.keys.delete(key);renderForwardSelection()};

@@ -55,6 +55,8 @@ const fold=(page,id)=>page.locator(`[data-message-id="${id}"]`).getAttribute('da
 
 async function checkSummaries(page,label){
  await open(page,T1);
+ assert.deepEqual(await page.locator('#messages .bubble.assistant > .role').evaluateAll(labels=>labels.map(e=>e.hidden)),[false,true,false],label+': progress shares a label across commands and the final reply has its own');
+ assert.equal(await page.locator('#messages .copy-message,#messages .message-actions').count(),0);
  assert.deepEqual(await heads(page),['运行了 3 条命令','读了 1 个文件 · 改了 1 个文件'],label+': one summary per run');
  for(const id of ['c1','c2','c3','c4','c5','c6']){
   assert.equal(await fold(page,id),'hidden',label+': '+id+' starts folded');

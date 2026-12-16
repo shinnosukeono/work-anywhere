@@ -108,7 +108,7 @@ async function checkSelection(browser,width,desktop=false){
  const {page,state,errors}=await openCodex(browser,width,desktop);
  try{
   assert.equal(await page.locator('.forward-message').count(),0);
-  assert.equal(await page.locator('.copy-message').count(),2);
+  assert.equal(await page.locator('.copy-message,.message-actions').count(),0);
   await startForwarding(page);
   await page.locator('[data-message-id="answer"] .forward-select').check();
   assert.equal(await page.locator('.forward-select').count(),2);
@@ -185,7 +185,6 @@ async function checkPointerRefresh(browser,width){
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();
   messages.push({id:'new-answer',role:'assistant',text:'Background update'});
   await page.evaluate(()=>loadHistory(false,true));
-  await page.evaluate(()=>refreshCopyGroups());
   await page.mouse.up();
   assert.equal(await page.locator('.forward-select:checked').count(),1,'history regrouping between pointer down/up must not swallow the click');
   assert(await page.locator('#forwardSelectionBar').isVisible());
