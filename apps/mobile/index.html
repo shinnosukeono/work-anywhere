@@ -5654,6 +5654,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
           try{localStorage.setItem('workanywhere-workspace-provider',primaryData.provider||'codex');localStorage.setItem('workanywhere-desktop-ui',primaryData.desktop_ui?'1':'')}catch{}
         }
         configureWorkspace(primaryData||{});
+        // A cold page learns desktop multi-device mode from its first response.
+        // Fetch the other selected sources now instead of leaving them pending until a later poll.
+        if(activeMachineIds().some(id=>!ids.includes(id)&&!afterIds.includes(id)))queueSync({projects:true});
         const scopedNext=visibleProjects();
         const fingerprint=JSON.stringify([
           activeMachineIds(),
