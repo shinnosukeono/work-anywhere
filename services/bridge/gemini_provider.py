@@ -5,6 +5,7 @@ import copy
 import forward_delivery
 import forward_export
 import gemini_links
+import session_policy
 import queue_edit
 import current_turn
 import os
@@ -86,6 +87,7 @@ class GeminiProvider:
     def __init__(self):
         self.lock = threading.Condition(threading.RLock())
         self.state = self._load_state()
+        _, self._removed_sessions = session_policy.select_native(self.state)
         self.processes: dict[str, subprocess.Popen] = {}
         self.model_cache = None
         self.model_cache_at = 0.0
@@ -137,7 +139,7 @@ class GeminiProvider:
             if self.started:
                 return
             self.started = True
-            changed = False
+            changed = bool(self._removed_sessions)
             for job in self.state["jobs"].values():
                 if job.get("status") == "running":
                     job.update(
@@ -148,6 +150,7 @@ class GeminiProvider:
                     changed = True
             if changed:
                 self._save()
+                self._removed_sessions.clear()
         try:
             self.refresh_native()
         except Exception:
@@ -251,50 +254,49 @@ class GeminiProvider:
 
     def _discover_native(self) -> list[dict]:
         found: dict[str, dict] = {}
-        for directory in ("antigravity", "antigravity-cli"):
-            base = HOME / ".gemini" / directory
-            db_path = base / "conversation_summaries.db"
-            if not db_path.is_file():
-                continue
-            try:
-                with closing(sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
-                    db.row_factory = sqlite3.Row
-                    for row in db.execute("SELECT * FROM conversation_summaries"):
-                        if row["parent_conversation_id"] or row["nesting_depth"]:
-                            continue
-                        cid = row["conversation_id"]
-                        native = base / "conversations" / (cid + ".db")
-                        if not native.is_file():
-                            continue
-                        raw_uris = row["workspace_uris"] or "[]"
-                        try:
-                            uris = json.loads(raw_uris) if raw_uris.strip().startswith("[") else [raw_uris]
-                        except ValueError:
-                            uris = []
-                        cwd = next((p for u in uris if (p := uri_to_local_path(u))), None)
-                        if not cwd:
-                            chat_root = HOME / ".workanywhere-chat"
-                            chat_root.mkdir(parents=True, exist_ok=True)
-                            cwd = str(chat_root.resolve())
-                        item = {
-                            "id": cid,
-                            "native_id": cid,
-                            "gemini_origin": gemini_links.origin(native, row["source"] if "source" in row.keys() else ""),
-                            "provider": "gemini",
-                            "cwd": cwd,
-                            "title": (row["title"] or "Gemini 会话").strip()[:140],
-                            "updated_at": parse_timestamp(row["last_modified_time"]),
-                            "model": "default",
-                            "resumable": True,
-                            "native_path": str(native),
-                            "archived": False,
-                            "external_active": row["status"] in ("CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_PENDING"),
-                        }
-                        prev = found.get(cid)
-                        if prev is None or prev["updated_at"] < item["updated_at"]:
-                            found[cid] = item
-            except (sqlite3.Error, OSError):
-                continue
+        base = HOME / ".gemini" / gemini_links.CLI
+        db_path = base / "conversation_summaries.db"
+        if not db_path.is_file():
+            return []
+        try:
+            with closing(sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+                db.row_factory = sqlite3.Row
+                for row in db.execute("SELECT * FROM conversation_summaries"):
+                    if row["parent_conversation_id"] or row["nesting_depth"]:
+                        continue
+                    cid = row["conversation_id"]
+                    native = base / "conversations" / (cid + ".db")
+                    if not native.is_file():
+                        continue
+                    raw_uris = row["workspace_uris"] or "[]"
+                    try:
+                        uris = json.loads(raw_uris) if raw_uris.strip().startswith("[") else [raw_uris]
+                    except ValueError:
+                        uris = []
+                    cwd = next((p for u in uris if (p := uri_to_local_path(u))), None)
+                    if not cwd:
+                        chat_root = HOME / ".workanywhere-chat"
+                        chat_root.mkdir(parents=True, exist_ok=True)
+                        cwd = str(chat_root.resolve())
+                    item = {
+                        "id": cid,
+                        "native_id": cid,
+                        "gemini_origin": gemini_links.origin(native, row["source"] if "source" in row.keys() else ""),
+                        "provider": "gemini",
+                        "cwd": cwd,
+                        "title": (row["title"] or "Gemini 会话").strip()[:140],
+                        "updated_at": parse_timestamp(row["last_modified_time"]),
+                        "model": "default",
+                        "resumable": True,
+                        "native_path": str(native),
+                        "archived": False,
+                        "external_active": row["status"] in ("CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_PENDING"),
+                    }
+                    prev = found.get(cid)
+                    if prev is None or prev["updated_at"] < item["updated_at"]:
+                        found[cid] = item
+        except (sqlite3.Error, OSError):
+            pass
         return list(found.values())
 
     def refresh_native(self) -> None:
@@ -303,11 +305,12 @@ class GeminiProvider:
         discovered = self._discover_native()
         with self.lock:
             deleted = set(self.state.get("deleted_threads") or [])
+            discovered, excluded = session_policy.select_native(self.state, discovered)
             by_native = {
                 t.get("native_id", t["id"]): t
                 for t in self.state["threads"].values()
             }
-            changed = False
+            changed = bool(excluded or self._removed_sessions)
             for src in discovered:
                 if src["id"] in deleted or src["native_id"] in deleted:
                     continue
@@ -343,6 +346,7 @@ class GeminiProvider:
                             changed = True
             if changed:
                 self._save()
+                self._removed_sessions.clear()
 
     def _native_monitor(self) -> None:
         while True:

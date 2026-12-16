@@ -71,7 +71,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // syncModelButton keeps #permissionIcon synced when entering localCodex.
  assert.equal(await page.locator('#permissionIcon').isVisible(),true);
- await page.evaluate(()=>{selectedThread.provider='codex';selectedThread.can_queue_codex=true;syncModelButton()});
+ await page.evaluate(()=>{selectedThread.provider='codex';selectedThread.can_queue_codex=true;selectedThread.codex_terminal=true;syncModelButton()});
  assert.equal(await page.locator('#permissionIcon').isVisible(),false,'localCodex hides permission icon');
 
  // Quick Chat shows permission icon/menu and sends the selected default permission.

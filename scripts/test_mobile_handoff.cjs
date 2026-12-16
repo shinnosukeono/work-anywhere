@@ -1,7 +1,6 @@
 const fs=require('fs'),assert=require('assert');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/WindowsApps/OpenAI.Codex_26.1120.6357.0_x64__2p2nqsd0c76g0/app/resources/cua_node/bin/node_modules/playwright');
-// agy cannot resume a Gemini conversation saved by the Antigravity desktop app: the web shows it
-// read-only and "在网页继续" starts a new session in the same project that carries it on.
+// Old bridges may still send a desktop-only record without an origin.
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
@@ -26,26 +25,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  const visible=selector=>page.locator(selector).isVisible();
 
  await page.goto('http://workanywhere.test/');await page.locator('.project summary').click();
- await page.locator('.project').getByRole('button',{name:'Creating MATARIA-GYM Environment Ideas，桌面版',exact:true}).click();
- await page.waitForSelector('[data-message-id="m"]');
- assert.equal(await visible('#handoffNote'),true,'a desktop-app conversation says it cannot be continued in place');
- assert.equal(await page.locator('#send').innerText(),'在网页继续');
-
- // On the CLI workspace "在网页继续" starts the new session straight away, without a confirmation dialog.
- await page.fill('#reply','再采一批新数据');await page.click('#send');
- await page.waitForFunction(()=>document.querySelector('#threadTitle').textContent==='正在接续会话…');
- assert.equal(await page.evaluate(()=>document.querySelector('#confirmDialog').open),false);
- assert.equal(posts.length,1);
- assert.equal(posts[0].path,'/api/codex/projects/'+project+'/threads','it starts a new session in the same project');
- assert.equal(posts[0].body.continue_from,desk);
- assert.equal(posts[0].body.text,'再采一批新数据','only the user\'s words are sent; the bridge adds the context');
- assert.equal(posts[0].body.mode,'immediate');
- assert.equal(await page.inputValue('#reply'),'');
-
+ assert.equal(await page.evaluate(id=>!!findThread(id),desk),false);
+ assert.equal(await page.locator('#importFullContinuation').count(),0);
  await page.locator('.project').getByRole('button',{name:'目标为 AGI',exact:true}).click();
  await page.waitForSelector('[data-message-id="m"]');
  assert.equal(await visible('#handoffNote'),false,'a CLI conversation is replied to in place');
  assert.equal(await page.locator('#send').innerText(),'发送');
+ await page.fill('#reply','再采一批新数据');await page.click('#send');
+ await page.waitForFunction(()=>!document.querySelector('#reply').value);
+ assert.equal(posts.length,1);
+ assert.equal(posts[0].path,'/api/codex/threads/'+cli+'/turns');
+ assert.equal(posts[0].body.text,'再采一批新数据');
+ assert(!('continue_from' in posts[0].body));
+ assert(!('gemini_original' in posts[0].body));
  assert.deepEqual(errors,[]);
+ console.log('PASS old desktop rows hidden and Gemini replies use CLI session ID');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exit(1)});

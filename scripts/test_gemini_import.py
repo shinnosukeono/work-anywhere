@@ -4,11 +4,13 @@ import json
 from pathlib import Path
 import shutil
 import sqlite3
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'services/bridge'))
 spec = importlib.util.spec_from_file_location('gemini_import_test', ROOT / 'services/bridge/gemini_import.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -39,6 +41,7 @@ class ImportTests(unittest.TestCase):
         for table in ('steps', 'gen_metadata', 'executor_metadata'):
             self.db.execute('CREATE TABLE ' + table + ' (idx INTEGER PRIMARY KEY, data BLOB)')
             self.db.executemany('INSERT INTO ' + table + ' VALUES (?,?)', [(0, b'original user and tool arguments'), (1, b'full native context\x00\xff')])
+        self.db.execute('UPDATE gen_metadata SET data=? WHERE idx=0', (b'CORTEX_TRAJECTORY_SOURCE_GEMINI_APP',))
         self.db.execute('CREATE TABLE trajectory_metadata_blob (id TEXT, data BLOB)')
         self.db.commit()  # committed pages stay in WAL while this connection is open
         logs = self.source / 'brain' / SOURCE / '.system_generated/logs'
@@ -66,6 +69,14 @@ class ImportTests(unittest.TestCase):
             def close(self):
                 pass
         self.fake = FakeACP
+
+    def test_stale_plugin_import_is_rejected_before_acp(self):
+        self.db.execute('UPDATE gen_metadata SET data=? WHERE idx=0', (b'CORTEX_TRAJECTORY_SOURCE_VSCODE',))
+        self.db.commit()
+        with patch.object(module, 'ACP') as acp, self.assertRaisesRegex(RuntimeError, 'VS Code'):
+            with module.prepare('agy', self.item, self.home, 'web-id'):
+                self.fail()
+        acp.assert_not_called()
 
     def test_wal_context_and_tool_history_survive_import_without_changing_source(self):
         original = self.db.execute('SELECT * FROM steps').fetchall()

@@ -68,6 +68,18 @@ class QueueTests(unittest.TestCase):
         bridge.restore_queue()
         self.assertNotIn(JOB, bridge.JOBS)
 
+    def test_restore_purges_plugin_job_but_keeps_cli_queue(self):
+        other_job = 'c' * 32
+        self.seed(other_job, OTHER)
+        bridge.JOBS.clear()
+        rows = [{'id': THREAD, 'source': 'vscode', 'originator': 'codex_vscode'},
+                {'id': OTHER, 'source': 'cli'}]
+        with patch.object(bridge, 'THREAD_METADATA_READER', return_value=rows), patch.object(bridge.threading, 'Thread'):
+            bridge.restore_queue()
+        self.assertEqual(set(bridge.JOBS), {other_job})
+        self.assertFalse((bridge.QUEUE_DIR / (JOB + '.json')).exists())
+        self.assertTrue((bridge.QUEUE_DIR / (other_job + '.json')).exists())
+
     def test_started_unknown_and_unauthorized_requests(self):
         bridge.JOBS[JOB]['status'] = 'running'
         self.assertEqual(self.post()[0], 409)
@@ -102,6 +114,17 @@ class QueueTests(unittest.TestCase):
             bridge.queue_worker(THREAD)
         send.assert_not_called()
         self.assertFalse(bridge.QUEUE_WORKERS)
+
+    def test_restored_queue_never_delivers_to_a_filtered_thread(self):
+        fake_db = SimpleNamespace(execute=lambda *args: SimpleNamespace(fetchone=lambda: ('turn', 'completed', 123)), close=lambda: None)
+        status = SimpleNamespace(stdout=json.dumps({'threads': [{'id': THREAD, 'status': 'idle'}]}).encode())
+        with patch.object(bridge.sqlite3, 'connect', return_value=fake_db), \
+             patch.object(bridge.subprocess, 'run', return_value=status), \
+             patch.object(bridge, 'visible_thread', return_value=None), \
+             patch.object(bridge, 'run_turn') as send:
+            bridge.queue_worker(THREAD)
+        send.assert_not_called()
+        self.assertTrue((bridge.QUEUE_DIR / (JOB + '.json')).exists())
 
     def test_refreshed_history_exposes_only_waiting_jobs_for_target_thread(self):
         self.seed('b' * 32, OTHER)

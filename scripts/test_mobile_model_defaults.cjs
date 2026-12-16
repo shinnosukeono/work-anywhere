@@ -112,7 +112,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
      return [selected,Array.from(select.options,o=>o.value)];
     }),[['codex-b','codex-b','codex-a'],['codex-a','codex-b']]);
     const local=await page.evaluate(()=>{
-     selectedThread.can_queue_codex=true;refreshModelPicker();
+     selectedThread.can_queue_codex=true;selectedThread.codex_terminal=true;refreshModelPicker();
      const body=JSON.parse(submitBody('queue',{kind:'reply',text:'demo',localCodex:true,threadId:selectedThread.id}));
      selectedThread.can_queue_codex=false;refreshModelPicker();return body;
     });

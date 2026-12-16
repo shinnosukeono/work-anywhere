@@ -11,7 +11,7 @@
 
 - **Python**：使用 uv 安装的 3.13，路径 `~/.local/share/uv/python/cpython-3.13-linux-x86_64-gnu/bin/python3.13`，Python 补丁版本升级后路径不变。系统自带 Python 3.8 没有 `Path.is_relative_to`，不能运行桥接。
 - **Claude**：`~/.npm-global/bin/claude`（2.1.337），用 `npm install -g --prefix ~/.npm-global` 安装，没有改 npm 全局设置。沿用 218 上已有的 Claude 登录。218 登录的组织与 217 不同，两台机器的额度会分开显示。
-- **Codex**：与 217 一样，自动使用 VS Code 扩展附带的 CLI。
+- **Codex**：升级桥接前先准备[独立 CLI](CODEX-SHARED-SETTINGS.md)，保留原账号的历史。
 - **Gemini**：`~/.gemini/bin/agy`。218 上的 CLI 最初没有登录，2026-12-05 已在终端运行 `~/.gemini/bin/agy` 完成登录并重启桥接。如果以后 `agy usage --json` 又返回 “Please sign in”，需要重新登录。
 - **默认项目**：主目录 `/home/jghuang`。218 上最近的 Claude 会话就在这里，其他项目从已有会话中自动导入。如需更换，修改配置中的 `project_root` 后重启服务。
 

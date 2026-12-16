@@ -14,6 +14,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     const histories = {
       [tid(1)]: [{id: 'p1', role: 'user', text: '主屏问题'}, {id: 'p2', role: 'assistant', text: '主屏回复内容'}],
       [tid(2)]: [{id: 's1', role: 'user', text: '副屏问题'}, {id: 's2', role: 'assistant', text: '副屏对照回复'}],
+      [tid(4)]: [{id:'fourth',role:'assistant',text:'第四会话内容'}],
       [tid(3)]: [{id: 't1', role: 'user', text: '第三会话'}, {id: 't2', role: 'assistant', text: '第三会话内容'}],
     };
 
@@ -36,6 +37,10 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         const path = url.pathname;
         if (path === '/') return route.fulfill({contentType: 'text/html', body: html});
         if (path === '/assets/markdown-it.min.js') return route.fulfill({contentType: 'application/javascript', body: md});
+        if (/^\/assets\/[\w.-]+\.(png|jpg)$/.test(path)) {
+          const asset='apps/mobile'+path;
+          if(fs.existsSync(asset))return route.fulfill({contentType:path.endsWith('.png')?'image/png':'image/jpeg',body:fs.readFileSync(asset)});
+        }
         if (path === '/api/health') return route.fulfill({json: {ok: true, user: 'alice'}});
         if (path === '/api/preferences') return route.fulfill({json: {user: 'alice', revision: 1, settings: {theme: 'gemini-light', sendMode, runningSend: 'queued', fastDelivery: 'queue'}}});
         if (path === '/api/machines') return route.fulfill({json: {machines: [{id: '217', label: 'dev-217'}]}});
@@ -54,6 +59,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
               threads: [
                 {id: tid(1), title: 'Primary thread', provider: 'codex', model: 'gpt-5.4', status: {type: 'idle'}, runtime_phase: 'idle', updated_at: now - 10},
                 {id: tid(2), title: 'Secondary thread', provider: 'codex', model: 'gpt-5.4', status: {type: 'idle'}, runtime_phase: 'idle', updated_at: now - 60},
+                {id:tid(4),title:'Fourth thread',provider:'codex',model:'gpt-5.4',status:{type:'idle'},runtime_phase:'idle',updated_at:now-180},
                 {id: tid(3), title: 'Third thread', provider: 'codex', model: 'gpt-5.4', status: {type: 'idle'}, runtime_phase: 'idle', updated_at: now - 120},
               ],
             }],
@@ -179,6 +185,13 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await right.locator('#messages [data-message-id="s2"]').waitFor({state:'visible'});
       assert.equal(await right.locator('#threadTitle').innerText(),'Secondary thread');
       assert.equal(await right.locator('.skeleton-list').count(),0);
+      await right.locator('#messages [data-message-id="s2"]').click();
+      await page.click('#settingsButton');
+      await page.click('#forwardSettings');
+      await right.locator('[data-message-id="s2"] .forward-select').check();
+      assert(await right.locator('#forwardSelectionNext').isEnabled());
+      assert(!await page.locator('#forwardSelectionBar').isVisible());
+      await right.locator('#forwardSelectionCancel').click();
       await right.locator('#modelButton').click();
       await right.locator('#modelMenu').waitFor({state:'visible'});
       await page.keyboard.press('Escape');
@@ -250,7 +263,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await third.click({button:'right'});
       await page.click('#projectMenuSplit');
       await right.locator('#messages [data-message-id="t2"]').waitFor({state:'visible'});
-      await right.locator('#splitPromote').click();
+      await right.locator('#paneSplit').click();
+      await right.locator('[data-pane-action="promote"]').click();
       await page.waitForFunction(()=>!splitOpen);
       assert.equal(await page.locator('#threadTitle').innerText(),'Third thread');
       await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click({modifiers:['Alt']});
@@ -285,7 +299,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.waitForFunction(()=>!desktopSplit());
       assert.equal(await page.locator('#splitWindow').count(),1,'pending send must not be aborted');
       resume();pauseSend=null;
-      await page.locator('#splitWindow').waitFor({state:'detached'});
+      await content().waitForFunction(()=>!directBusy);
+      assert(!sendingFrame.isDetached(),'narrow view keeps the live conversation mounted');
       assert(!await page.locator('#splitToggle').isVisible());
       await page.setViewportSize({width:1280,height:800});
       await right.locator('#messages [data-message-id="s2"]').waitFor({state:'visible'});
@@ -317,8 +332,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         assert.equal(await bar.getAttribute('aria-orientation'),'horizontal');
         assert.equal(top.x,bottom.x);
         assert.equal(top.width,bottom.width);
-        assert.equal(top.y,0);
-        assert.equal(sep.y,top.height);
+        assert.equal(top.y,(await page.locator('.pane-tabs').boundingBox()).height);
+        assert.equal(sep.y,top.y+top.height);
         assert.equal(sep.width,top.width);
         assert.equal(bottom.y,sep.y+sep.height);
         assert(Math.abs(bottom.y+bottom.height-page.viewportSize().height)<0.1);
@@ -380,7 +395,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.setViewportSize({width:1440,height:900});
       await bar.press('ArrowDown');const saved=await checkRows(true);
       await page.reload();await ready();
-      assert(Math.abs(await checkRows()-saved)<2);
+      assert(Math.abs(await checkRows(true)-saved)<2);
       await child.locator('#splitClose').click();
       assert.equal((await main.boundingBox()).height,900);
       await chooseLayout(page,'rows');await ready();
@@ -419,7 +434,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await pick(2).click({modifiers:['Alt']});
       await right.locator('#messages [data-message-id="s2"]').waitFor();
       assert.equal(await right.locator('#reply').inputValue(),'new B');
-      await right.locator('#splitPromote').click();
+      await right.locator('#paneSplit').click();
+      await right.locator('[data-pane-action="promote"]').click();
       await page.waitForFunction(()=>!splitOpen);
       assert.equal(await page.inputValue('#reply'),'new B');
       await chooseLayout(page,'columns');
@@ -491,6 +507,197 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       assert.equal(turnsPosted.length,start+1);
       assert.deepEqual(errors,[]);
       await ctx.close();
+    }
+
+    // Every layout operation is reachable with mouse clicks and visible text.
+    {
+      const {ctx,page,errors}=await openPage({width:1440,height:1000});
+      const group=page.locator('#projects details.project').first();
+      await group.locator('> summary').click();
+      await group.locator('.thread[data-thread-id="'+tid(1)+'"]').click();
+      await page.fill('#reply','GUI primary draft');
+      await chooseLayout(page,'columns');
+      const toolbar=page.getByRole('group',{name:'分屏操作'});
+      assert(await toolbar.isVisible());
+      assert.deepEqual(await toolbar.locator('button').allTextContents(),['右侧拆分','下方拆分','换方向','放大','交换','均分','关闭窗格','退出分屏']);
+      assert(await page.locator('#splitToggle span').isVisible(),'split button keeps its text label');
+      await page.locator('#splitEmptyPicks .split-pick',{hasText:'Secondary thread'}).click();
+      const second=page.frameLocator('#splitWindow');
+      await second.locator('#reply').fill('GUI secondary draft');
+      const frame=await (await page.locator('#splitWindow').elementHandle()).contentFrame();
+      await toolbar.getByRole('button',{name:'向下拆分当前窗格',exact:true}).click();
+      const thirdPane=page.locator('.tile-pane:not(#primaryPane):not(#splitPane)');
+      await thirdPane.locator('.split-pick',{hasText:'Third thread'}).click();
+      const third=await (await thirdPane.locator('iframe').elementHandle()).contentFrame();
+      await third.locator('#reply').fill('GUI third draft');
+      const before=await thirdPane.boundingBox();
+      await toolbar.getByRole('button',{name:'放大当前窗格',exact:true}).click();
+      assert.equal(await page.locator('.tile-pane:visible').count(),1);
+      await toolbar.getByRole('button',{name:'还原布局',exact:true}).click();
+      assert.equal(await page.locator('.tile-pane:visible').count(),3);
+      await toolbar.getByRole('button',{name:'交换相邻窗格',exact:true}).click();
+      assert((await thirdPane.boundingBox()).y<before.y);
+      await toolbar.getByRole('button',{name:'均分所有窗格',exact:true}).click();
+      assert(!frame.isDetached()&&!third.isDetached());
+      await page.locator('.pane-tab-row .pane-tab').first().click();
+      assert.equal(await page.evaluate(()=>activePane),'primary');
+      await toolbar.getByRole('button',{name:'切换当前区域的分屏方向',exact:true}).click();
+      assert.equal(await page.locator('#splitResizer').getAttribute('aria-orientation'),'horizontal');
+      await toolbar.getByRole('button',{name:'切换当前区域的分屏方向',exact:true}).click();
+      await page.setViewportSize({width:915,height:768});
+      for(const button of await toolbar.locator('button').all()){
+        const rect=await button.boundingBox();assert(rect.x>=0&&rect.x+rect.width<=915,'toolbar button is visible without horizontal scrolling');
+      }
+      if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/gui-buttons-915.png',animations:'disabled'});
+      await page.setViewportSize({width:1440,height:1000});
+      for(const theme of ['gemini-light','gemini-dark']){
+        await page.evaluate(theme=>applyTheme(theme),theme);
+        if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/gui-buttons-'+theme+'.png',animations:'disabled'});
+      }
+      await page.locator('.pane-tab-row .pane-tab').filter({hasText:'Third thread'}).click();
+      await toolbar.getByRole('button',{name:'关闭当前窗格',exact:true}).click();
+      assert(third.isDetached());assert(!frame.isDetached());
+      assert.equal(await page.inputValue('#reply'),'GUI primary draft');
+      assert.equal(await second.locator('#reply').inputValue(),'GUI secondary draft');
+      await toolbar.getByRole('button',{name:'退出分屏',exact:true}).click();
+      assert(!await toolbar.isVisible());assert.equal(await page.locator('.pane-window').count(),0);
+      assert.deepEqual(errors,[]);await ctx.close();
+    }
+
+    // A mixed tree keeps each conversation alive while splitting, resizing,
+    // zooming, swapping, restoring and removing neighboring leaves.
+    {
+      const {ctx,page,errors}=await openPage({width:1600,height:1100});
+      const group=page.locator('#projects details.project').first();
+      await group.locator('> summary').click();
+      const pick=n=>group.locator('.thread[data-thread-id="'+tid(n)+'"]');
+      await pick(1).click();await page.fill('#reply','draft primary');
+      await pick(2).click({modifiers:['Alt']});
+      const right=page.frameLocator('#splitWindow');
+      await right.locator('#reply').fill('draft second');
+      const secondFrame=await (await page.locator('#splitWindow').elementHandle()).contentFrame();
+      async function childAction(child,action){await child.locator('#paneSplit').click();await child.locator('[data-pane-action="'+action+'"]').click()}
+      await childAction(right,'add-rows');
+      const thirdPane=page.locator('.tile-pane:not(#primaryPane):not(#splitPane)');
+      await thirdPane.locator('.split-pick',{hasText:'Third thread'}).click();
+      const thirdHandle=await thirdPane.locator('iframe').elementHandle(),thirdFrame=await thirdHandle.contentFrame();
+      await thirdFrame.locator('#messages [data-message-id="t2"]').waitFor();
+      await thirdFrame.locator('#reply').fill('draft third');
+      await page.click('#settingsButton');
+      await page.click('#forwardSettings');
+      await thirdFrame.locator('[data-message-id="t2"] .forward-select').check();
+      assert(await thirdFrame.locator('#forwardSelectionNext').isEnabled());
+      assert(!await right.locator('#forwardSelectionBar').isVisible());
+      assert(!await page.locator('#forwardSelectionBar').isVisible());
+      await thirdFrame.locator('#forwardSelectionCancel').click();
+      assert.equal(await thirdFrame.locator('#reply').inputValue(),'draft third');
+      const primary=await page.locator('#primaryPane').boundingBox(),second=await page.locator('#splitPane').boundingBox(),third=await thirdPane.boundingBox();
+      assert.equal(second.x,third.x);assert.equal(second.width,third.width);assert(second.y<third.y);assert(primary.x<second.x);
+      assert(Math.abs(primary.height-second.height-third.height-6)<1);
+      assert.equal(await page.locator('.tile-resizer:visible').count(),2);
+      const divider=page.locator('.tile-resizer[data-axis="rows"]');
+      const bar=await divider.boundingBox();
+      await page.mouse.move(bar.x+50,bar.y+3);await page.mouse.down();await page.mouse.move(bar.x+50,bar.y+63);await page.mouse.up();
+      assert((await page.locator('#splitPane').boundingBox()).height>second.height+40);
+      assert.equal((await page.locator('#primaryPane').boundingBox()).width,primary.width);
+      await childAction(thirdFrame,'zoom');
+      assert.equal(await page.locator('.tile-pane:visible').count(),1);
+      assert(!secondFrame.isDetached()&&!thirdFrame.isDetached());
+      await page.getByRole('button',{name:'还原布局',exact:true}).click();
+      assert.equal(await page.locator('.tile-pane:visible').count(),3);
+      await thirdFrame.locator('#splitSwap').click();
+      assert((await thirdPane.boundingBox()).y<(await page.locator('#splitPane').boundingBox()).y);
+      assert.equal(await right.locator('#reply').inputValue(),'draft second');
+      assert.equal(await thirdFrame.locator('#reply').inputValue(),'draft third');
+      await page.locator('#reply').press('Control+Alt+ArrowRight');
+      assert.notEqual(await page.evaluate(()=>activePane),'primary');
+      const beforeZoom=turnsPosted.length;
+      await thirdFrame.locator('#reply').press('Control+Alt+Enter');
+      assert.equal(turnsPosted.length,beforeZoom,'zoom shortcut must never send a draft');
+      assert.equal(await page.locator('.tile-pane:visible').count(),1);
+      await thirdFrame.locator('#reply').press('Control+Alt+Enter');
+      assert.equal(await page.locator('.tile-pane:visible').count(),3);
+      // Add a fourth pane to the left branch, then send only from that pane.
+      await page.locator('#reply').click();
+      await page.locator('#splitToggle').click();await page.locator('#splitMenu [data-pane-action="add-rows"]').click();
+      const fourthPane=page.locator('.tile-pane:not(#primaryPane):not(#splitPane)').last();
+      await fourthPane.locator('.split-pick',{hasText:'Fourth thread'}).click();
+      const fourthFrame=await (await fourthPane.locator('iframe').elementHandle()).contentFrame();
+      await fourthFrame.locator('#reply').fill('only fourth');
+      const sentBefore=turnsPosted.length;let resume;
+      pauseSend=new Promise(r=>resume=r);
+      await fourthFrame.locator('#send').click();await fourthFrame.waitForFunction(()=>directBusy);
+      await fourthFrame.locator('#splitClose').click();
+      assert(!fourthFrame.isDetached(),'closing must not interrupt an accepted or pending send');
+      resume();pauseSend=null;await fourthFrame.waitForFunction(()=>!directBusy);
+      assert.equal(turnsPosted.length,sentBefore+1);assert.equal(turnsPosted.at(-1).threadId,tid(4));
+      assert.equal(await page.inputValue('#reply'),'draft primary');
+      assert.equal(await right.locator('#reply').inputValue(),'draft second');
+      assert.equal(await thirdFrame.locator('#reply').inputValue(),'draft third');
+      await fourthFrame.locator('#reply').fill('fourth remains');
+      // A narrow window shows one usable pane, then restores the same frames.
+      await page.setViewportSize({width:950,height:530});
+      await page.waitForFunction(()=>autoPaneZoom);
+      assert.equal(await page.locator('.tile-pane:visible').count(),1);
+      assert.equal(await page.locator('.pane-tabs button[aria-pressed]').count(),4);
+      await page.setViewportSize({width:1600,height:1100});
+      await page.waitForFunction(()=>!autoPaneZoom);
+      assert.equal(await page.locator('.tile-pane:visible').count(),4);
+      assert(!secondFrame.isDetached()&&!thirdFrame.isDetached()&&!fourthFrame.isDetached());
+      assert.equal(await fourthFrame.locator('#reply').inputValue(),'fourth remains');
+      if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/nested-four.png',animations:'disabled'});
+      for(const theme of ['gemini-dark','classic','orange']){
+        await page.evaluate(theme=>applyTheme(theme),theme);
+        for(const frame of [secondFrame,thirdFrame,fourthFrame])await frame.evaluate(theme=>applyTheme(theme),theme);
+        for(const frame of [page,secondFrame,thirdFrame,fourthFrame]){
+          const send=await frame.locator('#send').boundingBox();assert(send&&send.width>0&&send.height>0);
+        }
+        if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/nested-'+theme+'.png',animations:'disabled'});
+      }
+      // Closing the primary leaf expands its sibling without reloading it.
+      await page.locator('#reply').click();await page.locator('#splitToggle').click();await page.locator('#splitMenu [data-pane-action="close"]').click();
+      assert(!await page.locator('#primaryPane').isVisible());assert(!fourthFrame.isDetached());
+      assert.equal(await fourthFrame.locator('#reply').inputValue(),'fourth remains');
+      assert.equal(await page.locator('.tile-pane:visible').count(),3);
+      await page.setViewportSize({width:390,height:844});
+      await page.locator('#primaryPane').waitFor({state:'visible'});
+      assert(await page.locator('#primaryPane').isVisible(),'mobile still has a chat after closing the desktop primary pane');
+      assert(!fourthFrame.isDetached());
+      await page.setViewportSize({width:1600,height:1100});
+      await page.waitForFunction(()=>desktopSplit());
+      const saved=await page.evaluate(()=>JSON.stringify(paneTree));
+      await page.evaluate(()=>{for(const key of Object.keys(localStorage))if(key.includes('workanywhere-swr-'))localStorage.removeItem(key)});
+      await page.reload();
+      await page.waitForFunction(()=>paneRecords.size===4&&[...paneRecords.values()].filter(p=>p.client).length===3);
+      await page.waitForFunction(()=>document.querySelectorAll('.tile-pane.connected').length===3);
+      assert.equal(await page.evaluate(()=>JSON.stringify(paneTree)),saved);
+      assert(!await page.locator('#primaryPane').isVisible());
+      assert.equal(await page.locator('.pane-window').count(),3);
+      await page.evaluate(async id=>{const entry=findThread(id);await openThread(entry.project,entry.thread)},tid(1));
+      assert(await page.locator('#primaryPane').isVisible(),'global navigation reuses a visible slot after the original primary was closed');
+      assert.equal(await page.locator('.tile-pane:visible').count(),3);
+      assert.deepEqual(errors,[]);await ctx.close();
+    }
+
+    // Six leaves are allowed, and oversized/cross-account saved trees are ignored.
+    {
+      const {ctx,page,errors}=await openPage({width:2400,height:1800});
+      await chooseLayout(page,'columns');
+      await page.evaluate(()=>{setActivePane('primary');splitActivePane('rows');setActivePane('split');splitActivePane('rows');setActivePane('primary');splitActivePane('rows');setActivePane('split');splitActivePane('rows')});
+      assert.equal(await page.locator('.tile-pane:visible').count(),6);
+      await page.locator('#splitToggle').click();
+      assert(await page.locator('#splitMenu [data-pane-action="add-rows"]').isDisabled());
+      await page.keyboard.press('Escape');
+      await page.evaluate(()=>splitActivePane('rows'));
+      assert.equal(await page.locator('.tile-pane:visible').count(),6);
+      await page.evaluate(()=>{
+        const saved=JSON.parse(sessionStorage.getItem('workanywhere-pane-layout'));saved.user='another-user';
+        saved.targets.split={id:'private-session',machine:'private-device',user:'another-user'};
+        sessionStorage.setItem('workanywhere-pane-layout',JSON.stringify(saved));
+      });
+      await page.reload();await page.waitForSelector('details.project');
+      assert.equal(await page.locator('.pane-window').count(),0);
+      assert.deepEqual(errors,[]);await ctx.close();
     }
 
     // Mobile starts in single-pane mode even if a desktop split is saved. Opening a chat never exposes a split control.
@@ -567,7 +774,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       assert.deepEqual(errors,[]);
       await ctx.close();
     }
-    console.log('PASS: sidebar collapse/resize + desktop dual-pane split screen + mobile isolation');
+    console.log('PASS: nested 2–6 panes, independent sends/drafts, resize/swap/zoom/restore, shortcuts, account/device isolation, four themes and mobile fallback');
   } finally {
     await browser.close();
   }

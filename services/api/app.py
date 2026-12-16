@@ -471,7 +471,7 @@ class Handler(FeishuMixin, PreferenceMixin, PlanMixin, SuperAgentMixin, TeamShar
                 continue
             raw_threads = proj.get("threads") if isinstance(proj.get("threads"), list) else []
             # Only the owner can resume in a terminal or submit under local Codex settings.
-            my_threads = [{k: v for k, v in t.items() if k not in ("cli_resume", "can_queue_codex", "codex_local_state", "can_check_codex_settings")}
+            my_threads = [{k: v for k, v in t.items() if k not in ("cli_resume", "can_queue_codex", "codex_terminal", "codex_local_state", "can_check_codex_settings")}
                           for t in raw_threads if isinstance(t, dict) and t.get("id") in owned]
             if is_guest_sandbox_project(proj.get("name", ""), sandbox):
                 entry = {

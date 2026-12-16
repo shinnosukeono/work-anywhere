@@ -1,4 +1,5 @@
 // Current page, visible session opening; controlled EventSource/account/epoch boundaries.
+const {startForwarding}=require('./forward_selection_helper.cjs');
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const tid='11111111-1111-4111-a111-111111111111';
@@ -19,7 +20,7 @@ const tid='11111111-1111-4111-a111-111111111111';
   });
   try{
    await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>accountPreferencesUser==='alice');await page.locator('.thread:visible').filter({hasText:'Event context'}).first().click();
-   await page.getByText('alice PRIVATE HISTORY',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#messages img')?.naturalWidth===1);await page.locator('.forward-message').first().click();assert.equal(await page.locator('#forwardSelectionBar').isVisible(),true);await page.locator('#reply').fill('keep unsent text');await page.evaluate(()=>window.priorEventStream=eventStream);
+   await page.getByText('alice PRIVATE HISTORY',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('#messages img')?.naturalWidth===1);await startForwarding(page);await page.locator('.forward-select').first().check();assert.equal(await page.locator('#forwardSelectionBar').isVisible(),true);await page.locator('#reply').fill('keep unsent text');await page.evaluate(()=>window.priorEventStream=eventStream);
    await page.waitForFunction(()=>!historyBusy);holdHistory=true;await page.evaluate(()=>{prefetchCache.clear();void loadHistory(false)});for(let n=0;!historyStarted&&n<100;n++)await page.waitForTimeout(20);assert(historyStarted,'old-owner history request is in flight');
    account='bob';await page.evaluate(()=>syncAccountPreferences());
    assert(!await page.locator('#messages').innerText().then(t=>t.includes('alice PRIVATE HISTORY')),'confirmed account switch removes the previous history immediately');

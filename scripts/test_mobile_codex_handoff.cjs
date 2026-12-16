@@ -55,6 +55,12 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
     assert.equal(await page.evaluate(()=>cliBridge()),false);
     assert.notEqual(await page.innerText('#modelButtonLabel'),'本地 · Alpha');
     original.can_queue_codex=true;
+    original.session_origin='cli';
+    await page.evaluate(()=>loadProjects(true));
+    assert.equal(await page.evaluate(()=>localCodex()),false,'an old bridge cannot route a message into VS Code');
+    assert(await page.isDisabled('#send'));
+    assert.equal(posts.length,0);
+    original.codex_terminal=true;
     await page.evaluate(()=>loadProjects(true));
     await page.waitForFunction(()=>document.querySelector('#modelButtonLabel').textContent==='本地 · Alpha');
     assert.equal(await page.isVisible('#handoffNote'),false,'no idle notice in the desktop layout');
@@ -126,7 +132,7 @@ const source='11111111-1111-4111-8111-111111111111', branch='22222222-2222-4222-
    await page.click('#send');await page.waitForFunction(()=>!directBusy);
    assert.equal(posts.at(-1).path,'/api/codex/threads/'+source+'/turns');
    // A capable owner takes the normal Send action. Fork is an explicit, separate choice.
-   Object.assign(original,{local_open:true,can_queue_codex:true,can_fork_codex:true});
+   Object.assign(original,{local_open:true,can_queue_codex:true,codex_terminal:true,can_fork_codex:true});
    await page.evaluate(()=>loadProjects(true));
    assert.equal(await page.innerText('#send'),'发送');
    assert.equal(await page.textContent('#handoffText'),'');

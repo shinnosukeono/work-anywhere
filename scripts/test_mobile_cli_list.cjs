@@ -94,11 +94,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // On a phone the back button counts only this tool's other unread sessions.
  await page.setViewportSize({width:390,height:844});
- assert.equal(await page.locator('#back').innerText(),'‹ 会话 · 1');
+ assert.equal(await page.locator('#back').innerText(),'‹ 1');
  await page.click('#back');
  await page.locator('#runningTasks .thread:not(.running)').click();
  await page.waitForFunction(()=>selectedThread?.title==='Claude done');
- assert.equal(await page.locator('#back').innerText(),'‹ 会话','the open session is not counted');
+ assert.equal(await page.locator('#back').innerText(),'‹','the open session is not counted');
  assert.equal(await page.evaluate(id=>Boolean(completionUnread[id]),id(4)),true,'reading Claude preserves Gemini unread');
  await page.click('#back');
  await page.setViewportSize({width:1280,height:900});
@@ -118,7 +118,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await page.locator('#runningTasks .thread:not(.running) .thread-title').allTextContents(),['Gemini done']);
  assert.equal(await page.locator('#runningLabel').textContent(),'');
  assert.equal(await page.locator('#notificationCount').textContent(),'1');
- assert.equal(await page.locator('#back').textContent(),'‹ 会话 · 1');
+ assert.equal(await page.locator('#back').textContent(),'‹ 1');
  assert.deepEqual(await topNames(),['work-anywhere','notes','blog']);
  assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-provider')),'gemini','the picked tool is remembered');
 

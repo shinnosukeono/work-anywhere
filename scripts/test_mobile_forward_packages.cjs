@@ -1,4 +1,5 @@
 // Actual isolated API -> relay -> source -> owned preview/copy; no model calls.
+const {startForwarding}=require('./forward_selection_helper.cjs');
 const {spawn}=require('child_process'),readline=require('readline'),assert=require('node:assert/strict');
 const fs=require('fs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -21,13 +22,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    page.on('request',request=>{if(new URL(request.url()).pathname==='/api/inbox/send')sends.push(request.postDataJSON())});
    await page.addInitScript(()=>{localStorage.setItem('workanywhere-provider','codex');window.EventSource=class extends EventTarget{close(){}}});
    await page.goto(base);await page.locator('.thread').filter({hasText:'hello'}).first().click();
-   await page.locator('[data-message-id="source-image"] .forward-message').waitFor();
+   await page.locator('[data-message-id="source-image"]').waitFor();
    await page.fill('#reply','保留输入草稿');
-   await page.locator('[data-message-id="source-image"] .forward-message').click();await page.click('#forwardSelectionNext');
+   await startForwarding(page);await page.locator('[data-message-id="source-image"] .forward-select').check();await page.click('#forwardSelectionNext');
    await page.waitForFunction(()=>!document.querySelector('#forwardSend').disabled);
    assert.equal(await page.locator('#forwardPackage .forward-package-asset').count(),2,'pure attachment source opens a complete preview');
    await page.click('#forwardCancel');await page.click('#forwardSelectionCancel');assert.equal(sends.length,0);
-   await page.locator('[data-message-id="source-answer"] .forward-message').click();
+   await startForwarding(page);await page.locator('[data-message-id="source-answer"] .forward-select').check();
    await page.locator('[data-message-id="source-image"] .forward-select').check();
    assert.equal(await page.locator('.forward-select:checked').count(),2);
    let releasePrepare,observePrepare,firstPrepare=true;

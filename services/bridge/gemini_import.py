@@ -18,6 +18,8 @@ import threading
 import time
 import uuid
 
+import gemini_links
+
 CLI_STORE = 'antigravity-cli'
 ARCHIVE = '.workanywhere-import'
 
@@ -220,6 +222,7 @@ def prepare(binary, item, home, web_thread_id, cancelled=lambda: False, on_proce
             if not original or original['not_fully_idle'] or original['status'] != 'CASCADE_RUN_STATUS_IDLE':
                 raise RuntimeError('桌面会话仍在运行或索引不可用，请等它结束后重试')
             row = dict(original)
+            gemini_links.require_supported_source(source_db, row.get('source'))
             row['app_data_dir'] = CLI_STORE
             with closing(sqlite3.connect(store / 'conversation_summaries.db')) as dst:
                 dst.execute(src.execute("SELECT sql FROM sqlite_master WHERE name='conversation_summaries'").fetchone()[0])

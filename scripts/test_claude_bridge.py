@@ -788,14 +788,12 @@ for line in sys.stdin:
                          [('user', 'hello'), ('assistant', 'Gemini 提问：红还是蓝？\n- 红\n- 蓝'), ('assistant', '没有选，我选红')])
         self.assertNotIn('▶ unknown', [m['text'] for m in messages])
 
-    def test_stopping_a_queued_handoff_gives_back_what_the_user_typed(self):
+    def test_stopping_a_queued_cli_session_returns_the_prompt(self):
         b = self.bridge
         b.GEMINI = True
         b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        with b.LOCK:
-            new = b.submit(None, {'text': '再采一批数据', 'confirmed': True, 'continue_from': 'desk-1'}, {'provider': 'gemini', 'root': str(b.ROOT)})
-        self.assertEqual(b.STATE['jobs'][new['job_id']]['input_text'], '再采一批数据')
+        new = b.post_turn(None, {'text': '再采一批数据', 'confirmed': True},
+                          {'provider': 'gemini', 'root': str(b.ROOT)})
         self.assertEqual(b.stop_thread(new['thread_id'])['cancelled'], ['再采一批数据'])
 
     def test_gemini_turn_keeps_real_tool_calls_with_their_commands(self):
@@ -838,22 +836,6 @@ for line in sys.stdin:
         self.assertEqual([m['text'] for m in messages if ':note:' in m['id']], ['▶ system_message'])
         self.assertEqual([(m['role'], m['text']) for m in messages if m['role'] == 'assistant'], [('assistant', '先看一下'), ('assistant', 'done')])
 
-    def _desktop_gemini_thread(self):
-        b = self.bridge
-        base = Path(self.tmp.name) / 'antigravity'
-        (base / 'conversations').mkdir(parents=True)
-        native_path = base / 'conversations' / 'desk-1.db'
-        native_path.write_text('')
-        log_dir = base / 'brain' / 'desk-1' / '.system_generated' / 'logs'
-        log_dir.mkdir(parents=True)
-        (log_dir / 'transcript.jsonl').write_text(json.dumps(
-            {'step_index': 0, 'type': 'PLANNER_RESPONSE', 'content': '最新结论'}, ensure_ascii=False) + '\n', encoding='utf-8')
-        b.STATE['threads']['desk-1'] = {'id': 'desk-1', 'native_id': 'desk-1', 'provider': 'gemini', 'cwd': str(b.ROOT),
-                                        'title': 'Creating MATARIA-GYM Environment Ideas', 'updated_at': 1.0, 'model': 'default',
-                                        'resumable': True, 'imported': True, 'desktop_only': True, 'messages': [],
-                                        'native_path': str(native_path), 'archived': False, 'external_active': False}
-        return log_dir / 'transcript.jsonl'
-
     def test_new_web_threads_use_cli_for_all_providers_including_legacy_records(self):
         b = self.bridge
         b.MULTI = b.GEMINI = True
@@ -880,7 +862,7 @@ for line in sys.stdin:
             return {t['id']:t.get('session_origin') for p in b.snapshot()['projects'] for t in p['threads']}
         self.assertEqual(origins()[tid], 'cli')
         rows = []
-        for ident, origin in [(tid, 'cli'), ('other', 'plugin')]:
+        for ident, origin in [(tid, 'cli'), ('other', 'jetbrains'), ('filtered', 'plugin')]:
             rows.append(dict(id=ident, native_id=ident, cwd=str(b.ROOT), provider='claude', session_origin=origin,
                              title='Example', updated_at=10, model='default', resumable=True, archived=False,
                              native_path=str(b.ROOT/'config.json'), external_active=False))
@@ -888,138 +870,43 @@ for line in sys.stdin:
             b.refresh_native()
             b.refresh_native()
         self.assertEqual(origins()[tid], 'cli')
-        self.assertEqual(origins()['other'], 'plugin')
+        self.assertEqual(origins(), {tid: 'cli'})
 
-    def test_editor_resume_keeps_native_identity_and_refuses_stale_jobs(self):
-        b = self.bridge
-        b.GEMINI = True
-        b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        item = b.STATE['threads']['desk-1']
-        payload = {'text': 'hello', 'confirmed': True, 'gemini_original': True}
-        with patch.object(b.gemini_shared, 'supported', return_value=True):
-            listed = next(t for p in b.snapshot()['projects'] for t in p['threads'] if t['id'] == 'desk-1')
-            self.assertTrue(listed['gemini_original'])
-            self.assertIn('gemini_shared.py', listed['cli_resume']['command'])
-            item['external_active'] = True
-            with self.assertRaisesRegex(RuntimeError, '运行'):
-                b.post_turn('desk-1', payload)
-            item['external_active'] = False
-            accepted = b.post_turn('desk-1', payload)
-            job = b.STATE['jobs'][accepted['job_id']]
-            self.assertEqual(job['gemini_original_id'], 'desk-1')
-            self.assertEqual(set(b.STATE['threads']), {'desk-1'})
-            item['native_id'] = 'changed'
-            with patch.object(b.subprocess, 'Popen') as launch:
-                b.execute(job)
-                launch.assert_not_called()
-            self.assertEqual(job['status'], 'failed')
-            self.assertIn('原会话', job['error'])
-            self.assertTrue(item['resumable'])
-
-    def test_gemini_threads_carry_the_history_format(self):
-        # The page replaces its saved copy of a session when the bridge reads that history differently.
-        b = self.bridge
-        b.GEMINI = True
-        b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        listed = {t['id']: t for p in b.snapshot()['projects'] for t in p['threads']}
-        self.assertEqual(listed['desk-1']['history_rev'], b.native_sessions.GEMINI_HISTORY_REV)
-
-    def test_desktop_gemini_conversation_is_read_only_and_continues_in_a_new_session(self):
-        b = self.bridge
-        b.GEMINI = True
-        b.CONFIG['gemini'] = 'agy'
-        transcript = self._desktop_gemini_thread()
-        project = {'provider': 'gemini', 'root': str(b.ROOT)}
-        listed = [t for p in b.snapshot()['projects'] for t in p['threads'] if t['id'] == 'desk-1']
-        self.assertTrue(listed[0]['desktop_only'])
-        with b.LOCK:
-            with self.assertRaisesRegex(RuntimeError, '在网页继续'):
-                b.submit('desk-1', {'text': '结果呢', 'confirmed': True})
-            self.assertFalse(b.STATE['jobs'], 'no job may be queued for a conversation agy cannot resume')
-            new = b.submit(None, {'text': '再采一批数据', 'confirmed': True, 'continue_from': 'desk-1'}, project)
-        thread, job = b.STATE['threads'][new['thread_id']], b.STATE['jobs'][new['job_id']]
-        self.assertEqual(thread['title'], '接续：Creating MATARIA-GYM Environment Ideas')
-        self.assertNotIn('desktop_only', thread)
-        self.assertEqual(job['input_text'], '再采一批数据')
-        self.assertNotIn('draft_text', job)
-        self.assertEqual(thread['native_import_source'], 'desk-1')
-        self.assertTrue(listed[0]['native_import_available'])
-        with b.LOCK:
-            for source, root in [('missing', str(b.ROOT)), (new['thread_id'], str(b.ROOT)), ('desk-1', str(Path(self.tmp.name) / 'other'))]:
-                with self.assertRaises(ValueError):
-                    b.submit(None, {'text': 'x', 'confirmed': True, 'continue_from': source}, {'provider': 'gemini', 'root': root})
-
-    def test_a_web_continuation_lists_the_desktop_conversation_it_carries_on(self):
-        # The page opens the existing continuation instead of starting yet another one.
-        b = self.bridge
-        b.GEMINI = True
-        b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        project = {'provider': 'gemini', 'root': str(b.ROOT)}
-        with b.LOCK:
-            new = b.submit(None, {'text': '再采一批数据', 'confirmed': True, 'continue_from': 'desk-1'}, project)
-            plain = b.submit(None, {'text': '别的事', 'confirmed': True}, project)
-        listed = {t['id']: t for p in b.snapshot()['projects'] for t in p['threads']}
-        self.assertEqual(listed[new['thread_id']]['continued_from'], 'desk-1')
-        self.assertNotIn('continued_from', listed[plain['thread_id']])
-        self.assertNotIn('continued_from', listed['desk-1'])
-
-    def test_repeated_gemini_handoff_reuses_the_first_session_even_before_it_starts(self):
-        b = self.bridge
-        b.GEMINI = True
-        b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        payload = {'text': 'first', 'confirmed': True, 'continue_from': 'desk-1'}
-        project = {'provider': 'gemini', 'root': str(b.ROOT)}
-        with b.LOCK:
-            first = b.submit(None, payload, project)
-            second = b.submit(None, {**payload, 'text': 'next'}, project)
-        self.assertEqual(first['thread_id'], second['thread_id'])
-        self.assertEqual(len(b.STATE['threads']), 2)
-        self.assertEqual(b.STATE['jobs'][second['job_id']]['input_text'], 'next')
-
-    def test_legacy_gemini_handoff_link_is_recovered_from_exact_source_path(self):
+    def test_old_gemini_desktop_requests_are_rejected_before_queueing(self):
         b = self.bridge
         b.MULTI = b.GEMINI = True
         b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        with b.LOCK:
-            first = b.submit(None, {'text': 'first', 'confirmed': True, 'continue_from': 'desk-1'},
-                             {'provider': 'gemini', 'root': str(b.ROOT)})
-        item = b.STATE['threads'][first['thread_id']]
-        item.pop('native_import_source')  # a pre-native-import continuation
-        b.STATE['jobs'][first['job_id']]['input_text'] = b.native_sessions.gemini_handoff_context(b.STATE['threads']['desk-1']) + b.native_sessions.HANDOFF_SEPARATOR + 'first'
-        del item['continued_from']
-        with patch.object(b.native_sessions, 'discover', return_value=[]), patch.object(b.native_sessions, 'gemini_discover', return_value=[]):
-            b.refresh_native()
-        self.assertEqual(item['continued_from'], 'desk-1')
-        self.assertEqual(json.loads(b.STATE_FILE.read_text())['threads'][item['id']]['continued_from'], 'desk-1')
-        self.assertEqual(b.recover_gemini_continuations(), set(), 'migration is idempotent')
-        # The durable message also recovers the link when the finished job was pruned.
-        item['messages'] = [{'role': 'user', 'text': b.STATE['jobs'][first['job_id']]['input_text']}]
-        b.STATE['jobs'].clear()
-        del item['continued_from']
-        self.assertEqual(b.recover_gemini_continuations(), {item['id']})
+        project = {'provider': 'gemini', 'root': str(b.ROOT)}
+        for old in [{'gemini_original': True}, {'continue_from': 'desk-1'}, {'native_import': True}]:
+            with self.assertRaisesRegex(ValueError, 'CLI'):
+                b.post_turn(None, {'text': 'old client', 'confirmed': True, **old}, project)
+        self.assertFalse(b.STATE['jobs'])
+        self.assertFalse(b.STATE['threads'])
 
-    def test_gemini_handoff_does_not_guess_by_title_or_use_another_project(self):
+    def test_cli_copy_keeps_its_own_id_when_the_parent_is_removed(self):
         b = self.bridge
-        b.GEMINI = True
+        b.MULTI = b.GEMINI = True
         b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        with b.LOCK:
-            first = b.submit(None, {'text': 'first', 'confirmed': True, 'continue_from': 'desk-1'},
-                             {'provider': 'gemini', 'root': str(b.ROOT)})
-        item = b.STATE['threads'][first['thread_id']]
-        item.pop('native_import_source')  # a pre-native-import continuation
-        b.STATE['jobs'][first['job_id']]['input_text'] = b.native_sessions.gemini_handoff_context(b.STATE['threads']['desk-1']) + b.native_sessions.HANDOFF_SEPARATOR + 'first'
-        del item['continued_from']
-        item['cwd'] = str(b.ROOT / 'other-project')
-        self.assertEqual(b.recover_gemini_continuations(), set())
-        item['cwd'] = str(b.ROOT)
-        b.STATE['jobs'][first['job_id']]['input_text'] = '接续：Creating MATARIA-GYM Environment Ideas'
-        self.assertEqual(b.recover_gemini_continuations(), set(), 'matching titles are insufficient')
+        source = b.ROOT / 'source.db'
+        source.touch()
+        self._imported_thread('parent', 'gemini', b.ROOT, source)
+        b.STATE['threads']['parent'].update(gemini_origin='plugin', desktop_only=True)
+        path = b.ROOT / '.gemini/antigravity-cli/conversations/copied.db'
+        path.parent.mkdir(parents=True)
+        path.touch()
+        self._imported_thread('copy', 'gemini', b.ROOT, path)
+        b.STATE['threads']['copy'].update(native_id='copied', continued_from='parent',
+                                          native_import_source='parent', gemini_import={'kind': 'native'})
+        self._discover(dict(self._native_source('gemini', 'copied', path), gemini_origin='plugin'))
+        self.assertEqual(set(b.STATE['threads']), {'copy'})
+        row = self._thread_status('copy')
+        self.assertEqual(row['history_rev'], b.native_sessions.GEMINI_HISTORY_REV)
+        self.assertEqual(row['session_origin'], 'cli')
+        self.assertNotIn('native_import_available', row)
+        self.assertNotIn('gemini_original', row)
+        self.assertTrue(source.exists())
+        with patch.object(b.native_sessions, 'HOME', b.ROOT):
+            self.assertEqual(b.gemini_cli_resume(b.STATE['threads']['copy'])['session_id'], 'copied')
 
     def test_gemini_resume_command_uses_native_id_and_quotes_shell_paths(self):
         import shlex
@@ -1041,114 +928,21 @@ for line in sys.stdin:
             conversation.unlink()
             self.assertIsNone(b.gemini_cli_resume(item), 'never offer a command for a missing native record')
 
-    def test_explicit_native_import_keeps_legacy_continuation_and_reuses_new_import(self):
-        b = self.bridge
-        b.GEMINI = True
-        b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        payload = {'text': 'first', 'confirmed': True, 'continue_from': 'desk-1'}
-        project = {'provider': 'gemini', 'root': str(b.ROOT)}
-        legacy = b.post_turn(None, payload, project)
-        b.STATE['threads'][legacy['thread_id']].pop('native_import_source')
-        plain = b.post_turn(None, {**payload, 'text': 'continue legacy'}, project)
-        self.assertEqual(plain['thread_id'], legacy['thread_id'])
-        new = b.post_turn(None, {**payload, 'native_import': True}, project)
-        again = b.post_turn(None, {**payload, 'native_import': True}, project)
-        self.assertNotEqual(new['thread_id'], legacy['thread_id'])
-        self.assertEqual(new['thread_id'], again['thread_id'])
-        self.assertIn(legacy['thread_id'], b.STATE['threads'])
-
-    def test_import_failure_never_sends_a_summary_or_starts_an_empty_conversation(self):
-        b = self.bridge
-        b.GEMINI = True
-        b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        new = b.post_turn(None, {'text': 'next', 'confirmed': True, 'continue_from': 'desk-1'},
-                          {'provider': 'gemini', 'root': str(b.ROOT)})
-        with patch.object(b.gemini_import, 'prepare', side_effect=RuntimeError('导入失败')), patch.object(b.subprocess, 'Popen') as launch:
-            b.execute(b.STATE['jobs'][new['job_id']])
-            launch.assert_not_called()
-        self.assertEqual(b.STATE['jobs'][new['job_id']]['status'], 'failed')
-        self.assertEqual(b.STATE['jobs'][new['job_id']]['error'], '导入失败')
-        again = b.post_turn(None, {'text': 'retry', 'confirmed': True, 'continue_from': 'desk-1'},
-                            {'provider': 'gemini', 'root': str(b.ROOT)})
-        self.assertEqual(again['thread_id'], new['thread_id'])
-
-    def test_imported_native_id_is_used_for_the_first_web_prompt(self):
-        from contextlib import contextmanager
-        b = self.bridge
-        b.GEMINI = True
-        b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        new = b.post_turn(None, {'text': 'next', 'confirmed': True, 'continue_from': 'desk-1'},
-                          {'provider': 'gemini', 'root': str(b.ROOT)})
-        native_id = 'native-imported-id'
-        class Prepared:
-            steps = 27
-            def publish(self, destination):
-                path = destination / 'conversations' / (native_id + '.db')
-                path.parent.mkdir(parents=True)
-                path.touch()
-                return {'native_id': native_id, 'native_path': str(path), 'resumable': True,
-                        'gemini_import': {'kind': 'native', 'steps': 27}}
-        @contextmanager
-        def prepare(*args, **kwargs):
-            yield Prepared()
-        events = [{'event': 'init', 'conversation_id': native_id},
-                  {'event': 'result', 'result': {'status': 'SUCCESS', 'response': 'kept context'}}]
-        class Process:
-            pid = 2 ** 22 + 1
-            stdin = io.StringIO()
-            stdout = io.StringIO('\n'.join(json.dumps(e) for e in events))
-            def poll(self): return 0
-            def wait(self): return 0
-        with patch.object(b.native_sessions, 'HOME', b.ROOT), patch.object(b.gemini_import, 'prepare', prepare), patch.object(b.subprocess, 'Popen', return_value=Process()) as launch:
-            b.execute(b.STATE['jobs'][new['job_id']])
-        command = launch.call_args.args[0]
-        self.assertEqual(command[command.index('--conversation') + 1], native_id)
-        self.assertEqual(b.STATE['jobs'][new['job_id']]['status'], 'completed')
-        self.assertEqual(b.STATE['threads'][new['thread_id']]['native_id'], native_id)
-        Path(b.STATE['threads'][new['thread_id']]['native_path']).unlink()
-        with patch.object(b.subprocess, 'Popen') as launch:
-            retry = b.post_turn(new['thread_id'], {'text': 'try missing record', 'confirmed': True})
-            b.execute(b.STATE['jobs'][retry['job_id']])
-            launch.assert_not_called()
-        self.assertIn('回到桌面原会话', b.STATE['jobs'][retry['job_id']]['error'])
-        fresh = b.post_turn(None, {'text': 'reimport', 'confirmed': True, 'continue_from': 'desk-1'},
-                            {'provider': 'gemini', 'root': str(b.ROOT)})
-        self.assertNotEqual(fresh['thread_id'], new['thread_id'], 'missing imports can be replaced from the original')
-
-    def test_a_desktop_gemini_conversation_running_in_the_app_is_not_continued_on_the_web(self):
-        # Two agents must not work in the same folder at once.
-        b = self.bridge
-        b.GEMINI = True
-        b.CONFIG['gemini'] = 'agy'
-        self._desktop_gemini_thread()
-        b.STATE['threads']['desk-1']['external_active'] = True
-        before = set(b.STATE['threads'])
-        with b.LOCK:
-            with self.assertRaisesRegex(RuntimeError, '^桌面端正在运行，等它结束后再在网页继续$'):
-                b.submit(None, {'text': '再采一批数据', 'confirmed': True, 'continue_from': 'desk-1'}, {'provider': 'gemini', 'root': str(b.ROOT)})
-        self.assertEqual(set(b.STATE['threads']), before, 'no session is created')
-        self.assertFalse(b.STATE['jobs'], 'no job is queued')
-
-    def test_refresh_marks_existing_desktop_gemini_threads_read_only(self):
+    def test_pending_desktop_import_is_never_executed(self):
         b = self.bridge
         b.MULTI = b.GEMINI = True
-        self._desktop_gemini_thread()
-        del b.STATE['threads']['desk-1']['desktop_only']
-        source = {key: b.STATE['threads']['desk-1'][key] for key in
-                  ('id', 'native_id', 'provider', 'cwd', 'title', 'updated_at', 'model', 'resumable', 'native_path', 'archived', 'external_active')}
-        with patch.object(b.native_sessions, 'discover', return_value=[]), \
-             patch.object(b.native_sessions, 'gemini_discover', return_value=[{**source, 'desktop_only': True}]):
-            b.refresh_native()
-        self.assertTrue(b.STATE['threads']['desk-1']['desktop_only'])
+        self._imported_thread('pending', 'gemini', b.ROOT, b.ROOT / 'config.json')
+        b.STATE['threads']['pending'].update(continued_from='old', native_import_source='old')
+        b.STATE['jobs']['j'] = {'id': 'j', 'status': 'waiting', 'thread_id': 'pending'}
+        self._discover()
+        self.assertIsNone(b.claim_job())
+        self.assertFalse(b.STATE['threads'])
 
     def _imported_thread(self, thread_id, provider, cwd, native_path):
         self.bridge.STATE['threads'][thread_id] = {
             'id': thread_id, 'native_id': thread_id, 'provider': provider, 'cwd': str(cwd), 'title': thread_id,
             'updated_at': 1.0, 'model': 'default', 'resumable': True, 'imported': True, 'messages': [],
-            'native_path': str(native_path), 'archived': False, 'external_active': False}
+            'session_origin': 'cli', 'native_path': str(native_path), 'archived': False, 'external_active': False}
 
     def _finished_bridge_thread(self):
         b = self.bridge
@@ -2627,7 +2421,7 @@ for line in sys.stdin:
         with patch.object(b.native_sessions, 'codex_thread_open', return_value=True):
             with self.assertRaises(RuntimeError) as caught:
                 self.submit(new['thread_id'])
-            self.assertIn('VS Code', str(caught.exception))
+            self.assertIn('其他程序', str(caught.exception))
             # While this bridge's own task holds the lock, a queued message is fine.
             b.STATE['jobs'][new['job_id']]['status'] = 'running'
             self.submit(new['thread_id'], mode='queue')
@@ -2638,14 +2432,113 @@ for line in sys.stdin:
         path = b.ROOT / 'original.jsonl'
         path.write_text('')
         row = dict(native_id='01a255f2-1111-7111-8111-111111111111', native_path=str(path), resumable=True,
-                   local_open=True, permission='ask', model='local-model', codex_queue_available=True)
+                   local_open=True, permission='ask', model='local-model', codex_queue_available=True, codex_terminal=True)
         new = self._codex_thread(**{**row, **changes})
         b.STATE['jobs'][new['job_id']]['status'] = 'completed'
-        for name, value in [('codex_binary', 'synthetic-codex'), ('codex_queue_available', True), ('codex_thread_open', True)]:
+        for name, value in [('codex_binary', 'synthetic-codex'), ('codex_queue_available', True),
+                            ('codex_thread_open', True), ('codex_terminal_writers', {row['native_id']})]:
             mock = patch.object(b.native_sessions, name, return_value=value)
             mock.start()
             self.addCleanup(mock.stop)
         return new['thread_id']
+
+    def test_plugin_sessions_excluded_even_after_release_or_terminal_resume(self):
+        b = self.bridge
+        b.MULTI = b.GEMINI = True
+        history = b.ROOT / 'old.jsonl'
+        history.write_text('original')
+        sources = []
+        for provider in ('codex', 'claude', 'gemini'):
+            tid = provider + '-old'
+            self._imported_thread(tid, provider, b.ROOT, history)
+            b.STATE['threads'][tid]['messages'].append({'text': 'preserved'})
+            b.STATE['jobs'][tid] = {'id': tid, 'thread_id': tid, 'status': 'waiting'}
+            field = 'gemini_origin' if provider == 'gemini' else 'session_origin'
+            for suffix, origin in [('old', 'plugin'), ('new', 'plugin'), ('cli', 'cli'), ('desktop', 'desktop')]:
+                row = self._native_source(provider, provider + '-' + suffix, history)
+                row[field] = origin
+                row['local_open'] = True
+                sources.append(row)
+        expected = {p + '-cli' for p in ('claude', 'codex', 'gemini')}
+        with patch.object(b.native_sessions, 'codex_queue_available', return_value=True), \
+                patch.object(b.native_sessions, 'codex_terminal_writers', return_value={'codex-old', 'codex-new'}):
+            self._discover(*sources)
+        self._discover(*(dict(row, local_open=False) for row in sources))
+        self.assertEqual({t['id'] for p in b.snapshot()['projects'] for t in p['threads']}, expected)
+        self.assertEqual(set(b.STATE['threads']), expected)
+        self.assertIsNone(b.claim_job())
+        self.assertFalse(b.STATE['jobs'])
+        saved = json.loads(b.STATE_FILE.read_text())
+        for tid in ('codex-old', 'claude-old', 'gemini-old'):
+            self.assertNotIn(tid, json.dumps(saved))
+            self.assertNotIn('preserved', json.dumps(saved))
+            with self.assertRaises(KeyError):
+                self.submit(tid)
+        self.assertEqual(history.read_text(), 'original')
+        with b.LOCK, self.assertRaisesRegex(ValueError, 'CLI'):
+            b.submit(None, {'text': 'test', 'confirmed': True, 'continue_from': 'gemini-old'},
+                     {'provider': 'gemini', 'root': str(b.ROOT)})
+
+    def test_old_plugin_urls_cannot_read_or_send(self):
+        b = self.bridge
+        b.MULTI = b.GEMINI = True
+        request = self._bridge_server()
+        for provider in ('claude', 'codex', 'gemini'):
+            tid = str(b.uuid.uuid4())
+            self._imported_thread(tid, provider, b.ROOT, b.ROOT / 'config.json')
+            field = 'gemini_origin' if provider == 'gemini' else 'session_origin'
+            b.STATE['threads'][tid][field] = 'plugin'
+            self._discover()
+            path = '/threads/' + tid
+            for url, body in [(path, None), (path + '/turns', {'confirmed': True, 'text': 'stale'})]:
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    request(url, body)
+                self.assertEqual(error.exception.code, 404)
+        self.assertFalse(b.STATE['jobs'])
+
+    def test_only_web_and_cli_origins_survive_ambiguous_client_on_refresh(self):
+        b = self.bridge
+        b.MULTI = True
+        tid = self._finished_bridge_thread()
+        path = b.ROOT / 'config.json'
+        self._imported_thread('desktop', 'codex', b.ROOT, path)
+        b.STATE['threads']['desktop']['session_origin'] = 'desktop'
+        self._discover(dict(self._native_source('claude', tid, path), session_origin='editor', local_open=True),
+                       dict(self._native_source('codex', 'desktop', path), session_origin='editor', local_open=True))
+        self.assertTrue(b.STATE['threads'][tid]['local_open'])
+        self.assertNotIn('desktop', b.STATE['threads'])
+        self.assertEqual(b.STATE['threads'][tid]['session_origin'], 'cli')
+
+    def test_stored_plugin_markers_block_stale_jobs_even_on_incomplete_scan(self):
+        b = self.bridge
+        b.MULTI = b.GEMINI = True
+        for tid in ('extension', 'jetbrains'):
+            self._imported_thread(tid, 'claude', b.ROOT, b.ROOT / 'config.json')
+            b.STATE['threads'][tid]['session_origin'] = 'plugin'
+        b.STATE['jobs']['j'] = {'id': 'j', 'thread_id': 'extension', 'status': 'waiting'}
+        self._discover()
+        self.assertFalse(b.STATE['threads'])
+        self.assertIsNone(b.claim_job())
+        self._discover(dict(self._native_source('claude', 'jetbrains', b.ROOT / 'config.json'),
+                            session_origin='jetbrains'))
+        self.assertFalse(b.STATE['threads'])
+        self.assertNotIn('excluded_threads', b.STATE)
+        self.assertNotIn('excluded_jobs', b.STATE)
+
+    def test_codex_cli_created_thread_reopened_in_plugin_rejects_even_stale_queue(self):
+        b = self.bridge
+        tid = self._local_codex(session_origin='cli')
+        self.assertTrue(self._thread_status(tid)['codex_terminal'])
+        self.submit(tid, mode='queue', codex_local=True)
+        with b.LOCK:
+            job = b.claim_job()
+        with patch.object(b.native_sessions, 'codex_terminal_writers', return_value=set()), \
+                patch.object(b.codex_native, 'rpc_call') as rpc:
+            with self.assertRaises(RuntimeError):
+                self.submit(tid, mode='queue', codex_local=True)
+            b.execute(job)
+            self.assertEqual(job['status'], 'failed')
+            rpc.assert_not_called()
 
     def test_codex_local_handoff_preserves_owner_and_recovers_without_replaying(self):
         b = self.bridge
@@ -2962,8 +2855,8 @@ for line in sys.stdin:
             serving.join(5)
 
     def _native_claude(self, thread_id, updated_at, external_active):
-        # Shape returned by native_sessions.discover() for a Claude JSONL session.
-        return {'id': thread_id, 'native_id': thread_id, 'provider': 'claude', 'cwd': str(self.bridge.ROOT),
+        # Shape returned by native_sessions.discover() for a Claude CLI session.
+        return {'id': thread_id, 'native_id': thread_id, 'provider': 'claude', 'session_origin': 'cli', 'cwd': str(self.bridge.ROOT),
                 'title': 'hello', 'updated_at': updated_at, 'model': 'default', 'resumable': True,
                 'native_path': str(Path(self.tmp.name) / (thread_id + '.jsonl')), 'archived': False,
                 'external_active': external_active}
@@ -3030,7 +2923,7 @@ for line in sys.stdin:
         self.assertIs(self._thread_status(local).get('external_active'), True)
         self.assertEqual(self._thread_status(web['thread_id'])['runtime_phase'], 'running')
         self.assertNotIn('external_active', self._thread_status(web['thread_id']))
-        # Open in VS Code but idle: the web may send, and the page says the open window won't see it.
+        # A second terminal can have the CLI session open but idle.
         idle = {**self._native_claude(local, time.time() - 600, False), 'local_open': True}
         with patch.object(b.native_sessions, 'discover', return_value=[idle]):
             b.refresh_native()
@@ -4096,7 +3989,7 @@ for line in sys.stdin:
 
     def _native_source(self, provider, native_id, native_path):
         """A session as native discovery lists it once the CLI has written it, under the CLI's own title."""
-        return {'id': native_id, 'native_id': native_id, 'provider': provider, 'cwd': str(self.bridge.ROOT), 'title': 'CLI 自己的标题',
+        return {'id': native_id, 'native_id': native_id, 'provider': provider, 'session_origin': 'cli', 'cwd': str(self.bridge.ROOT), 'title': 'CLI 自己的标题',
                 'updated_at': time.time() + 5, 'model': 'default', 'resumable': True, 'native_path': str(native_path),
                 'archived': False, 'external_active': False, **({'desktop_only': False} if provider == 'gemini' else {})}
 

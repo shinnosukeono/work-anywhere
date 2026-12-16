@@ -11,7 +11,7 @@ async function check(browser,width,desktop){
   page.setDefaultTimeout(6500);
   const errors=[],posts=[];
   const thread={id:tid,title:'共享会话',model:'one',provider:'codex',status:{type:'idle'},updated_at:100,
-    local_open:true,can_queue_codex:true,can_check_codex_settings:true,
+    local_open:true,can_queue_codex:true,codex_terminal:true,can_check_codex_settings:true,
     cli_resume:{session_id:tid,command:'codex resume '+tid,shared_command:'wa-codex resume '+tid}};
   let settings={revision:'1',model:'one',effort:'low',fast:false,access:'read-only',approval:'untrusted',reviewer:'user'};
   let conflict=false,privateOwner=false;

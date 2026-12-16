@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'services/bridge'))
 import codex_shared as shared
-import test_goal_control as fixture
 
 
 class Owner:
@@ -123,6 +122,7 @@ class SettingsTests(unittest.TestCase):
 
 class OwnerHTTP(unittest.TestCase):
     def test_http_and_relay(self):
+        import test_goal_control as fixture
         f = fixture.GoalHTTPTests()
         f.setUp()
         self.addCleanup(f.doCleanups)
@@ -130,12 +130,13 @@ class OwnerHTTP(unittest.TestCase):
         b = f.b
         owner = Owner()
         thread = b.STATE['threads'][f.case.thread]
-        thread.update(native_id=owner.tid, local_open=True, resumable=True, codex_queue_available=True,
+        thread.update(native_id=owner.tid, local_open=True, resumable=True, codex_queue_available=True, codex_terminal=True,
                       native_path='isolated.jsonl')
         def exchange(native, payload=None):
             self.assertEqual(native, owner.tid)
             return shared.exchange(owner, native, payload)
         with patch.object(b, 'MULTI', True), patch.object(b.native_sessions, 'codex_thread_open', return_value=True), \
+             patch.object(b.native_sessions, 'codex_terminal_writers', return_value={owner.tid}), \
              patch.object(b.codex_shared, 'request', side_effect=exchange):
             self.assertEqual(f.call(user=None)[0], 401)
             self.assertNotEqual(f.call(user='bob')[0], 200)
@@ -199,12 +200,14 @@ class NativeSettings(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1', 0), Model) as http:
             root = Path(tmp)
-            env = {'HOME': tmp, 'CODEX_HOME': tmp, 'PATH': os.environ['PATH'], 'LANG': 'C.UTF-8'}
-            (root / 'config.toml').write_text(
+            home = root / '.codex'
+            home.mkdir()
+            env = {'HOME': tmp, 'CODEX_HOME': str(home), 'PATH': os.environ['PATH'], 'LANG': 'C.UTF-8'}
+            (home / 'config.toml').write_text(
                 'model="gpt-6-astra"\nmodel_provider="mock"\n[model_providers.mock]\nname="mock"\n'
                 f'base_url="http://127.0.0.1:{http.server_port}/v1"\nwire_api="responses"\n')
             threading.Thread(target=http.serve_forever, daemon=True).start()
-            with patch.dict(os.environ, env):
+            with patch.dict(os.environ, env), patch.object(shared.native_sessions, 'HOME', root):
                 shared.socket_path().parent.mkdir(mode=0o700)
                 proc = subprocess.Popen([os.environ['WA_TEST_CODEX_BIN'], 'app-server', '--listen',
                                          'unix://' + str(shared.socket_path())], env=env, cwd=root,
@@ -216,6 +219,8 @@ class NativeSettings(unittest.TestCase):
                                                     'approvalPolicy': 'untrusted'})['thread']['id']
                         local('turn/start', {'threadId': tid, 'input': [{'type': 'text', 'text': 'from CLI'}]})
                         self.assertTrue(started.wait(4))
+                        if sys.platform.startswith('linux'):
+                            self.assertEqual(shared.native_sessions.codex_terminal_writers([tid], shared.socket_path()), {tid})
                         _, before = shared.request(tid)
                         self.assertTrue(before['settings']['running'])
                         model = next(m for m in before['models'] if m.get('fast_tier') == 'priority'

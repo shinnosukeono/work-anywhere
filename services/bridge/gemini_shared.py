@@ -3,19 +3,17 @@
 The terminal adapter and web worker take the same advisory lease. Native editors
 do not take this lease, so users must leave the editor session idle until done.
 """
-import argparse
 from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import sqlite3
 import subprocess
-import sys
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+import gemini_links
 from gemini_import import backup_db, checked_id, read_db, stamp
 
 
@@ -25,6 +23,8 @@ def paths(home, sid):
 
 
 def supported(item, home):
+    if item.get('gemini_origin') in ('plugin', 'editor'):
+        return False
     if os.name != 'posix' or not item.get('resumable') or not item.get('desktop_only'):
         return False
     try:
@@ -45,13 +45,16 @@ def revision(db):
 
 def idle(source, sid, cwd):
     with closing(read_db(source / 'conversation_summaries.db')) as conn:
-        row = conn.execute('SELECT status, not_fully_idle, workspace_uris, last_modified_time '
-                           'FROM conversation_summaries WHERE conversation_id=? AND nesting_depth=0', (sid,)).fetchone()
-    if not row or row[0] != 'CASCADE_RUN_STATUS_IDLE' or row[1] != 0:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute('SELECT * FROM conversation_summaries WHERE conversation_id=? AND nesting_depth=0',
+                           (sid,)).fetchone()
+    if not row or row['status'] != 'CASCADE_RUN_STATUS_IDLE' or row['not_fully_idle'] != 0:
         raise RuntimeError('原会话正在运行或状态不明，请等编辑器结束后再试')
-    if not any(Path(unquote(urlsplit(uri).path)).resolve() == cwd.resolve() for uri in json.loads(row[2])):
+    # Previously copied terminal commands must obey the same policy as new requests.
+    gemini_links.require_supported_source(source / 'conversations' / (checked_id(sid) + '.db'), dict(row).get('source'))
+    if not any(Path(unquote(urlsplit(uri).path)).resolve() == cwd.resolve() for uri in json.loads(row['workspace_uris'])):
         raise RuntimeError('原会话项目目录已变化，请刷新会话')
-    return row[3]
+    return row['last_modified_time']
 
 
 @contextmanager
@@ -154,51 +157,5 @@ def turn(binary, home, sid, cwd, prompt, model, on_text):
                     proc.kill()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--agy', required=True)
-    parser.add_argument('--conversation', required=True)
-    parser.add_argument('--model', default='default')
-    parser.add_argument('--bridge', action='store_true')
-    args = parser.parse_args()
-    def emit(event, **data):
-        print(json.dumps(dict(event=event, **data)), flush=True)
-    def run(text):
-        parts = []
-        def receive(chunk):
-            parts.append(chunk)
-            if args.bridge:
-                emit('step_update', step_update=dict(step_type='agent_response', step_index=0, text_delta=chunk))
-            else:
-                print(chunk, end='', flush=True)
-        turn(args.agy, Path.home(), args.conversation, Path.cwd(), text, args.model, receive)
-        if args.bridge:
-            emit('step_update', step_update=dict(step_type='agent_response', step_index=0, state='DONE'))
-            emit('result', result=dict(status='SUCCESS', response=''.join(parts)))
-        else:
-            print()
-    try:
-        if args.bridge:
-            run(json.loads(sys.stdin.readline())['message']['content'])
-        else:
-            print('Gemini 原会话', args.conversation, '· 请先停止其他端的操作。输入 /exit 退出。')
-            while True:
-                text = input('> ').strip()
-                if text == '/exit':
-                    return
-                if text:
-                    run(text)
-    except (KeyboardInterrupt, EOFError):
-        return
-    except (RuntimeError, OSError, sqlite3.Error, ValueError, KeyError) as exc:
-        message = str(exc) if isinstance(exc, RuntimeError) else '无法确认 Gemini 原会话状态，请检查本机登录和历史'
-        if args.bridge:
-            emit('result', result=dict(status='ERROR', error=message))
-        else:
-            print(message, file=sys.stderr)
-        sys.exit(1)
-
-
 if __name__ == '__main__':
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
-    main()
+    raise SystemExit('已停止接入编辑器会话。请从网页或终端新建 Gemini CLI 会话。')
