@@ -8428,7 +8428,7 @@ SOFTWARE.
       if(forwardSelection)forwardSelection.recipient=select.value;
       const ranked=data.recipient_history?.find(item=>item.recipient===select.value);
       $('forwardHistoryNote').textContent=data.history_warning||(forwardSelection?.recipientManual?(select.value?'已手动选择：'+select.selectedOptions[0].text+'，确认后才会发送':'请选择接收用户，尚未发送'):(ranked?'常用接收人：'+select.selectedOptions[0].text+' · 成功转发 '+ranked.successes+' 次':'暂无可用的成功转发记录，请手动选择接收用户'));
-      if(forwardProtocolVersion!==1||!forwardPrepareSupported)$('forwardError').textContent='当前服务尚不支持完整附件转发预览，请更新服务后重试';
+      if(forwardProtocolVersion!==1)$('forwardError').textContent='当前服务尚不支持转发，请稍后重试';
     }else $('forwardHistoryNote').textContent='正在读取常用接收人…';
     const busy=forwardPostingEpoch===epoch;
     select.disabled=busy||!users.length;updateForwardReady();
@@ -8438,13 +8438,13 @@ SOFTWARE.
     const epoch=++forwardDialogEpoch;forwardProtocolVersion=0;forwardPrepareSupported=false;forwardPrepared=null;
     forwardDialogSource={machine:currentMachine,sourceMachine:selectedThread?._machine||currentMachine||machines[0]?.id||'',machineEpoch,threadId:selectedThread?.id||'',title:selectedThread?.title||''};
     $('forwardSend').textContent='确认转发';
-    $('forwardPreview').value=text;$('forwardPackage').replaceChildren();$('forwardPrepareStatus').textContent='正在核对源消息与附件…';$('forwardPrepare').disabled=true;$('forwardNote').value=forwardSelection?.note||'';$('forwardError').textContent='';
+    $('forwardPreview').value=text;$('forwardPackage').replaceChildren();$('forwardPrepareStatus').textContent='仅转发所选消息的文字，不携带图片或文件。';$('forwardPrepare').hidden=true;$('forwardPrepare').disabled=true;$('forwardNote').value=forwardSelection?.note||'';$('forwardError').textContent='';
     for(const id of ['forwardClose','forwardCancel','forwardPreview','forwardNote'])$(id).disabled=false;
     $('forwardCancel').textContent='返回继续选择';
     const select=$('forwardTo');select.replaceChildren(new Option('正在读取用户…',''));select.disabled=true;
     $('forwardSend').disabled=true;$('forwardDialog').showModal();$('forwardDialog').focus({preventScroll:true});
     if(inboxUsersCache)renderForwardUsers({users:inboxUsersCache},epoch);
-    try{renderForwardUsers(await api('/api/inbox/users'),epoch,true);if(epoch===forwardDialogEpoch&&forwardPrepareSupported)await prepareForward(epoch)}
+    try{renderForwardUsers(await api('/api/inbox/users'),epoch,true);if(epoch===forwardDialogEpoch)updateForwardReady()}
     catch(error){if(epoch===forwardDialogEpoch&&$('forwardDialog').open){$('forwardHistoryNote').textContent='暂时无法读取常用接收人';$('forwardError').textContent='读取用户列表失败：'+error.message}}
   }
   function forwardIds(){return forwardSelection?.order.filter(key=>forwardSelection.keys.has(key))||[]}
@@ -8453,7 +8453,7 @@ SOFTWARE.
     const busy=forwardPostingEpoch===forwardDialogEpoch||forwardPreparingEpoch===forwardDialogEpoch;
     const omitted=forwardSelection?.omitted||new Set();
     const failed=forwardPrepared?.package?.issues?.some(issue=>!omitted.has(issue.id));
-    $('forwardSend').disabled=busy||!inboxUsersCache?.length||forwardProtocolVersion!==1||!forwardPrepareSupported||!forwardPrepared||failed;
+    $('forwardSend').disabled=busy||!inboxUsersCache?.length||forwardProtocolVersion!==1||!$('forwardPreview').value.trim();
     $('forwardPrepare').disabled=busy||!forwardPrepareSupported||forwardSelection?.operation?.uncertain===true;
   }
   function forwardAssetCard(asset,url,expired=false){
@@ -8470,6 +8470,7 @@ SOFTWARE.
     const link=document.createElement('a');link.href=url;link.download=asset.name;link.textContent='下载 '+asset.name;card.append(link);return card;
   }
   function renderForwardPackage(){
+    if($('forwardPrepare').hidden){$('forwardPackage').replaceChildren();$('forwardPrepareStatus').textContent='仅转发所选消息的文字，不携带图片或文件。';return}
     const box=$('forwardPackage');box.replaceChildren();if(!forwardPrepared)return;
     const pkg=forwardPrepared.package,omitted=forwardSelection.omitted||=new Set();
     for(const [index,message] of pkg.messages.entries()){
@@ -8523,8 +8524,8 @@ SOFTWARE.
     if(!source||!current())return;
     const to=$('forwardTo').value,note=$('forwardNote').value.trim();
     if(!to){$('forwardError').textContent='请选择接收用户';return}
-    if(!forwardPrepared||forwardPrepared.key!==forwardKey()){$('forwardError').textContent='请先准备完整的消息与附件预览';return}
-    const payload={to,note,draft_id:forwardPrepared.id,omit_ids:[...(forwardSelection.omitted||[])].sort()};
+    if(!$('forwardPreview').value.trim()){$('forwardError').textContent='转发文字不能为空';return}
+    const payload={to,note,text:$('forwardPreview').value,source_title:source.title,source_thread_id:source.threadId,source_machine_id:source.sourceMachine};
     const owner=forwardSelection||source,semantic=JSON.stringify(payload);
     let operation=owner.operation;
     if(operation?.uncertain&&operation.semantic!==semantic){$('forwardError').textContent='上一次转发结果尚未确认，不能把重试改为另一份内容；请先核对原接收人的收件箱';return}
@@ -8542,7 +8543,7 @@ SOFTWARE.
         if(error.status&&error.status<500&&![408,429].includes(error.status)){operation.uncertain=false;throw error}
         operation.uncertain=true;
         try{accepted=await api('/api/inbox/sent/'+operation.id)}catch{}
-        if(!accepted?.ok||!accepted.id)throw new Error('转发结果尚未确认：'+error.message+'。已保留选择；重试不会重复生成消息包。');
+        if(!accepted?.ok||!accepted.id)throw new Error('转发结果尚未确认：'+error.message+'。已保留选择；重试不会重复发送。');
       }
       operation.uncertain=false;
       if(current())clearForwardSelection();
