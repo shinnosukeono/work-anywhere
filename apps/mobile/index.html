@@ -171,7 +171,7 @@
 
     .thread.running .thread-title{font-weight:500}
     .task-label{display:inline-flex;align-items:center;gap:5px;padding:0 8px 0 7px;border-radius:999px;background:var(--ok-soft);font-size:11px;font-weight:600;line-height:20px;white-space:nowrap;flex:none;color:var(--ok)}
-    .task-label:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok-dot);animation:stream-pulse 1.2s ease-in-out infinite}
+    .task-label:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok-dot)}
     .done-dot{display:grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:10px;line-height:18px;font-weight:600;flex:none}
     .activity-heading{font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--ink-2);padding:14px 8px 4px}
     .activity-section{margin-bottom:14px}
@@ -781,6 +781,16 @@ html[data-theme="classic"]{--running-ink:#1f6847;--running-bg:#e0f0e6;--running-
 .bubble.assistant.streaming .role:before{background:var(--running-dot)}
 .bubble.assistant.streaming .role:after{color:var(--running-ink)}
 .tool-running{background:var(--running-dot)}
+/* The icon stays sharp while its background pulses, without changing the title width. */
+.running-indicator{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;flex:none;width:13px;height:13px;vertical-align:middle}
+.running-indicator::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:var(--running-dot);opacity:.28;z-index:-1;pointer-events:none}
+.running-indicator::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--running-ink)}
+.thread-provider.running-indicator::after{position:absolute;right:-3px;top:-2px;width:5px;height:5px}
+.thread-activity:has(.running-indicator){display:inline-flex;align-items:center;gap:6px;color:var(--running-ink);margin-top:0}
+.thread-activity:has(.running-indicator)::before{content:none}
+.thread-activity .running-indicator::before{inset:-1px}
+@keyframes running-halo{0%,100%{opacity:.14;transform:scale(.88)}50%{opacity:.44;transform:scale(1.06)}}
+@media(prefers-reduced-motion:no-preference){.running-indicator::before{animation:running-halo 2.2s ease-in-out infinite}}
 
 /* Phone discussion entry shares the footer with computer status. */
 .sidebar-bottom{justify-content:space-between;align-items:center;gap:12px;padding:8px 16px max(8px,env(safe-area-inset-bottom))}
@@ -4336,6 +4346,18 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(st.unread[id]){st.seen[id]=st.unread[id];delete st.unread[id];storeActivity(st,mId);if(mId===currentMachine)syncCurrentActivityRef()}
     renderSidebar();renderMachineSwitch();
   }
+  function pendingThreadLabel(thread,awaiting){
+    if(thread?.approvals_pending>0)return '等你批准';
+    if(awaiting)return '待回答';
+    return thread?.runtime_phase==='waiting'?'等待执行':'';
+  }
+  function runningIndicator(icon=document.createElement('span')){
+    icon.classList.add('running-indicator');
+    icon.title=icon.title?icon.title+' · 运行中':'运行中';
+    icon.setAttribute('aria-label',icon.title);
+    icon.setAttribute('role','img');
+    return icon;
+  }
   function renderActivity(){
     if(selectedThread)for(const label of document.querySelectorAll('#messages .bubble.assistant > .role,#live .bubble.assistant > .role'))label.textContent=providerNames[selectedThread.provider]||'后端身份待确认';
     // Renaming follows the bridge's capability; older desktop bridges retain their existing controls.
@@ -4345,12 +4367,19 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     $('renameThread').hidden=!selectedThread||!(selectedThread.can_rename??(!cliBridge()&&['codex','gemini',undefined,null].includes(selectedThread.provider)));
     syncPinButton();
     renderQueuedInstructions();
-    const running=selectedThread&&isRunning(selectedThread),queued=selectedThread?.queued_count||0;
-    const awaiting=Boolean(selectedThread&&formNotices[machineKey('form:'+selectedThread.id)]),approval=selectedThread?.approvals_pending>0;
+    const running=!!selectedThread&&isRunning(selectedThread),queued=selectedThread?.queued_count||0;
+    const awaiting=Boolean(selectedThread&&formNotices[machineKey('form:'+selectedThread.id)]);
     const gStat=isCodexThread(selectedThread)?selectedThread.goal?.status:null;const gText=gStat==='active'?'目标推进中':gStat==='paused'?'目标已暂停':gStat==='blocked'?'目标阻塞':'';
     const localStatus={queued:'等待本地处理',checking:'确认送达中',sending:'发送到本地'}[selectedThread?.codex_local_state];
-    $('threadActivity').textContent=localStatus?localStatus:approval?'等你批准':awaiting?'待回答':(selectedThread?.runtime_phase==='waiting'?'等待执行':(running?'运行中':gText)+(queued?((running||gText)?' · ':'')+'排队 '+queued:''));
-    $('threadActivity').classList.toggle('hidden',!approval&&!awaiting&&!running&&!queued&&!gText);
+    const priority=localStatus||pendingThreadLabel(selectedThread,awaiting);
+    const executing=running&&!priority;
+    const text=priority||[running?'':gText,queued?'排队 '+queued:''].filter(Boolean).join(' · ');
+    const activity=$('threadActivity');
+    if(activity.textContent!==text||!!activity.firstElementChild!==executing){
+      activity.textContent=text;
+      if(executing)activity.prepend(runningIndicator());
+    }
+    activity.classList.toggle('hidden',!executing&&!text);
     refreshComposerMode();scheduleFoldCommands();
   }
   // 运行中发送 (Settings, CLI workspaces): 排队 (the default) keeps a message sent while a turn runs until the turn ends;
@@ -4473,8 +4502,21 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(pinned){const pin=document.createElement('span');pin.className='thread-pin-badge';pin.title='已置顶';pin.setAttribute('aria-hidden','true');pin.innerHTML=pinIconSvg;meta.append(pin)}
     if(time){const stamp=document.createElement('span');stamp.className='thread-time';stamp.dataset.time=String(time);stamp.textContent=relativeTime(time);meta.append(stamp)}
     if(archived){const tag=document.createElement('span');tag.className='thread-archived';tag.textContent='已归档';meta.append(tag)}
-    const mId=thread._machine??project?._machine??currentMachine,awaitingReply=awaitsAnswer(thread.id,mId),formNews=hasPendingForm(thread.id,mId),approval=thread.approvals_pending>0;
-    if(approval||awaitingReply||isRunning(thread)){const label=document.createElement('span');label.className='task-label';label.textContent=approval?'等你批准':awaitingReply?'待回答':thread.runtime_phase==='waiting'?'等待执行':'运行中'+(thread.queued_count?' · '+thread.queued_count+' 待执行':'');meta.append(label);state='，'+label.textContent}
+    const mId=thread._machine??project?._machine??currentMachine,awaitingReply=awaitsAnswer(thread.id,mId),formNews=hasPendingForm(thread.id,mId);
+    const running=isRunning(thread);
+    const priority=pendingThreadLabel(thread,awaitingReply);
+    const queued=running&&thread.queued_count?thread.queued_count+' 待执行':'';
+    if(running&&!priority){
+      const icon=name.querySelector('.thread-provider');
+      if(icon&&providerIcons[thread.provider])runningIndicator(icon);
+      else meta.append(runningIndicator());
+      state='，运行中'+(queued?'，'+queued:'');
+    }
+    if(priority||queued){
+      const label=document.createElement('span');label.className='task-label';label.textContent=priority||queued;
+      meta.append(label);
+      if(priority)state='，'+priority;
+    }
     if(meta.childNodes.length)name.append(meta);button.append(name);button.title=thread.title;
     if(formNews||(!isRunning(thread)&&isThreadUnread(thread.id,mId))){const dot=document.createElement('span');dot.className='done-dot';dot.textContent='1';dot.title=formNews?'有新消息':'任务已结束，尚未查看';button.append(dot);state='，'+dot.title}
     button.setAttribute('aria-label',thread.title+(pinned?'，已置顶':'')+state);
@@ -5692,7 +5734,17 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     recentTimes=times;
     $('activityTitle').textContent='近期会话';
     const list=$('activityItems');list.replaceChildren();
-    for(const {project,thread} of items){const button=threadButton(project,thread,true,false,lastMessageTime(thread));button.querySelectorAll('.task-label,.done-dot').forEach(node=>node.remove());const mId=thread._machine??project?._machine??currentMachine;const activityState=thread.approvals_pending>0?'等你批准':awaitsAnswer(thread.id,mId)?'待回答':isRunning(thread)?'运行中':isThreadUnread(thread.id,mId)?'已完成':'';if(activityState){const badge=document.createElement('span');badge.className='completion-unread';badge.textContent=activityState;button.append(badge)}button.onclick=()=>{$('activityDialog').close();openThread(project,thread)};list.append(button)}
+    for(const {project,thread} of items){
+      const button=threadButton(project,thread,true,false,lastMessageTime(thread));
+      const label=button.querySelector('.task-label');
+      const mId=thread._machine??project?._machine??currentMachine;
+      const activityState=label?.textContent||(!isRunning(thread)&&isThreadUnread(thread.id,mId)?'已完成':'');
+      label?.remove();button.querySelector('.done-dot')?.remove();
+      if(activityState){
+        const badge=document.createElement('span');badge.className='completion-unread';badge.textContent=activityState;button.append(badge);
+      }
+      button.onclick=()=>{$('activityDialog').close();openThread(project,thread)};list.append(button);
+    }
     if(!items.length){const empty=document.createElement('div');empty.className='activity-empty';empty.textContent='暂无近期会话';list.append(empty)}
   }
   function showActivityPopup(){renderActivityPopup();$('activityDialog').showModal();$('activityDialog').focus({preventScroll:true})}

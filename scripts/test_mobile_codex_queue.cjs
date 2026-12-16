@@ -52,6 +52,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert.equal(await strip.locator('button').count(),0);
   assert.doesNotMatch(await page.locator('#history').innerText(),/等待执行|汇总本周回测结果|核对成交量过滤条件/);
   await page.waitForFunction(()=>document.querySelector('#threadActivity').textContent.includes('排队 2'));
+  assert.equal(await page.locator('#threadActivity').innerText(),'排队 2');
+  assert(await page.locator('#threadActivity .running-indicator[aria-label="运行中"]').isVisible());
+  assert.equal(await page.locator('#runningTasks .thread.running .task-label').first().textContent(),'2 待执行');
   for(const width of [320,390,1280]){
    await page.setViewportSize({width,height:844});
    // Read both boxes in one frame; ResizeObserver may refit the composer after a viewport change.
