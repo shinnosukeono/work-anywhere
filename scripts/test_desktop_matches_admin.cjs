@@ -96,7 +96,7 @@ const ADMIN_LIVE='ada3b8b';
  assert.equal(await page.locator('#activityTitle').innerText(),'近期会话');
  assert.deepEqual(await page.locator('#activityItems .thread').evaluateAll(list=>list.map(b=>b.querySelector('.thread-title').textContent+':'+(b.querySelector('.completion-unread')?.textContent||''))),
   ['修复同步问题:','整理首页布局:','需要确认的会话:','请选择方案:待回答','回测脚本:'],'by time with status badges');
- assert.equal(await page.locator('#activityItems .thread').filter({hasText:'修复同步问题'}).locator('.running-indicator').count(),1);
+ assert.equal(await page.locator('#activityItems .thread.executing').filter({hasText:'修复同步问题'}).count(),1);
  await page.click('#activityClose');
 
  // His two rings (0bcf9ce, f60d4e1): 周 and 5H, what is left of each; 20% or less left warns. None of the CLI rings.

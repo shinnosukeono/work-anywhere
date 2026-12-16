@@ -781,16 +781,19 @@ html[data-theme="classic"]{--running-ink:#1f6847;--running-bg:#e0f0e6;--running-
 .bubble.assistant.streaming .role:before{background:var(--running-dot)}
 .bubble.assistant.streaming .role:after{color:var(--running-ink)}
 .tool-running{background:var(--running-dot)}
-/* The icon stays sharp while its background pulses, without changing the title width. */
-.running-indicator{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;flex:none;width:13px;height:13px;vertical-align:middle}
-.running-indicator::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:var(--running-dot);opacity:.28;z-index:-1;pointer-events:none}
-.running-indicator::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--running-ink)}
-.thread-provider.running-indicator::after{position:absolute;right:-3px;top:-2px;width:5px;height:5px}
+/* Pulse a layer behind the row so titles, tool icons and selection stay steady. */
+.thread.executing{isolation:isolate}
+.thread.executing::after{
+  content:"";position:absolute;inset:1px 0;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:color-mix(in srgb,var(--running-dot) 16%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--running-dot) 54%,transparent);
+  opacity:.75
+}
+@keyframes running-card-pulse{0%,100%{opacity:.25}50%{opacity:1}}
+@media(prefers-reduced-motion:no-preference){.thread.executing::after{animation:running-card-pulse 2.6s ease-in-out infinite}}
 .thread-activity:has(.running-indicator){display:inline-flex;align-items:center;gap:6px;color:var(--running-ink);margin-top:0}
 .thread-activity:has(.running-indicator)::before{content:none}
-.thread-activity .running-indicator::before{inset:-1px}
-@keyframes running-halo{0%,100%{opacity:.14;transform:scale(.88)}50%{opacity:.44;transform:scale(1.06)}}
-@media(prefers-reduced-motion:no-preference){.running-indicator::before{animation:running-halo 2.2s ease-in-out infinite}}
+.thread-activity .running-indicator{width:7px;height:7px;margin:3px;border-radius:50%;background:var(--running-ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--running-dot) 28%,transparent)}
 
 /* Phone discussion entry shares the footer with computer status. */
 .sidebar-bottom{justify-content:space-between;align-items:center;gap:12px;padding:8px 16px max(8px,env(safe-area-inset-bottom))}
@@ -4357,9 +4360,10 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(awaiting)return '待回答';
     return thread?.runtime_phase==='waiting'?'等待执行':'';
   }
-  function runningIndicator(icon=document.createElement('span')){
-    icon.classList.add('running-indicator');
-    icon.title=icon.title?icon.title+' · 运行中':'运行中';
+  function runningIndicator(){
+    const icon=document.createElement('span');
+    icon.className='running-indicator';
+    icon.title='运行中';
     icon.setAttribute('aria-label',icon.title);
     icon.setAttribute('role','img');
     return icon;
@@ -4512,10 +4516,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     const running=isRunning(thread);
     const priority=pendingThreadLabel(thread,awaitingReply);
     const queued=running&&thread.queued_count?thread.queued_count+' 待执行':'';
-    if(running&&!priority){
-      const icon=name.querySelector('.thread-provider');
-      if(icon&&providerIcons[thread.provider])runningIndicator(icon);
-      else meta.append(runningIndicator());
+    const executing=running&&!priority;
+    if(executing){
+      button.classList.add('executing');
       state='，运行中'+(queued?'，'+queued:'');
     }
     if(priority||queued){
@@ -4523,7 +4526,8 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       meta.append(label);
       if(priority)state='，'+priority;
     }
-    if(meta.childNodes.length)name.append(meta);button.append(name);button.title=thread.title;
+    if(meta.childNodes.length)name.append(meta);button.append(name);
+    button.title=executing?thread.title+' · 运行中':thread.title;
     if(formNews||(!isRunning(thread)&&isThreadUnread(thread.id,mId))){const dot=document.createElement('span');dot.className='done-dot';dot.textContent='1';dot.title=formNews?'有新消息':'任务已结束，尚未查看';button.append(dot);state='，'+dot.title}
     button.setAttribute('aria-label',thread.title+(pinned?'，已置顶':'')+state);
     let hoverTimer=null;
