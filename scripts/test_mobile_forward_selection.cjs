@@ -1,3 +1,4 @@
+const {startForwarding}=require('./forward_selection_helper.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -68,11 +69,47 @@ async function openCodex(browser, width=1280, desktop=false, touch=false) {
   return { page, state, messages, text, errors };
 }
 
+async function checkSettingsEntry(browser,width){
+ const {page,state,errors}=await openCodex(browser,width);
+ try{
+  if(width===320)await page.setViewportSize({width,height:568});
+  const phone=width<=700;
+  if(phone)await page.click('#back');
+  await page.click('#settingsButton');
+  const entry=page.getByRole('button',{name:'转发消息',exact:true});
+  assert(await entry.isVisible());
+  assert(await page.locator('#settingsDialog .settings-body').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  fs.mkdirSync('artifacts/forward-selection',{recursive:true});
+  await page.locator('#settingsDialog').screenshot({path:'artifacts/forward-selection/settings-'+width+'.png',animations:'disabled'});
+  await entry.click();
+  if(phone){
+   const pick=page.locator('#forwardThreadPicker');
+   assert(await pick.isVisible());
+   await page.screenshot({path:'artifacts/forward-selection/pick-'+width+'.png',animations:'disabled'});
+   await page.click('#forwardThreadCancel');
+   assert(!await pick.isVisible());
+   await page.locator('#projects .thread:visible').first().click();
+   await page.locator('[data-message-id="answer"]').waitFor();
+   assert(!await page.locator('#forwardSelectionBar').isVisible(),'cancel leaves normal chat navigation intact');
+   await startForwarding(page);
+  }
+  await page.locator('[data-message-id="answer"] .forward-select').check();
+  const bar=page.locator('#forwardSelectionBar');
+  assert(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.click('#forwardSelectionCancel');
+  assert.equal(await page.locator('.forward-select').count(),0);
+  assert.equal(state.prepared,undefined);
+  assert.equal(state.sent,undefined);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close()}
+}
 async function checkSelection(browser,width,desktop=false){
  const {page,state,errors}=await openCodex(browser,width,desktop);
  try{
-  await page.locator('[data-message-id="answer"] .forward-message').click();
-  await page.locator('#forwardSelectionBar').waitFor();
+  assert.equal(await page.locator('.forward-message').count(),0);
+  assert.equal(await page.locator('.copy-message').count(),2);
+  await startForwarding(page);
+  await page.locator('[data-message-id="answer"] .forward-select').check();
   assert.equal(await page.locator('.forward-select').count(),2);
   assert.equal(await page.locator('.forward-select:checked').count(),1);
   await page.locator('[data-message-id="earlier"] .forward-select').check();
@@ -98,7 +135,7 @@ async function checkSelection(browser,width,desktop=false){
   assert.equal(state.sent[1].draft_id,state.prepared.id);assert(!Object.hasOwn(state.sent[1],'text'));
   assert.deepEqual(state.prepared.package.messages.map(item=>item.id),['earlier','answer']);
   assert.equal(await page.locator('.forward-select').count(),0);
-  await page.locator('[data-message-id="answer"] .forward-message').click();
+  await startForwarding(page);await page.locator('[data-message-id="answer"] .forward-select').check();
   await page.locator('[data-message-id="answer"] .forward-select').uncheck();
   assert(await page.locator('#forwardSelectionNext').isDisabled());
   await page.locator('#forwardSelectionCancel').click();
@@ -113,8 +150,8 @@ async function checkCachedStartup(browser,width,notification=false){
   state.historyHold=new Promise(resolve=>releaseHistory=resolve);
   if(notification)await page.goto('http://workanywhere.test/?thread='+tid,{waitUntil:'domcontentloaded'});
   else await page.reload({waitUntil:'domcontentloaded'});
-  await page.locator('[data-message-id="answer"] .forward-message').waitFor();
-  await page.locator('[data-message-id="answer"] .forward-message').click();
+  await page.locator('[data-message-id="answer"]').waitFor();
+  await startForwarding(page);await page.locator('[data-message-id="answer"] .forward-select').check();
   assert.equal(await page.locator('.forward-select:checked').count(),1,'cached message can enter selection');
   await page.locator('#reply').fill('Keep this draft');
   releaseHistory();releaseProjects();
@@ -129,7 +166,7 @@ async function checkNotificationMachine(browser,width){
  const {page,state}=await openCodex(browser,width,true);
  try{
   state.withMirror=true;await page.evaluate(()=>loadProjects(true));
-  await page.locator('[data-message-id="answer"] .forward-message').click();
+  await startForwarding(page);await page.locator('[data-message-id="answer"] .forward-select').check();
   await page.locator('#reply').fill('Windows draft must not travel');
   await page.evaluate(id=>openFromNotification(id,'mirror'),tid);
   assert.equal(await page.locator('#threadTitle').innerText(),'Mirror source','same UUID notification opens the requested machine');
@@ -141,7 +178,8 @@ async function checkNotificationMachine(browser,width){
 async function checkPointerRefresh(browser,width){
  const {page,messages}=await openCodex(browser,width,true);
  try{
-  const button=page.locator('[data-message-id="earlier"] .forward-message');
+  await startForwarding(page);
+  const button=page.locator('[data-message-id="earlier"] .forward-select');
   const box=await button.boundingBox();assert(box);
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();
   messages.push({id:'new-answer',role:'assistant',text:'Background update'});
@@ -155,12 +193,13 @@ async function checkPointerRefresh(browser,width){
 async function checkImagePointer(browser,width){
  const {page,state,messages}=await openCodex(browser,width,true);let releaseImage;
  try{
+  await startForwarding(page);
   await page.locator('#primaryPane').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
   state.imageHold=new Promise(resolve=>releaseImage=resolve);
   messages[0].attachments=[{id:'c'.repeat(32),kind:'image',name:'synthetic.png',mime_type:'image/png',size:syntheticImage.length,sha256:'0'.repeat(64)}];
   await page.evaluate(()=>loadHistory(false,true));
   await page.locator('[data-message-id="earlier"] .message-asset img').waitFor({state:'attached'});
-  const button=page.locator('[data-message-id="earlier"] .forward-message'),box=await button.boundingBox();assert(box);
+  const button=page.locator('[data-message-id="earlier"] .forward-select'),box=await button.boundingBox();assert(box);
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();releaseImage();
   await page.waitForFunction(()=>document.querySelector('[data-message-id="earlier"] .message-asset img')?.naturalWidth===320);
   const after=await button.boundingBox();
@@ -173,12 +212,13 @@ async function checkImagePointer(browser,width){
 async function checkPrecedingImage(browser,width){
  const {page,state,messages}=await openCodex(browser,width,true);let release;
  try{
+  await startForwarding(page);
   state.imageHold=new Promise(resolve=>release=resolve);
   messages[0].text='Previous image';messages[0].attachments=[{id:'d'.repeat(32),kind:'image',name:'previous.png',mime_type:'image/png',size:syntheticImage.length,sha256:'0'.repeat(64)}];
   messages.splice(1,0,...Array.from({length:18},(_,i)=>({id:'filler-'+i,role:'user',text:'Earlier long message '+i+'\n'+('Context line\n'.repeat(4))})));
   await page.evaluate(()=>loadHistory(false,true));
   await page.locator('[data-message-id="earlier"] img').evaluate(img=>{img.loading='eager'});
-  const button=page.locator('[data-message-id="answer"] .forward-message');await button.scrollIntoViewIfNeeded();
+  const button=page.locator('[data-message-id="answer"] .forward-select');await button.scrollIntoViewIfNeeded();
   const box=await button.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();release();
   await page.waitForFunction(()=>document.querySelector('[data-message-id="earlier"] img')?.naturalWidth===320);
   const after=await button.boundingBox();await page.mouse.up();
@@ -189,14 +229,15 @@ async function checkPrecedingImage(browser,width){
 async function checkActionInputs(browser,width){
  const {page}=await openCodex(browser,width,true);
  try{
-  const button=page.locator('[data-message-id="answer"] .forward-message');
+  await startForwarding(page);
+  const button=page.locator('[data-message-id="answer"] .forward-select');
   await button.evaluate(node=>Promise.all(node.closest('.chat').getAnimations().map(a=>a.finished)));
   const box=await button.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-40,y);await page.mouse.move(x,y);await page.mouse.up();
   assert.equal(await page.locator('.forward-select:checked').count(),0,'dragging away then returning must not activate');
   for(const key of ['Enter','Space']){
    await button.press(key);assert.equal(await page.locator('.forward-select:checked').count(),1,'keyboard '+key+' still activates');
-   await page.locator('#forwardSelectionCancel').click();
+   await button.uncheck();
   }
   await page.mouse.move(x,y);await page.mouse.down();
   await button.dispatchEvent('pointercancel',{pointerId:1,isPrimary:true,pointerType:'mouse'});
@@ -208,14 +249,15 @@ async function checkActionInputs(browser,width){
 async function checkTouchInputs(browser){
  const {page,messages}=await openCodex(browser,390,true,true);
  try{
+  await startForwarding(page);
   messages.splice(1,0,...Array.from({length:20},(_,i)=>({id:'touch-'+i,role:'user',text:'Touch scroll '+i+'\n'+('Context line\n'.repeat(4))})));
   // We inserted older rows before the existing answer. Render that whole page
   // so the gesture starts on the last row, with room to scroll backwards.
   await page.evaluate(()=>loadHistory());
   await page.locator('[data-message-id="touch-0"]').waitFor({state:'attached'});
-  const button=page.locator('[data-message-id="answer"] .forward-message');
+  const button=page.locator('[data-message-id="answer"] .forward-select');
   await button.tap();assert.equal(await page.locator('.forward-select:checked').count(),1,'touch tap activates selection');
-  await page.locator('#forwardSelectionCancel').click();
+  await button.uncheck();
   await button.scrollIntoViewIfNeeded();const box=await button.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   const beforeScroll=await page.locator('#history').evaluate(node=>node.scrollTop);
   const cdp=await page.context().newCDPSession(page);
@@ -226,4 +268,4 @@ async function checkTouchInputs(browser){
   assert.equal(await page.locator('.forward-select:checked').count(),0,'touch scroll from action button must not activate');
  }finally{await page.close()}
 }
-(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});try{for(const width of [1280,390]){await checkSelection(browser,width);await checkSelection(browser,width,true);await checkCachedStartup(browser,width);await checkCachedStartup(browser,width,true);await checkNotificationMachine(browser,width);await checkPointerRefresh(browser,width);await checkImagePointer(browser,width);await checkPrecedingImage(browser,width);await checkActionInputs(browser,width)}await checkTouchInputs(browser);console.log('PASS desktop/CLI at 1280/390: selection, ordered bundle, cancel/retry, cached startup, late same-target notification, same-UUID routing and pointer clicks during regroup/own and preceding image completion, drag/cancel, keyboard and touch')}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});try{for(const width of [1280,390,320])await checkSettingsEntry(browser,width);for(const width of [1280,390]){await checkSelection(browser,width);await checkSelection(browser,width,true);await checkCachedStartup(browser,width);await checkCachedStartup(browser,width,true);await checkNotificationMachine(browser,width);await checkPointerRefresh(browser,width);await checkImagePointer(browser,width);await checkPrecedingImage(browser,width);await checkActionInputs(browser,width)}await checkTouchInputs(browser);console.log('PASS desktop/CLI at 1280/390: selection, ordered bundle, cancel/retry, cached startup, late same-target notification, same-UUID routing and pointer clicks during regroup/own and preceding image completion, drag/cancel, keyboard and touch')}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

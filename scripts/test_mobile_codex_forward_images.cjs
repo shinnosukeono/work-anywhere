@@ -1,4 +1,5 @@
 // Actual desktop Codex source -> API/relay/owned inbox copy; synthetic IPC, users and image only.
+const {startForwarding}=require('./forward_selection_helper.cjs');
 const {spawn}=require('node:child_process'),readline=require('node:readline'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
@@ -18,7 +19,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     const row=page.locator('.bubble').filter({has:page.locator('[data-attachment-id="'+fixture.asset+'"]')}).first();
     await row.locator('img').waitFor();await row.scrollIntoViewIfNeeded();await page.waitForFunction(id=>document.querySelector('[data-attachment-id="'+id+'"] img')?.naturalWidth===320,fixture.asset);
     assert(!(await row.innerText()).includes('文件工具'));await page.locator('#reply').fill('retain sender draft');
-    await row.locator('.forward-message').click();await page.locator('#forwardSelectionNext').click();await page.waitForFunction(()=>!document.getElementById('forwardSend').disabled);
+    await startForwarding(page);await row.locator('.forward-select').check();await page.locator('#forwardSelectionNext').click();await page.waitForFunction(()=>!document.getElementById('forwardSend').disabled);
     await page.locator('#forwardPackage img').scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.querySelector('#forwardPackage img')?.naturalWidth===320);
     assert(!(await page.locator('#forwardPackage').innerText()).includes('文件工具'));
     const prepared=await page.evaluate(()=>forwardPrepared);assert.equal(prepared.package.assets.length,1);assert.deepEqual(prepared.package.issues,[]);

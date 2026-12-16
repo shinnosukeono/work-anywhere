@@ -1,4 +1,5 @@
 // Actual shared project source -> draft -> recipient bytes, synthetic users and no models.
+const {startForwarding}=require('./forward_selection_helper.cjs');
 const {spawn}=require('child_process'),readline=require('readline'),assert=require('assert'),fs=require('fs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
@@ -36,7 +37,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    await page.reload();await page.waitForFunction(()=>document.querySelector('[data-message-id="guest-output"] img')?.naturalWidth===320);await page.fill('#reply','keep unrelated draft');
    const raw=await context.request.get(base+'/api/codex/threads/'+fixture.thread+'/image?machine='+fixture.machine+'&path='+encodeURIComponent('图片.png'));
    assert.equal(raw.status(),403,'shared raw path remains denied');
-   await page.locator('[data-message-id="guest-output"] .forward-message').click();await page.click('#forwardSelectionNext');
+   await startForwarding(page);await page.locator('[data-message-id="guest-output"] .forward-select').check();await page.click('#forwardSelectionNext');
    await page.waitForFunction(()=>!document.getElementById('forwardSend').disabled);
    assert.equal(await page.locator('#forwardPackage .forward-package-asset').count(),2);
    await page.locator('#forwardPackage img').scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.querySelector('#forwardPackage img')?.naturalWidth===320);

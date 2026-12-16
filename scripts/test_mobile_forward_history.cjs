@@ -1,4 +1,5 @@
 // Real isolated API/SQLite and synthetic success history; callbacks are mocked, never models.
+const {startForwarding}=require('./forward_selection_helper.cjs');
 const {spawn}=require('child_process'),readline=require('readline'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
@@ -20,7 +21,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    return {context,page,errors};
   }
   async function open(page){
-   await page.locator('[data-message-id="source-answer"] .forward-message').click();
+   await startForwarding(page);await page.locator('[data-message-id="source-answer"] .forward-select').check();
    await page.click('#forwardSelectionNext');await page.locator('#forwardDialog[open]').waitFor();
   }
   async function close(page){await page.click('#forwardCancel');await page.click('#forwardSelectionCancel')}
