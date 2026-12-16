@@ -23,9 +23,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    assert.equal(await pinRows.count(),1);assert.match(await pinRows.innerText(),/Device Beta/);
    await page.locator('#projectPinsSearch').fill('/same/project');assert.equal(await pinRows.count(),2);
    await page.locator('#projectPinsClose').click();await page.locator('#settingsClose').click();
-   await page.getByRole('button',{name:'创建分区',exact:true}).click();await page.locator('#sidebarSectionName').fill('Matrix '+width);await page.locator('#sidebarSectionSave').click();await page.locator('#sidebarSectionDialog').waitFor({state:'hidden'});
+   await page.getByRole('button',{name:'项目列表设置'}).click();await page.getByRole('menuitem',{name:'创建分区'}).click();await page.locator('#sidebarSectionName').fill('Matrix '+width);await page.locator('#sidebarSectionSave').click();await page.locator('#sidebarSectionDialog').waitFor({state:'hidden'});
    const sectionId=(await command('state')).state.sections.find(s=>s.name==='Matrix '+width).id;
-   async function move(machine){const button=group(machine).locator('.project-section-btn');if(width===1280)await group(machine).locator('summary').hover();await button.click();await page.locator('#sidebarSectionTarget').selectOption(sectionId);await page.locator('#sidebarSectionSave').click();await page.locator('#sidebarSectionDialog').waitFor({state:'hidden'})}
+   async function move(machine){
+    const source=machine==='alpha'?'Device Alpha':'Device Beta';
+    assert.equal(await group(machine).locator('.project-device').innerText(),source);
+    await group(machine).locator('.project-options').click();
+    assert((await page.locator('.project-menu-info').innerText()).includes(source));
+    await page.getByRole('menuitem',{name:'移动到分区'}).click();
+    await page.locator('#sidebarSectionTarget').selectOption(sectionId);await page.locator('#sidebarSectionSave').click();await page.locator('#sidebarSectionDialog').waitFor({state:'hidden'})}
    await move('alpha');let state=(await command('state')).state;assert.equal(Object.keys(state.projects).length,1);assert.equal(JSON.parse(Object.keys(state.projects)[0])[0],'alpha');
    const section=page.locator('.sidebar-section[data-section-id="'+sectionId+'"]');assert.equal(await section.locator('details.project').count(),1);assert.equal(await group('beta').count(),1);
    await move('beta');state=(await command('state')).state;assert.deepEqual(Object.keys(state.projects).map(k=>JSON.parse(k)[0]).sort(),['alpha','beta']);assert.equal(await section.locator('details.project').count(),2);
@@ -54,7 +60,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    assert.equal(Object.keys((await command('state')).state.projects).length,2);const forbidden=await context.request.get(origin+'/api/codex/threads/11111111-1111-4111-8111-000000000001?machine=beta');assert.equal(forbidden.status(),403);await command('grant');await page.locator('#refresh').click();await group('beta').waitFor();assert.equal(await section.locator('details.project').count(),2);
    await command('reorder');await page.reload();await page.getByRole('button',{name:'全部会话 · 24',exact:true}).waitFor();await group('alpha').waitFor();await group('beta').waitFor();assert.equal(await section.locator('details.project').count(),2);assert.deepEqual(Object.keys((await command('state')).state.projects).map(k=>JSON.parse(k)[0]).sort(),['alpha','beta']);await command('reorder');
    await page.screenshot({path:'artifacts/sidebar-source-matrix/matrix-'+width+'.png'});
-   await page.getByRole('button',{name:'删除分区：Matrix '+width,exact:true}).click();await page.locator('#sidebarSectionSave').click();await page.locator('#sidebarSectionDialog').waitFor({state:'hidden'});assert.equal(Object.keys((await command('state')).state.projects).length,0);
+   await page.getByRole('button',{name:'分区设置：Matrix '+width,exact:true}).click();await page.getByRole('menuitem',{name:'删除分区'}).click();await page.locator('#sidebarSectionSave').click();await page.locator('#sidebarSectionDialog').waitFor({state:'hidden'});assert.equal(Object.keys((await command('state')).state.projects).length,0);
    assert.deepEqual(errors,[]);await context.close();
   }
   console.log('PASS two-source real HTTP: same title/path/UUID retained separately, three providers × four origins, Section keys/routing, search/filter, offline recovery and revoked catalog metadata retention at1280/390');

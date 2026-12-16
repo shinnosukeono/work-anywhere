@@ -30,7 +30,16 @@ const freshListing=()=>({projects:[
 
  let page=await openPage({viewport:{width:390,height:844},isMobile:true});
  const titles=selector=>page.locator(selector+' .thread-title').allTextContents();
- const counts=()=>page.locator('.project').evaluateAll(groups=>Object.fromEntries(groups.map(g=>[g.querySelector('.project-name').textContent,g.querySelector('.project-count').textContent])));
+ const counts=async()=>{
+  const result={};
+  for(const row of await page.locator('.project > summary').all()){
+   const name=await row.locator('.project-name').textContent();
+   await row.locator('.project-options').click();
+   result[name]=(await page.locator('.project-menu-info').innerText()).match(/(\d+) 个会话/)[1];
+   await page.keyboard.press('Escape');
+  }
+  return result;
+ };
 
  await page.goto('http://workanywhere.test/');await page.waitForSelector('.project summary');
  await page.evaluate(()=>{completionUnread['22222222-2222-2222-2222-222222222222']='1';renderSidebar()});

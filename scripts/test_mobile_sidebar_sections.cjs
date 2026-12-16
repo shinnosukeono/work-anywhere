@@ -17,8 +17,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    for(const row of await page.locator('details.project > summary').all()){const name=await row.locator('.project-name').boundingBox();assert(name.width>=80,'project name must retain readable width')}
 
    const dialog=page.locator('#sidebarSectionDialog');
-   async function create(name){await page.getByRole('button',{name:'创建分区',exact:true}).click();await page.locator('#sidebarSectionName').fill(name);await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'})}
-   async function move(name,id){const row=page.locator('details.project').filter({has:page.locator('summary .project-name',{hasText:name})});if(width===1280)await row.locator('summary').hover();await page.getByRole('button',{name:'项目分区：'+name,exact:true}).click();await page.locator('#sidebarSectionTarget').selectOption(id);await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'})}
+   async function choose(browserPage,button,item){
+    await browserPage.getByRole('button',{name:button,exact:true}).click();
+    await browserPage.getByRole('menuitem',{name:item,exact:true}).click();
+   }
+   async function create(name){await choose(page,'项目列表设置','创建分区');await page.locator('#sidebarSectionName').fill(name);await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'})}
+   async function move(name,id){await choose(page,'项目设置：'+name,'移动到分区');await page.locator('#sidebarSectionTarget').selectOption(id);await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'})}
    const label='Research '+width;await create(label);let state=(await command('state')).state;const id=state.sections.find(s=>s.name===label).id;
    await move('One',id);await move('Two',id);const section=page.locator('.sidebar-section[data-section-id="'+id+'"]');assert.equal(await section.locator('details.project').count(),2);
    const one=section.locator('details.project').filter({hasText:'One'});if(await one.getAttribute('open')===null)await one.locator('summary').click();await page.waitForFunction(()=>document.querySelector('.sidebar-section details.project')?.open&&document.getElementById('projects').getAttribute('aria-busy')!=='true');
@@ -31,15 +35,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    state=(await command('state')).state;assert.equal(state.projects[Object.keys(state.projects).find(k=>JSON.parse(k)[1]==='folder:p1')],id);
    await page.getByRole('button',{name:'取消项目置顶：One',exact:true}).click();await section.locator('details.project').filter({hasText:'One'}).waitFor();
    await page.locator('#projectPinsClose').click();await page.locator('#settingsClose').click();
-   await page.getByRole('button',{name:'重命名分区：'+label,exact:true}).click();await page.locator('#sidebarSectionName').fill(label+' renamed');await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'});
+   await choose(page,'分区设置：'+label,'重命名分区');await page.locator('#sidebarSectionName').fill(label+' renamed');await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'});
    // A second device reads durable membership; another login never receives it.
    const device=await browser.newContext({viewport:{width:1280,height:900},extraHTTPHeaders:{'X-WorkAnywhere-User':'alice'}});await device.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};localStorage.setItem('workanywhere-provider','codex')});const second=await device.newPage();await second.goto(origin);await second.getByRole('button',{name:'收起分区：'+label+' renamed',exact:true}).waitFor();
-   await create('Remote '+width);await second.getByRole('button',{name:'创建分区',exact:true}).click();await second.locator('#sidebarSectionName').fill('Stale '+width);await second.locator('#sidebarSectionSave').click();await second.getByText('侧栏已在其他页面更新，请核对后重试',{exact:true}).waitFor();assert.equal(await second.locator('#sidebarSectionName').inputValue(),'Stale '+width);await second.locator('#sidebarSectionCancel').click();await device.close();
-   const bob=await browser.newContext({extraHTTPHeaders:{'X-WorkAnywhere-User':'bob'}}),bp=await bob.newPage();await bp.goto(origin);await bp.getByRole('button',{name:'创建分区',exact:true}).waitFor();assert.equal(await bp.locator('.sidebar-section').count(),0);await bob.close();
-   await command('fail');await page.getByRole('button',{name:'创建分区',exact:true}).click();await page.locator('#sidebarSectionName').fill('Keep draft '+width);await page.locator('#sidebarSectionSave').click();await page.getByText('侧栏分类暂时无法读取或保存，原记录保留',{exact:true}).waitFor();assert.equal(await page.locator('#sidebarSectionName').inputValue(),'Keep draft '+width);await page.locator('#sidebarSectionCancel').click();await command('repair');
+   await create('Remote '+width);await choose(second,'项目列表设置','创建分区');await second.locator('#sidebarSectionName').fill('Stale '+width);await second.locator('#sidebarSectionSave').click();await second.getByText('侧栏已在其他页面更新，请核对后重试',{exact:true}).waitFor();assert.equal(await second.locator('#sidebarSectionName').inputValue(),'Stale '+width);await second.locator('#sidebarSectionCancel').click();await device.close();
+   const bob=await browser.newContext({extraHTTPHeaders:{'X-WorkAnywhere-User':'bob'}}),bp=await bob.newPage();await bp.goto(origin);await bp.getByRole('button',{name:'项目列表设置',exact:true}).waitFor();assert.equal(await bp.locator('.sidebar-section').count(),0);await bob.close();
+   await command('fail');await choose(page,'项目列表设置','创建分区');await page.locator('#sidebarSectionName').fill('Keep draft '+width);await page.locator('#sidebarSectionSave').click();await page.getByText('侧栏分类暂时无法读取或保存，原记录保留',{exact:true}).waitFor();assert.equal(await page.locator('#sidebarSectionName').inputValue(),'Keep draft '+width);await page.locator('#sidebarSectionCancel').click();await command('repair');
    await page.screenshot({path:'artifacts/sidebar-sections/sections-active-'+width+'.png'});
-   await page.getByRole('button',{name:'删除分区：'+label+' renamed',exact:true}).click();await page.locator('#sidebarSectionCancel').click();assert.equal(await section.count(),1);
-   await page.getByRole('button',{name:'删除分区：'+label+' renamed',exact:true}).click();await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'});assert.equal(await section.count(),0);assert.equal(await page.locator('#projects details.project').count(),2);
+   await choose(page,'分区设置：'+label+' renamed','删除分区');await page.locator('#sidebarSectionCancel').click();assert.equal(await section.count(),1);
+   await choose(page,'分区设置：'+label+' renamed','删除分区');await page.locator('#sidebarSectionSave').click();await dialog.waitFor({state:'hidden'});assert.equal(await section.count(),0);assert.equal(await page.locator('#projects details.project').count(),2);
    const malicious='<img src=x onerror=window.sectionInjected=1>';await create(malicious);assert.equal(await page.locator('.sidebar-section img').count(),0);assert.equal(await page.evaluate(()=>window.sectionInjected),undefined);
    // Remove only synthetic empty metadata created by this test, using the public endpoint.
    const snap=(await command('state')).state;let revision=snap.revision;

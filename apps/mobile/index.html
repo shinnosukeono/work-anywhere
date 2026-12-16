@@ -142,15 +142,13 @@
     :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .secondary:hover,:where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .icon:hover{background:var(--surface-hover);color:var(--ink)}
     .icon{font-size:20px}
     .projects{overflow:auto;overscroll-behavior:contain;padding:2px 10px 24px;flex:1;scrollbar-width:thin}
-    .project{margin:1px 0;border-radius:10px}
-    .project[open]{padding-bottom:6px}
+    .project{border-radius:10px}
+    .project[open]{padding-bottom:3px}
     .project summary,.project-fold>summary{list-style:none;cursor:pointer;color:var(--ink-2);font-size:13px;font-weight:600;padding:8px 12px;min-height:40px;border-radius:10px;display:flex;align-items:center;gap:8px;transition:background .15s}
     .project summary:before,.project-fold>summary:before{content:"";flex:none;width:6px;height:6px;margin:0 4px 0 3px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;opacity:.75;transform:rotate(-45deg);transition:transform .18s}
     .project[open] summary:before,.project-fold[open]>summary:before{transform:rotate(45deg) translate(-2px,-1px)}
     .project summary::-webkit-details-marker,.project-fold>summary::-webkit-details-marker{display:none}
     .project-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .project-time{flex:none;color:var(--muted);font-size:11px;font-weight:400}
-    .project-count{flex:none;min-width:22px;padding:0 5px;border-radius:6px;background:var(--surface-strong);color:var(--ink-2);font-size:11px;font-weight:500;line-height:19px;text-align:center}
     :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .project summary:hover,:where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .project-fold>summary:hover{background:var(--surface-hover)}
     .project-fold{margin:8px 0 0;padding-top:6px;border-top:1px solid var(--line)}.project-fold>summary{color:var(--muted)}
     .project>summary{touch-action:pan-y}
@@ -159,18 +157,13 @@
     .project.swiping{overflow-x:clip}
     .project.swiping>summary{position:relative;transition:transform .18s cubic-bezier(.2,.8,.2,1),background .15s}
     .project-swipe{position:absolute;top:0;bottom:0;left:100%;width:88px;padding:0 6px;border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600;white-space:nowrap}
-    /* CLI workspace: a row's 归档 button stays in the Tab order, out of sight until the row is hovered or the button has keyboard focus. */
-    .project-archive{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);flex:none;align-items:center;border:0;border-radius:999px;background:var(--surface-strong);color:var(--ink-2);font-size:12px;font-weight:500;white-space:nowrap}
-    .project-archive:focus-visible{position:static;display:inline-flex;width:auto;height:28px;margin:-2px 0;padding:0 12px;clip-path:none}
-    .project>summary:has(.project-archive:focus-visible) .project-time{display:none}
-    @media(hover:hover){.project>summary:hover .project-archive{position:static;display:inline-flex;width:auto;height:28px;margin:-2px 0;padding:0 12px;clip-path:none}.project>summary:hover:has(.project-archive) .project-time{display:none}.project-archive:hover{background:var(--accent);color:var(--on-accent)}}
     .project-menu{position:fixed;z-index:30;min-width:168px;padding:6px;background:var(--card);color:var(--ink);border:1px solid var(--dialog-border);border-radius:18px;box-shadow:var(--shadow-lg);animation:menu-in .14s cubic-bezier(.2,.8,.2,1) both}
     .project-menu button{display:flex;align-items:center;width:100%;min-height:40px;padding:8px 14px;border:0;border-radius:12px;background:transparent;color:var(--ink);font-size:14px;text-align:left}
     :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .project-menu button:hover{background:var(--surface-hover)}
     .project-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
     .thread{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:40px;text-align:left;border:0;background:transparent;color:var(--ink);border-radius:20px;padding:9px 14px;line-height:1.4;font-size:14px;margin:1px 0;box-shadow:none;transition:background .15s,color .15s}
     .project .thread{width:calc(100% - 14px);margin:1px 0 1px 14px}
-    .project .thread-item{position:relative;display:flex;align-items:center;width:calc(100% - 20px);margin:1px 0 1px 20px;border-radius:10px}
+    .project .thread-item{position:relative;display:flex;align-items:center;width:calc(100% - 20px);margin-left:20px;border-radius:10px}
     .project .thread-item .thread{width:100%;margin:0;touch-action:pan-y}
     .project .thread-item.swiping{overflow-x:clip}
     .project .thread-item.swiping>.thread{position:relative;transition:transform .18s cubic-bezier(.2,.8,.2,1),background .15s}
@@ -207,7 +200,7 @@
     .thread-project-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
     .thread-device-sep{flex:none;opacity:.65}
     .thread-device{flex:none;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .project-device{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:400;color:var(--muted)}
+    .project-device{max-width:35%;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:400;color:var(--muted)}
 
     .thread.running .thread-title{font-weight:500}
     .task-label{display:inline-flex;align-items:center;gap:5px;padding:0 8px 0 7px;border-radius:999px;background:var(--ok-soft);font-size:11px;font-weight:600;line-height:20px;white-space:nowrap;flex:none;color:var(--ok)}
@@ -1654,27 +1647,27 @@ html.file-preview-resizing iframe{pointer-events:none}
 #filePreviewDialog:has(.file-image-stage) #filePreviewExpand{display:inline-flex}
 #filePreviewDialog.file-preview-modal-full{width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;inset:0;margin:0;border-radius:0}
 
-    /* Compact project tree. Metadata and actions share one line, even on touch screens. */
-    .sidebar-section-heading{display:flex;align-items:center;gap:4px;padding:2px 4px 2px 9px;color:var(--muted);font-size:12px}
-    .projects>.sidebar-section-heading{border-top:1px solid var(--line);margin:6px 3px 2px;padding:5px 0 0 6px}
+    /* Keep the project title and its menu on one line. */
+    .projects{--project-row:32px}
+    .sidebar-section-heading{display:flex;align-items:center;gap:4px;padding-left:9px;color:var(--muted);font-size:12px}
+    .projects>.sidebar-section-heading{border-top:1px solid var(--line);margin-top:5px;padding-top:2px}
     .sidebar-section-heading>span,.sidebar-section-toggle{flex:1;min-width:0;font-weight:600}
-    .sidebar-section-heading button{border:0;border-radius:8px;background:transparent;color:inherit;padding:4px 7px;font-size:12px;min-height:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .sidebar-section-heading .sidebar-section-toggle{text-align:left;padding-left:0;color:var(--ink-2)}
-    .sidebar-section-empty{font-size:12px;color:var(--muted);padding:0 12px 7px}
-    .sidebar-section{margin:2px 0 6px}
-    .project>summary{gap:8px;padding:4px 9px;font-size:14px;color:var(--ink-2)}
-    .project>summary:before{margin:0 5px 0 3px;color:var(--muted)}
+    .sidebar-section-toggle{border:0;border-radius:8px;background:transparent;color:var(--ink-2);padding:0 6px 0 0;font-size:12px;min-height:var(--project-row);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+    .sidebar-section-empty{font-size:12px;color:var(--muted);margin:0;padding:0 12px 7px}
+    .sidebar-section{margin:1px 0 3px}
+    .projects .project>summary{min-height:var(--project-row);gap:6px;padding:0 0 0 9px;font-size:14px;color:var(--ink-2)}
+    .project>summary:before{margin:0 4px 0 3px;color:var(--muted)}
     .project[open]>summary{color:var(--ink)}
-    .project-info{flex:1;min-width:0;line-height:1.4}
-    .project-info .project-name{display:block}
-    .project-section-label{display:block;max-width:100%;color:var(--muted);font-size:11px;font-weight:400;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-    .project-time,.project-count,.projects .thread-time{font-variant-numeric:tabular-nums}
-    .project-section-btn{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;flex:none;border:0;border-radius:8px;background:transparent;color:var(--muted);padding:0;font-size:18px}
-    .project>summary:has(:focus-visible) .project-section-btn{position:static;clip-path:none;width:30px;height:30px}
+    .projects .thread-time{font-variant-numeric:tabular-nums}
+    .project-options{flex:none;display:grid;place-items:center;width:var(--project-row);height:var(--project-row);padding:0;border:0;border-radius:9px;background:transparent;color:var(--muted);-webkit-tap-highlight-color:transparent}
+    .project-options[aria-expanded=true]{background:var(--surface-strong);color:var(--ink)}
+    #projectMenu{width:max-content;max-width:min(260px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain}
+    .project-menu-info{margin:0 4px 4px;padding:5px 10px 9px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+    .project-menu-info strong{display:block;color:var(--ink);font-size:13px;margin-bottom:2px}
     .projects :is(summary,button):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
     .projects .thread{border-radius:10px}
     .project .thread-item:before{content:"";position:absolute;top:-1px;bottom:-1px;left:-7px;width:1px;background:var(--line)}
-    .project .thread-item .thread{padding:7px 9px;font-size:13px}
+    .project .thread-item .thread{min-height:var(--project-row);padding:4px 9px;font-size:13px}
     .projects .thread.active:before{content:"";position:absolute;inset:24% auto 24% 0;width:3px;border-radius:3px;background:var(--accent)}
     .projects .thread.active .thread-title{font-weight:600}
     .projects .thread-meta{font-size:11px}
@@ -1685,14 +1678,12 @@ html.file-preview-resizing iframe{pointer-events:none}
     .projects #runningTasks .thread{padding:7px 9px;border-radius:10px}
     .projects #runningTasks .thread-project{font-size:11px}
     @media(hover:hover){
-      .project>summary:hover .project-section-btn{position:static;clip-path:none;width:30px;height:30px}
-      .project-section-btn:hover,.sidebar-section-heading button:hover{color:var(--ink);background:var(--surface-strong)}
-      .project>summary:hover:has(.project-archive) .project-count,.project>summary:has(.project-archive:focus-visible) .project-count{display:none}
+      .project-options:hover,.sidebar-section-toggle:hover{color:var(--ink);background:var(--surface-strong)}
     }
     @media(hover:none),(pointer:coarse){
-      .project>summary{min-height:44px;padding:1px 2px 1px 9px;gap:6px}
-      .project>summary .project-section-btn,.project>summary:has(:focus-visible) .project-section-btn{position:static;clip-path:none;width:42px;height:44px}
-      .sidebar-section-heading button,.projects .session-list-toggle,.projects .thread{min-height:44px}
+      .projects{--project-row:44px}
+      .project .thread-item .thread{min-height:40px}
+      .projects .session-list-toggle,.projects .thread,#projectMenu button{min-height:44px}
     }
     #sidebarSectionDialog{max-width:min(420px,calc(100vw - 32px));width:100%;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
     #sidebarSectionDialog form{display:block}#sidebarSectionDialog h2{font-size:18px;margin:0 0 12px}#sidebarSectionDialog label{display:block;font-size:14px}#sidebarSectionDialog label[hidden]{display:none}
@@ -2176,7 +2167,7 @@ SOFTWARE.
   <button type="button" role="menuitem" tabindex="-1" data-pane-action="promote" hidden>在主屏打开</button>
   <button type="button" role="menuitem" tabindex="-1" data-pane-action="close" hidden>关闭当前分屏</button>
 </div>
-<div id="projectMenu" class="project-menu hidden" role="menu" aria-label="项目操作"><button id="projectMenuItem" type="button" role="menuitem"></button></div>
+<div id="projectMenu" class="project-menu hidden" role="menu" aria-label="项目操作"></div>
 <dialog id="projectPinsDialog" aria-labelledby="projectPinsTitle">
   <div class="settings-head"><h2 id="projectPinsTitle">项目置顶</h2><span id="projectPinsCount"></span><button id="projectPinsClose" type="button" autofocus>完成</button></div>
   <input type="search" id="projectPinsSearch" placeholder="搜索项目、路径或设备" aria-label="搜索项目、路径或设备" autocomplete="off">
@@ -4919,7 +4910,7 @@ SOFTWARE.
       if(epoch===sidebarEpoch)sidebarReadAt=0;throw error;
     }finally{if(epoch===sidebarEpoch){sidebarBusy=false;$('projects').removeAttribute('aria-busy')}}
   }
-  function sectionAction(label,action){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',label);b.onclick=e=>{e.stopPropagation();e.preventDefault();action()};return b}
+  function sidebarActionButton(label,action){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',label);b.onclick=e=>{e.stopPropagation();e.preventDefault();action()};return b}
   function openSectionEditor(action,item){
     sidebarEdit={action,item,user:accountPreferencesUser};$('sidebarSectionError').textContent='';
     const move=action==='move',remove=action==='delete';
@@ -4943,17 +4934,33 @@ SOFTWARE.
     catch(error){if(sidebarEdit===edit&&edit.user===accountPreferencesUser)$('sidebarSectionError').textContent=error.message||'保存失败，请核对后重试'}
     finally{if(sidebarEdit===edit)$('sidebarSectionSave').disabled=false}
   };
-  function projectSectionButton(project){const b=sectionAction('项目分区：'+project.name,()=>openSectionEditor('move',project));b.className='project-section-btn';b.textContent='⋯';b.title='移动项目到分区';return b}
+  function sidebarMenuButton(label,open,identity){
+    const button=sidebarActionButton(label,()=>{
+      if(projectMenuAnchor===button)closeProjectMenu(true);
+      else open(button);
+    });
+    button.className='project-options';button.title=label;
+    button.dataset.menuKey=JSON.stringify([sidebarEpoch,machineEpoch,label,identity]);
+    button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-controls','projectMenu');button.setAttribute('aria-expanded','false');
+    button.innerHTML='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="9" r="1.5"/><circle cx="9" cy="9" r="1.5"/><circle cx="15" cy="9" r="1.5"/></svg>';
+    return button;
+  }
   function appendSidebarProjects(fragment,listed){
     const toolbar=document.createElement('div');toolbar.className='sidebar-section-heading';const label=document.createElement('span');label.textContent='项目';
-    const create=sectionAction('创建分区',()=>openSectionEditor('create'));create.textContent='＋ 分区';toolbar.append(label,create);fragment.append(toolbar);
+    toolbar.append(label,sidebarMenuButton('项目列表设置',button=>openSidebarMenu(button,'项目列表设置',[
+      {label:'创建分区',run:()=>openSectionEditor('create')},
+      {label:'管理置顶项目',run:openProjectPins}
+    ])));fragment.append(toolbar);
     const pinned=listed.filter(p=>pinnedProjects.includes(projectArchiveKey(p))),normal=listed.filter(p=>!pinnedProjects.includes(projectArchiveKey(p)));
-    for(const p of pinned){const group=projectGroup(p),s=sidebarState?.sections.find(s=>s.id===sidebarState.projects[sectionProjectKey(p)]);if(s){const badge=document.createElement('span');badge.className='project-section-label';badge.textContent=s.name;badge.title='所属分区：'+s.name;group.querySelector('.project-info').append(badge)}fragment.append(group)}
+    for(const p of pinned)fragment.append(projectGroup(p));
     for(const s of sidebarState?.sections||[]){
       const section=document.createElement('section');section.className='sidebar-section';section.dataset.sectionId=s.id;const head=document.createElement('div');head.className='sidebar-section-heading';
-      const toggle=sectionAction((s.collapsed?'展开分区：':'收起分区：')+s.name,()=>void mutateSidebar({action:'collapse',section:s.id,collapsed:!s.collapsed}).catch(e=>showArchiveFailure(e.message)));
+      const toggle=sidebarActionButton((s.collapsed?'展开分区：':'收起分区：')+s.name,()=>void mutateSidebar({action:'collapse',section:s.id,collapsed:!s.collapsed}).catch(e=>showArchiveFailure(e.message)));
       toggle.className='sidebar-section-toggle';toggle.textContent=(s.collapsed?'▸ ':'▾ ')+s.name;toggle.setAttribute('aria-expanded',String(!s.collapsed));
-      const rename=sectionAction('重命名分区：'+s.name,()=>openSectionEditor('rename',s));rename.textContent='改名';const remove=sectionAction('删除分区：'+s.name,()=>openSectionEditor('delete',s));remove.textContent='删除';head.append(toggle,rename,remove);section.append(head);
+      head.append(toggle,sidebarMenuButton('分区设置：'+s.name,button=>openSidebarMenu(button,'分区设置：'+s.name,[
+        {label:'重命名分区',run:()=>openSectionEditor('rename',s)},
+        {label:'删除分区',run:()=>openSectionEditor('delete',s)}
+      ]),s.id));section.append(head);
       const members=normal.filter(p=>sidebarState.projects[sectionProjectKey(p)]===s.id);
       if(!s.collapsed){for(const p of members)section.append(projectGroup(p));if(!members.length){const empty=document.createElement('p');empty.className='sidebar-section-empty';empty.textContent='暂无未置顶项目';section.append(empty)}}fragment.append(section);
     }
@@ -5014,10 +5021,11 @@ SOFTWARE.
     $('projectPinsCount').textContent='已置顶 '+total;
     filterProjectPins();
   }
-  $('projectPinsSettings').onclick=()=>{
+  function openProjectPins(){
     $('projectPinsSearch').value='';$('projectPinsError').textContent='';
     renderProjectPins(sidebarProjectGroups());$('projectPinsDialog').showModal();
-  };
+  }
+  $('projectPinsSettings').onclick=openProjectPins;
   $('projectPinsSearch').oninput=filterProjectPins;
   $('projectPinsClose').onclick=()=>$('projectPinsDialog').close();
   $('projectPinsDialog').onclose=()=>$('projectPinsList').replaceChildren();
@@ -5126,16 +5134,20 @@ SOFTWARE.
     return {listed:groups.filter(p=>!archivedProjects.has(projectArchiveKey(p))),archived:groups.filter(p=>archivedProjects.has(projectArchiveKey(p)))};
   }
   function projectGroup(project){
-    const group=document.createElement('details'),head=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span'),latest=latestActivity(project);group.className='project';group.dataset.projectId=project.id;group.dataset.archiveKey=projectArchiveKey(project);
+    const group=document.createElement('details'),head=document.createElement('summary'),label=document.createElement('span');
+    group.className='project';group.dataset.projectId=project.id;group.dataset.archiveKey=projectArchiveKey(project);
     group.open=sidebarState&&sidebarUser===accountPreferencesUser?sidebarState.open_projects.includes(sectionProjectKey(project)):openProjects.has(project.id);
-    label.className='project-name';label.textContent=project.name;count.className='project-count';count.textContent=String(project.threads.length);
-    const info=document.createElement('span');info.className='project-info';label.title=project.name;info.append(label);head.append(info);
-    if(activeMachineIds().length>1){
-      const dev=document.createElement('span');dev.className='project-device';dev.title=dev.textContent=threadMachineLabel(project);info.append(dev);
+    label.className='project-name';label.textContent=label.title=project.name;head.append(label);
+    const device=activeMachineIds().length>1?threadMachineLabel(project):'';
+    if(device){
+      const dev=document.createElement('span');dev.className='project-device';dev.title=dev.textContent=device;head.append(dev);
     }
-    if(latest){const time=document.createElement('span');time.className='project-time';time.dataset.time=String(latest);time.textContent=relativeTime(latest);head.append(time)}
-    head.append(count,projectSectionButton(project));
-    if(cliBridge())head.append(archiveButton(project));
+    const title='项目设置：'+project.name+(device?' · '+device:'');
+    const key=group.dataset.archiveKey;
+    head.append(sidebarMenuButton(title,button=>openProjectMenu(project,button),[
+      sectionProjectKey(project),pinnedProjects.includes(key),archivedProjects.has(key)
+    ]));
+    head.oncontextmenu=event=>{event.preventDefault();openProjectMenu(project,head,event)};
     group.append(head);
     if(group.open)populateProjectGroup(group,project);
     head.addEventListener('click',()=>populateProjectGroup(group,project));// fill before the group opens, so it never shows empty
@@ -5221,6 +5233,7 @@ SOFTWARE.
     if(visibleProjects().length||fragment.childNodes.length)nav.replaceChildren(fragment);
     else nav.textContent=cliMode()?'还没有项目':'没有找到 '+agentName+' 项目';
     nav.scrollTop=prevScroll;
+    if(projectMenuAnchor)refreshSidebarMenuAnchor(nav);
 
     if($('activityDialog').open)renderActivityPopup();
     renderToolBadges();
@@ -5270,69 +5283,94 @@ SOFTWARE.
   const threadRowByPinKey=key=>[...document.querySelectorAll('#projects .thread')].find(btn=>btn.dataset.pinKey===key);
   // Desktop: right-click a project row or thread row, or press the menu key or Shift+F10 on it. Chrome marks a keyboard menu with
   // button -1; other browsers are caught by the key itself.
-  let projectMenu=null,menuKeyAt=0;
-  const projectMenuOpen=()=>!$('projectMenu').classList.contains('hidden');
-  function positionContextMenu(target,event){
-    const menu=$('projectMenu'),keyboard=event.button!==2||Date.now()-menuKeyAt<1000;
+  let projectMenuAnchor=null,menuKeyAt=0;
+  function openSidebarMenu(anchor,title,actions,{event,info}={}){
+    closeSwipe();closeProjectMenu(false);
+    const menu=$('projectMenu');
+    projectMenuAnchor=anchor;
+    if(anchor.matches('.project-options'))anchor.setAttribute('aria-expanded','true');
+    menu.setAttribute('aria-label',title);menu.replaceChildren();
+    if(info)menu.append(info);
+    for(const {label,run,id} of actions){
+      const button=sidebarActionButton(label,()=>{closeProjectMenu(true);run()});
+      if(id)button.id=id;
+      button.setAttribute('role','menuitem');menu.append(button);
+    }
     menu.classList.remove('hidden');
-    const width=menu.offsetWidth,height=menu.offsetHeight,row=target.getBoundingClientRect();
-    let x=keyboard?row.left+12:event.clientX,y=keyboard?row.bottom+4:event.clientY;
-    if(x+width>innerWidth-8)x=Math.max(8,x-width);
-    if(y+height>innerHeight-8)y=Math.max(8,(keyboard?row.top-4:y)-height);
-    menu.style.left=x+'px';menu.style.top=y+'px';$('projectMenuItem').focus({preventScroll:true});
+    positionSidebarMenu(anchor,event);
+    // Keep the original keyboard shortcut for archiving from the row's context menu.
+    const first=(event&&menu.querySelector('#projectMenuItem'))||menu.querySelector('button');
+    first.focus({preventScroll:true});
   }
-  function openProjectMenu(head,event){
-    const group=head.parentElement.dataset.projectId,key=head.parentElement.dataset.archiveKey||archiveKey(group);
-    $('projectMenuSplit')?.remove();
-    projectMenu={kind:'project',group,key,archive:!archivedProjects.has(key)};$('projectMenuItem').textContent=projectMenu.archive?'归档项目':'取消归档';
-    positionContextMenu(head,event);
+  function refreshSidebarMenuAnchor(nav){
+    // Polling replaces the tree. Keep the open menu and focused item only for the same target and actions.
+    const key=projectMenuAnchor.dataset.menuKey;
+    const next=key&&[...nav.querySelectorAll('.project-options')].find(button=>button.dataset.menuKey===key);
+    if(!next?.getClientRects().length){closeProjectMenu(false);return}
+    projectMenuAnchor=next;next.setAttribute('aria-expanded','true');
+    positionSidebarMenu(next);
+  }
+  function positionSidebarMenu(anchor,event){
+    const menu=$('projectMenu'),width=menu.offsetWidth,height=menu.offsetHeight,row=anchor.getBoundingClientRect();
+    const pointer=event?.button===2&&Date.now()-menuKeyAt>=1000;
+    let x=pointer?event.clientX:event?row.left+12:row.right-width,y=pointer?event.clientY:row.bottom+4;
+    if(pointer&&x+width>innerWidth-8)x-=width;
+    if(y+height>innerHeight-8)y=(pointer?y:row.top-4)-height;
+    menu.style.left=Math.max(8,Math.min(x,innerWidth-width-8))+'px';
+    menu.style.top=Math.max(8,y)+'px';
+  }
+  function openProjectMenu(project,anchor,event){
+    const key=projectArchiveKey(project),archive=!archivedProjects.has(key),pin=!pinnedProjects.includes(key);
+    const section=sidebarState?.sections.find(s=>s.id===sidebarState.projects[sectionProjectKey(project)]);
+    const latest=latestActivity(project),device=activeMachineIds().length>1?threadMachineLabel(project):'';
+    const info=document.createElement('div'),name=document.createElement('strong');
+    info.className='project-menu-info';name.textContent=project.name;
+    info.append(name,[device,section?.name,project.threads.length+' 个会话',latest?relativeTime(latest):''].filter(Boolean).join(' · '));
+    openSidebarMenu(anchor,'项目设置：'+project.name,[
+      {label:pin?'置顶项目':'取消项目置顶',run:()=>void setProjectPinned(key,pin)},
+      {label:'移动到分区',run:()=>openSectionEditor('move',project)},
+      {id:'projectMenuItem',label:archive?'归档项目':'取消归档',run:()=>{
+        void setArchived(key,archive);
+        const head=projectHead(project.id);
+        (head?.getClientRects().length?head:$('archivedProjects')?.querySelector('summary'))?.focus({preventScroll:true});
+      }}
+    ],{event,info});
   }
   function openThreadMenu(btn,event){
     const key=btn.dataset.pinKey;if(!key)return;
-    $('projectMenuSplit')?.remove();
-    projectMenu={kind:'thread',key,threadId:btn.dataset.threadId,pin:!pinnedThreads.has(key)};$('projectMenuItem').textContent=projectMenu.pin?'置顶会话':'取消置顶';
+    const pin=!pinnedThreads.has(key),actions=[{id:'projectMenuItem',label:pin?'置顶会话':'取消置顶',run:()=>{
+      void setPinned(key,pin);threadRowByPinKey(key)?.focus({preventScroll:true});
+    }}];
     if(desktopSplit()&&btn.dataset.threadId){
-      const splitBtn=document.createElement('button');splitBtn.id='projectMenuSplit';splitBtn.type='button';splitBtn.setAttribute('role','menuitem');splitBtn.textContent='在分屏中打开';
-      splitBtn.onclick=()=>{const tid=projectMenu?.threadId;closeProjectMenu(false);const found=tid&&findThread(tid,btn.dataset.sourceMachine);if(found)void openSplitThread(found.project,found.thread)};
-      $('projectMenu').append(splitBtn);
+      actions.push({id:'projectMenuSplit',label:'在分屏中打开',run:()=>{
+        const found=findThread(btn.dataset.threadId,btn.dataset.sourceMachine);if(found)void openSplitThread(found.project,found.thread);
+      }});
     }
-    positionContextMenu(btn,event);
+    openSidebarMenu(btn,'会话操作',actions,{event});
   }
-  function closeProjectMenu(focusRow){
-    if(!projectMenuOpen())return;
-    $('projectMenu').classList.add('hidden');$('projectMenuSplit')?.remove();
-    if(focusRow)(projectMenu?.kind==='thread'?threadRowByPinKey(projectMenu.key):projectHead(projectMenu.group))?.focus({preventScroll:true});
+  function closeProjectMenu(restoreFocus){
+    if(!projectMenuAnchor)return;
+    const anchor=projectMenuAnchor;projectMenuAnchor=null;
+    $('projectMenu').classList.add('hidden');$('projectMenu').replaceChildren();
+    if(anchor.matches('.project-options'))anchor.setAttribute('aria-expanded','false');
+    if(restoreFocus)anchor.focus({preventScroll:true});
   }
   $('projects').addEventListener('contextmenu',event=>{
-    const head=event.target.closest('details.project>summary');
-    if(head){event.preventDefault();closeSwipe();openProjectMenu(head,event);return}
     const btn=event.target.closest('.project .thread-item > button.thread');
-    if(btn&&btn.dataset.pinKey){event.preventDefault();closeSwipe();openThreadMenu(btn,event)}
+    if(btn&&btn.dataset.pinKey){event.preventDefault();openThreadMenu(btn,event)}
   });
   $('projects').addEventListener('keydown',event=>{if(event.key==='ContextMenu'||event.key==='F10'&&event.shiftKey)menuKeyAt=Date.now()});
-  $('projectMenuItem').onclick=()=>{
-    const item=projectMenu;closeProjectMenu(false);
-    if(item?.kind==='thread'){void setPinned(item.key,item.pin);threadRowByPinKey(item.key)?.focus({preventScroll:true});return}
-    void setArchived(item.key,item.archive);
-    // Keep focus on the row, or on the archived group when the row went into it collapsed.
-    const head=projectHead(item.group);(head?.getClientRects().length?head:$('archivedProjects')?.querySelector('summary'))?.focus({preventScroll:true});
-  };
-  $('projectMenu').addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeProjectMenu(true)}else if(event.key==='Tab')closeProjectMenu(false)});
+  $('projectMenu').addEventListener('keydown',event=>{
+    if(event.key==='Tab'){closeProjectMenu(true);return}
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeProjectMenu(true);return}
+    if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    const items=[...event.currentTarget.querySelectorAll('button')],index=items.indexOf(document.activeElement);
+    const next=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowUp'?-1:1)+items.length)%items.length;
+    items[next].focus();
+  });
   window.addEventListener('blur',()=>closeProjectMenu(false));
-  // CLI workspace with a mouse or a keyboard: 归档 (取消归档 in 已归档) on the row itself, shown on hover or keyboard focus; the same
-  // action as the phone's slide. The row that moves up under the pointer ignores a quick second click (keys have detail 0).
-  let archiveClickAt=0;
-  function archiveButton(project){
-    const key=projectArchiveKey(project),archive=!archivedProjects.has(key),button=document.createElement('button');
-    button.type='button';button.className='project-archive';button.textContent=archive?'归档':'取消归档';button.setAttribute('aria-label',button.textContent+' '+project.name);
-    button.onclick=event=>{
-      event.preventDefault();if(event.detail){if(Date.now()-archiveClickAt<400)return;archiveClickAt=Date.now()}
-      const keyboard=button.matches(':focus-visible');void setArchived(key,archive);
-      // Keep keyboard focus on the row, or on the archived group when the row went into it collapsed.
-      if(keyboard){const head=projectHead(project.id);(head?.getClientRects().length?head:$('archivedProjects')?.querySelector('summary'))?.focus({preventScroll:true})}
-    };
-    return button;
-  }
+  window.addEventListener('resize',()=>closeProjectMenu(false));
   // Phones: slide a project row left to uncover 归档, or a thread row left to uncover 置顶. Only touch counts; vertical moves stay the browser's scroll.
   const swipeWidth=88;let swipe=null,swipeOpen=null,swipeEndedAt=0;
   function swipeTo(target,offset,animate){
@@ -5394,7 +5432,7 @@ SOFTWARE.
   },true);
   $('projects').addEventListener('scroll',()=>{closeProjectMenu(false);closeSwipe()},{passive:true});
   document.addEventListener('pointerdown',event=>{
-    if(projectMenuOpen()&&!event.target.closest('#projectMenu'))closeProjectMenu(false);
+    if(projectMenuAnchor&&!event.target.closest('#projectMenu')&&event.target.closest('.project-options')!==projectMenuAnchor)closeProjectMenu(false);
     if(swipeOpen&&!event.target.closest('.project-swipe,.thread-swipe')&&event.target.closest('summary,.thread-item')!==swipeOpen)closeSwipe();
   });
   $('sessionSearch').addEventListener('keydown',event=>{if(event.key==='Escape'&&$('sessionSearch').value){event.preventDefault();$('sessionSearch').value='';renderSidebar()}});

@@ -29,7 +29,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
 
  await page.goto('http://workanywhere.test/');await page.waitForSelector('.project summary');
  assert.deepEqual(await page.locator('.project-name').allTextContents(),['Beta','Gamma','Delta','Alpha'],'projects are ordered by their latest activity');
- assert.deepEqual(await texts(group('Beta'),'.project-time'),['刚刚']);assert.deepEqual(await texts(group('Beta'),'.project-count'),['7']);
+ assert.equal(await group('Beta').locator('summary').innerText(),'Beta','row text is just the project name');
+ await group('Beta').locator('.project-options').click();
+ assert.match(await page.locator('.project-menu-info').innerText(),/7 个会话 · 刚刚/);
+ await page.keyboard.press('Escape');
  for(const name of ['Beta','Gamma','Alpha'])await group(name).locator('summary').click();
  assert.equal(await page.locator('#recentTasks').count(),0,'recent sessions stay hidden');
  assert.deepEqual(await texts(group('Beta'),'.thread-title'),['Beta fresh','Beta running','Beta five','Beta hours','Beta yesterday','Beta three days','Beta archived'],'all sessions stay in their project, newest first');
