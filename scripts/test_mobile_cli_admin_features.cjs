@@ -63,7 +63,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.locator(`#projects .thread[data-thread-id="${id(2)}"]`).getAttribute('aria-label'),'问一个问题，有新消息');
  assert.equal(await page.locator(`#projects .thread[data-thread-id="${id(2)}"] .task-label`).innerText(),'待回答');
  assert.equal(await page.locator('#notificationCount').innerText(),'1');
- assert.equal(await page.locator('#back').evaluate(()=>renderBackLabel()||document.querySelector('#back').getAttribute('aria-label')),'返回会话列表，1 个会话有新消息');
+ assert.equal(await page.locator('#back').getAttribute('aria-label'),'返回会话列表');
  await open(1,'a1');
  assert.equal(await shown('#runningSummary'),true,'最近 at the top right of a conversation, as on the desktop page');
 

@@ -93,13 +93,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.inputValue('#newProject'),'claude-trading','the open session\'s folder, not Claude\'s most recent project');
  await page.click('#newCancel');
 
- // On a phone the back button counts only this tool's other unread sessions.
+ // The phone back button only navigates; unread counts stay in the notification entry.
  await page.setViewportSize({width:390,height:844});
- assert.equal(await page.locator('#back').innerText(),'‹ 1');
+ assert.equal(await page.locator('#back').innerText(),'');
  await page.click('#back');
  await page.locator('#projects .thread:has(.done-dot):not(.running)').click();
  await page.waitForFunction(()=>selectedThread?.title==='Claude done');
- assert.equal(await page.locator('#back').innerText(),'‹','the open session is not counted');
+ assert.equal(await page.locator('#back').innerText(),'','opening a session keeps the back button unchanged');
  assert.equal(await page.evaluate(id=>Boolean(completionUnread[id]),id(4)),true,'reading Claude preserves Gemini unread');
  await page.click('#back');
  await page.setViewportSize({width:1280,height:900});
@@ -120,7 +120,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await page.locator('#projects .thread:has(.done-dot):not(.running) .thread-title').allTextContents(),['Gemini done']);
  assert.equal(await page.locator('#runningLabel').textContent(),'');
  assert.equal(await page.locator('#notificationCount').textContent(),'1');
- assert.equal(await page.locator('#back').textContent(),'‹ 1');
+ assert.equal(await page.locator('#back').textContent(),'');
  assert.deepEqual(await topNames(),['work-anywhere','notes','blog']);
  assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-provider')),'gemini','the picked tool is remembered');
 
