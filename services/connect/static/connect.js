@@ -25,7 +25,7 @@ async function run(button,callback){
   button.disabled=true;
   try{await callback()}catch(error){notify(error.message)}finally{button.disabled=false}
 }
-function setupAuth(){
+function setupAuth(info){
   const login=mode==='login';
   const reset=mode==='reset';
   const email=$('email'),code=$('emailCode'),password=$('password'),send=$('getCode'),submit=$('submit');
@@ -35,15 +35,18 @@ function setupAuth(){
   $('intro').textContent=login?'连接自己的设备，继续上次的会话。':reset?'验证邮箱后设置新密码，其他浏览器将退出登录。':'注册后就能连接自己的电脑或服务器。';
   password.autocomplete=login?'current-password':'new-password';
   $('passLabel').textContent=login?'密码':reset?'新密码':'设置密码';
-  $('codeField').hidden=login;
-  code.required=!login;
-  code.disabled=login;
+  const mailEnabled=info.require_email_code!==false;
+  const needsCode=reset||(!login&&mailEnabled);
+  $('codeField').hidden=!needsCode;
+  code.required=needsCode;
+  code.disabled=!needsCode;
+  if(!mailEnabled&&!login)$('intro').textContent='邮箱仅用作登录名。暂不支持找回密码，请妥善保存密码。';
   submit.textContent=login?'登录':reset?'保存并登录':'创建账户';
   if(!login){
     $('toggle').href=basePath+'/login';
     $('toggle').textContent=reset?'返回登录':'已有账户？登录';
   }
-  $('forgot').hidden=reset;
+  $('forgot').hidden=reset||!mailEnabled;
 
   const cooldowns=new Map();
   let timer,sending=false;
@@ -82,7 +85,9 @@ function setupAuth(){
     error.textContent='';
     submit.disabled=true;
     try{
-      await api('auth/'+mode,{email:email.value,password:password.value,code:code.value});
+      const credentials={email:email.value,password:password.value};
+      if(needsCode)credentials.code=code.value;
+      await api('auth/'+mode,credentials);
       password.value=code.value='';
       location.replace(basePath+'/');
     }catch(e){error.textContent=e.message;submit.disabled=false}
@@ -202,11 +207,11 @@ async function poll(){
 }
 async function main(){
   if(mode){
-    setupAuth();
+    const info=await api('auth/session');
+    setupAuth(info);
     $('auth').hidden=false;
     if(location.search)notify('第三方登录未完成，请确认授权账号有已验证的邮箱。');
-    const info=await api('auth/session');
-    $('demo').hidden=!info.demo;
+    $('demo').hidden=!info.demo||info.require_email_code===false;
     $('oauth').hidden=!info.providers.length;
     for(const provider of info.providers)$(provider).hidden=false;
   }else{

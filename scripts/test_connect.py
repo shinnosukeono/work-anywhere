@@ -36,7 +36,7 @@ os.umask(0o077)
 ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain('cert.pem','key.pem')
 port=int(sys.argv[1])
-web.run_app(create(f'https://127.0.0.1:{port}',Path('portal'),True,sys.argv[2]),host='127.0.0.1',port=port,
+web.run_app(create(f'https://127.0.0.1:{port}',Path('portal'),os.getenv('WA_REQUIRE_EMAIL_CODE')!='0',sys.argv[2]),host='127.0.0.1',port=port,
             access_log=None,ssl_context=ctx,shutdown_timeout=1)
 """
 
@@ -66,6 +66,29 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(web.HTTPConflict):
                 await auth.handle(req, 'register', dict(email=email, code=code, password='new test password'))
             self.assertEqual(auth.db.user(email)['password'], 'original')
+
+    async def test_unverified_account_does_not_link_or_reset_after_mail_is_enabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'db'
+            with sqlite3.connect(path) as db:
+                db.execute('CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,password TEXT)')
+                db.execute("INSERT INTO users VALUES('uid','legacy@example.test','old')")
+            store = Store(path)
+            self.assertTrue(store.verified('legacy@example.test'))
+            email = 'unverified@example.test'
+            store.password(email, 'initial', verified=False)
+            store = Store(path)
+            self.assertFalse(store.verified(email))
+            with self.assertRaises(web.HTTPConflict):
+                store.session(email, '', oauth=True)
+            with self.assertRaises(web.HTTPBadRequest):
+                store.password(email, 'unexpected', reset=True)
+            auth = Auth(store, 'https://example.test')
+            with patch('auth.send_mail') as mail:
+                await auth.handle(make_mocked_request('POST', '/api/auth/code'), 'code',
+                                  dict(email=email, purpose='reset'))
+                mail.assert_not_called()
+            self.assertEqual(store.user(email)['password'], 'initial')
 
     async def test_state_and_verified_email(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -115,7 +138,8 @@ class Connect(unittest.TestCase):
         cls.context = ssl.create_default_context(cafile=cls.bundle/'cert.pem')
 
     def setUp(self):
-        self.http = self._testMethodName in ('test_ui','test_ui_shared')
+        self.http = self._testMethodName.startswith('test_ui')
+        self.password_only = 'password_only' in self._testMethodName
         self.prefix = '/connect' if self._testMethodName.endswith('_shared') else ''
         with socket.socket() as s:
             s.bind(('127.0.0.1',0))
@@ -136,7 +160,8 @@ class Connect(unittest.TestCase):
         args = ['server.py','--demo','--port',str(self.port),'--state','portal',
                 '--base-path',self.prefix] if self.http else ['-c', TLS_SERVER, str(self.port),self.prefix]
         self.server = subprocess.Popen([sys.executable,*args],cwd=self.bundle,
-            env={'HOME':str(self.root),'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'},stdout=subprocess.DEVNULL)
+            env={'HOME':str(self.root),'PATH':'/usr/bin:/bin','LANG':'C.UTF-8',
+                 'WA_REQUIRE_EMAIL_CODE':'0' if self.password_only else '1'},stdout=subprocess.DEVNULL)
         def ready():
             self.assertIsNone(self.server.poll())
             with socket.socket() as s:
@@ -199,6 +224,31 @@ class Connect(unittest.TestCase):
         self.assertEqual(self.req('/api/devices')['devices'],[])
         for path in ('/register','/login','/reset-password'):
             self.req(path,status=303)
+
+    def test_password_only_shared(self):
+        auth = '/connect/api/auth/'
+        data = dict(email='Simple@example.test',password='sample long password')
+        mail = self.mail.read_bytes() if self.mail.exists() else b''
+        state = self.req(auth+'session')
+        self.assertFalse(state['demo'])
+        self.assertFalse(state['require_email_code'])
+        self.req('/connect/reset-password',status=303)
+        self.req(auth+'code',dict(email=data['email'],purpose='register'),403)
+        self.req(auth+'code',dict(email=data['email'],purpose='reset'),403)
+        self.req(auth+'register',dict(data,password='short'),400)
+        self.req(auth+'register',dict(data,email='invalid'),400)
+        self.req(auth+'register',data,403,Origin='https://other.example.test')
+        self.req(auth+'register',data)
+        self.assertEqual(self.req(auth+'session')['username'], data['email'].lower())
+        self.assertEqual(self.req('/connect/api/devices')['devices'],[])
+        self.req('/connect/api/devices/invite',{})
+        self.req(auth+'logout',{})
+        self.req(auth+'reset',dict(data,code=''),403)
+        self.req(auth+'register',dict(email=data['email'].lower(),password='a different password'),409)
+        self.req(auth+'login',dict(data,password='a different password'),401)
+        self.req(auth+'login',data)
+        self.assertTrue(self.req('/connect/api/devices')['pending'])
+        self.assertEqual(self.mail.read_bytes() if self.mail.exists() else b'', mail)
 
     def test_reset_and_logout(self):
         data = self.signup('amy')
@@ -274,6 +324,10 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
             cwd=str(project),timestamp='2026-08-02T08:00:00Z',message=dict(role='user',content='Existing session')))+'\n')
         os.utime(history,(time.time()-60,time.time()-60))
         ticket = self.ticket()
+        # Ensure a leading hyphen is passed as ticket data, not a CLI option.
+        with sqlite3.connect(self.path) as db:
+            db.execute('UPDATE tickets SET id=? WHERE id=?', ('-'+ticket[1:], ticket))
+        ticket = '-'+ticket[1:]
         def cli(op):
             return subprocess.run([program,op],env=env,cwd=project,timeout=10,check=True,capture_output=True)
         def clean():
@@ -281,7 +335,7 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
                 cli('uninstall')
         self.addCleanup(clean)
         command = self.req('/api/devices')['pending']['command']
-        self.assertEqual(command, f'curl -fsS {self.origin}/install.sh | bash -s -- --server {self.origin} --pair {ticket} --autostart')
+        self.assertEqual(command, f'curl -fsS {self.origin}/install.sh | bash -s -- --server {self.origin} --pair={ticket} --autostart')
         terminal=home/'output'
         with terminal.open('wb') as out:
             proc = subprocess.Popen(['bash','-c',command],env=env,cwd=project,stdout=out,stderr=out)
@@ -379,7 +433,7 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         finally:
             conn.close()
         self.req(api+'devices/invite',{})
-        self.assertIn('--server '+self.origin+'/connect --pair ',self.req(api+'devices')['pending']['command'])
+        self.assertIn('--server '+self.origin+'/connect --pair=',self.req(api+'devices')['pending']['command'])
         conn,resp=self.open(api+'auth/logout',{})
         try:
             self.assertEqual(resp.status,200)
@@ -391,7 +445,7 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
 
     def check_ui(self):
         subprocess.run(['node',Path(__file__).with_name('test_connect_ui.cjs'),self.origin+self.prefix,
-                        self.bundle,sys.executable],timeout=90,check=True)
+                        self.bundle,sys.executable,'password' if self.password_only else 'mail'],timeout=90,check=True)
 
     @unittest.skipUnless(UI,'pass --ui with Playwright and Chromium')
     def test_ui(self):
@@ -399,6 +453,10 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
 
     @unittest.skipUnless(UI,'pass --ui with Playwright and Chromium')
     def test_ui_shared(self):
+        self.check_ui()
+
+    @unittest.skipUnless(UI,'pass --ui with Playwright and Chromium')
+    def test_ui_password_only_shared(self):
         self.check_ui()
 
 

@@ -2,7 +2,8 @@
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const cp=require('node:child_process');
-const [origin,dir,python]=process.argv.slice(2);
+const [origin,dir,python,signup]=process.argv.slice(2);
+const passwordOnly=signup==='password';
 assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+(?:\/connect)?$/);
 const mounted=origin.endsWith('/connect');
 const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
@@ -38,21 +39,33 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
     await page.reload();
     await page.getByRole('heading',{name:'创建账户'}).waitFor();
     assert.equal(await page.getAttribute('#password','autocomplete'),'new-password');
+    assert.equal(await page.isVisible('#codeField'),!passwordOnly);
+    assert.equal(await page.isVisible('#forgot'),!passwordOnly);
     await shot('signup');
     await page.setViewportSize({width:390,height:844});
     await shot('signup-mobile');
     await page.click('#toggle');
     await page.waitForURL(origin+'/login');
-    await page.click('#forgot');
-    await page.getByRole('heading',{name:'重置密码'}).waitFor();
+    if(passwordOnly){
+      await page.locator('#credentials').waitFor();
+      assert.equal(await page.isVisible('#forgot'),false);
+    }else{
+      await page.click('#forgot');
+      await page.getByRole('heading',{name:'重置密码'}).waitFor();
+    }
     await page.goto(origin+'/register');
     await page.fill('#email',email);
-    await page.click('#getCode');
-    await page.waitForSelector('#codeHint:not(:empty)');
-    assert(await page.isDisabled('#getCode'));
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    const row=fs.readFileSync(path.join(dir,'portal/test-mail.txt'),'utf8').split('\n').find(s=>s.startsWith(email+' '));
-    await page.fill('#emailCode',row.split(' ')[2]);
+    if(passwordOnly){
+      assert.equal(await page.isVisible('#emailCode'),false);
+      assert.equal(await page.isVisible('#getCode'),false);
+    }else{
+      await page.click('#getCode');
+      await page.waitForSelector('#codeHint:not(:empty)');
+      assert(await page.isDisabled('#getCode'));
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      const row=fs.readFileSync(path.join(dir,'portal/test-mail.txt'),'utf8').split('\n').find(s=>s.startsWith(email+' '));
+      await page.fill('#emailCode',row.split(' ')[2]);
+    }
     await page.fill('#password','demo_test_password_123');
     await page.click('#submit');
     await page.waitForSelector('#empty');
@@ -73,8 +86,8 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
     await page.waitForSelector('#copy');
     await shot('install');
     const command=await page.textContent('#command');
-    assert(command.startsWith('curl -fsS '+origin+'/install.sh | bash -s -- --server '+origin+' --pair '));
-    assert.match(command,/ --pair [\w-]{43} --autostart$/);
+    assert(command.startsWith('curl -fsS '+origin+'/install.sh | bash -s -- --server '+origin+' --pair='));
+    assert.match(command,/ --pair=[\w-]{43} --autostart$/);
     fs.mkdirSync(home+'/bin');
     fs.symlinkSync(python,home+'/bin/python3');
     fs.writeFileSync(home+'/bin/claude','#!/bin/sh\nexit 1\n',{mode:0o700});

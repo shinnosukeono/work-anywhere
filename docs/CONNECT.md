@@ -4,7 +4,7 @@
 
 ## 给客户的操作步骤
 
-1. 在 Work Anywhere 自助接入站点选择「创建账户」，或直接打开该站点的 `/register`。填写邮箱，点击「发送验证码」，输入邮件中的 10 位验证码并设置至少 10 个字符的密码。验证码 10 分钟内有效，60 秒后可以重发。点击「创建账户」后会自动登录，在「我的设备」选择「添加设备」。
+1. 在 Work Anywhere 自助接入站点选择「创建账户」，或直接打开该站点的 `/register`。填写邮箱并设置至少 10 个字符的密码。如果页面显示「发送验证码」，请先获取邮件中的 10 位验证码，10 分钟内有效，60 秒后可以重发。点击「创建账户」后会自动登录，在「我的设备」选择「添加设备」。
 2. 在已登录 Claude Code、Codex 或 Antigravity CLI 的 Linux 终端进入常用项目，执行网站生成的命令。无需 sudo、SSH 密钥或开放入站端口。检查下载域名和 `--server` 均属于刚才登录的网站。
 3. 终端会显示六位设备绑定码。核对网页上的主机名和检测到的工具，在自己的网页输入这六位数字，点击「确认绑定」。无需扫码。绑定码不要发给别人。
 4. 等终端提示已绑定，网页设备状态变成在线后点击「打开工作台」。在手机上登录同一账号也可以直接打开。设备需保持运行和联网。
@@ -54,7 +54,7 @@ python3.11 -m venv .venv-connect
 
 ### 安装服务
 
-在 VPS 上准备 Python 3.11、Nginx、有效 TLS 证书及一个可用于验证注册和重置密码的 SMTP 账号。以下示例在 Debian 系的全新测试 VPS 上由管理员执行。已有同名用户或目录时请先确认归属。不要把状态目录、配置文件和服务端源码暴露为静态下载。
+在 VPS 上准备 Python 3.11 或 3.12、venv、Nginx 和有效 TLS 证书。默认模式还需要可以发送验证码的 SMTP 账号。以下示例在 Debian 系的全新测试 VPS 上由管理员执行。已有同名用户或目录时请先确认归属。不要把状态目录、配置文件和服务端源码暴露为静态下载。
 
 ```bash
 sha256sum -c workanywhere-connect.tar.gz.sha256
@@ -68,11 +68,12 @@ sudo test -e /etc/workanywhere-connect.env || sudo install -m 0600 /dev/null /et
 sudoedit /etc/workanywhere-connect.env
 ```
 
-填写管理员私有配置文件，示例域名和占位值需要替换。不要把实际密码放入仓库。端口 465 使用 SMTP TLS，其他端口使用 STARTTLS。正式部署需要能收到验证邮件。
+填写管理员私有配置文件，示例域名和占位值需要替换。不要把实际密码放入仓库。端口 465 使用 SMTP TLS，其他端口使用 STARTTLS。默认启用邮箱验证。
 
 ```ini
 WA_ORIGIN=https://996.oridock.com
 WA_BASE_PATH=/connect
+WA_REQUIRE_EMAIL_CODE=1
 WA_SMTP_HOST=smtp.example.com
 WA_SMTP_PORT=465
 WA_SMTP_USER=mailbox@example.com
@@ -80,13 +81,19 @@ WA_SMTP_PASSWORD=replace-this-value
 WA_MAIL_FROM=mailbox@example.com
 ```
 
+### 临时免邮箱验证码
+
+试用期间可在 `/etc/workanywhere-connect.env` 中设 `WA_REQUIRE_EMAIL_CODE=0`，保留 `WA_ORIGIN` 和 `WA_BASE_PATH`，省略 SMTP 配置。重启 `workanywhere-connect` 后，检查 `/connect/api/auth/session` 中的 `require_email_code` 和 `demo` 均为 `false`。独立域名省略 `/connect` 前缀。
+
+用户直接用邮箱和密码注册。邮箱只用作登录名，设备绑定仍需六位码。此模式关闭邮件验证码和密码重置，同一来源每小时最多尝试注册 10 次。请提醒用户保存密码，并告知他们邮箱未经验证。恢复时配置 SMTP，将 `WA_REQUIRE_EMAIL_CODE` 改为 `1` 并重启。原免验证账号继续使用原密码登录，保持未验证状态，无法通过同名 OAuth 或邮件重置取得这些账号的设备权限。
+
 ### 复用 996.oridock.com
 
 在上面的同域配置下，`WA_ORIGIN` 只写协议和主机名。`WA_BASE_PATH=/connect` 是固定挂载路径。原工作区保留 `/`、`/login` 和 `/api/`，个人账户使用 `/connect/login` 和 `/connect/api/`。客户直接打开 `https://996.oridock.com/register` 时，Nginx 将其引导至 `/connect/register`。无需新增 DNS 记录或申请另一张证书。
 
 1. 在 VPS 启动文末的 systemd 服务。检查 `curl -fsS -H 'Host: 996.oridock.com' http://127.0.0.1:19770/connect/api/auth/session` 的 `demo` 为 `false`。
 2. 管理员备份当前站点的活动配置和发布模板。在两份文件已有的 996 HTTPS `server` 块各添加一行 `include /opt/workanywhere-connect/connect-996.nginx;`。保留原来的登录、授权和其他站点配置。仅使用同域片段，不要把独立站点的 `nginx.conf` 加入原站。执行 `nginx -t`，通过后重新加载 Nginx。
-3. 检查 `/register`、`/connect/install.sh` 和 `/connect/api/auth/session`。匿名访问 `/connect/api/devices` 应返回 401。按下文完成收信、注册、设备和原站登录验收。
+3. 检查 `/register`、`/connect/install.sh` 和 `/connect/api/auth/session`。匿名访问 `/connect/api/devices` 应返回 401。按所选注册模式完成注册、设备和原站登录验收。
 4. 在原站 API 的 systemd 环境设置 `WORKANYWHERE_CONNECT_ORIGIN=/connect`，重启原站 API。此时 `/login` 才显示「创建账户」和「个人账户登录」。请勿把 SMTP 密钥放入原站配置。
 5. 回退时先撤销原站入口的环境配置并重启原站 API。再从两处 Nginx 配置撤销这行 include，通过 `nginx -t` 后 reload。停用中转服务前先确认没有设备任务，保留状态目录和发信配置。
 
@@ -117,13 +124,13 @@ sudo systemctl reload nginx
 
 ### 从原工作区登录页引导至独立域名
 
-先在自助接入站点验证 `/register` 收信、创建账户、退出和 `/login` 重新登录。可以直接发送自助接入站点的 `/register` 链接给客户。已登录的用户再次访问该链接会回到自己的设备列表。
+先在自助接入站点验证 `/register` 创建账户、退出和 `/login` 重新登录。可以直接发送自助接入站点的 `/register` 链接给客户。已登录的用户再次访问该链接会回到自己的设备列表。
 
 如需在原工作区的 `/login` 显示「创建账户」和「个人账户登录」，另行发布仓库内的 `services/api/login_page.py` 和 `services/api/web_auth.py`，在原工作区 API 服务环境设置 `WORKANYWHERE_CONNECT_ORIGIN` 为与上方 `WA_ORIGIN` 一致的独立 HTTPS 站点地址，重启该 API 服务。留空可关闭这两个入口。自助接入部署包不包含原工作区 API。个人账户只管理自行绑定的设备，无法凭注册邮箱取得原工作区权限。
 
 ### 客户试用前验收
 
-- 用独立邮箱注册，验证邮件、登录、退出、重置密码。配置第三方登录后再分别完成一次真实授权。
+- 用独立邮箱测试注册、登录和退出。启用邮件验证时检查收信和密码重置。免验证时检查页面不再要求验证码，重置请求被拒绝。配置第三方登录后再分别完成一次真实授权。
 - 从另一台授权的测试设备运行网页命令，确认主机名、工具和绑定码。用第二个账号确认无法读取或解绑第一台设备。
 - 用手机移动网络打开已有会话，核对标题和最后一条消息。经设备所有人同意后，在测试项目发一条低风险指令，核对是否出现在原会话。
 - 断网恢复后确认设备重新上线，检查没有重复投递。最后在网页解绑，确认旧链接无法继续访问，并在测试机卸载。

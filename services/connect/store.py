@@ -25,7 +25,8 @@ class Store:
             db.executescript("""
                 PRAGMA journal_mode=WAL;
                 CREATE TABLE IF NOT EXISTS users(
-                    id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT);
+                    id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT,
+                    email_verified INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS sessions(
                     sha TEXT PRIMARY KEY, uid TEXT NOT NULL, expires INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS codes(
@@ -39,6 +40,9 @@ class Store:
                     label TEXT NOT NULL, agents TEXT NOT NULL, seen INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS owned ON devices(uid);
             """)
+            # Before password-only signup, every row required mailbox proof or verified OAuth.
+            if 'email_verified' not in {r['name'] for r in db.execute('PRAGMA table_info(users)')}:
+                db.execute('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1')
 
     @contextmanager
     def transaction(self):
@@ -54,6 +58,10 @@ class Store:
     def user(self, email):
         with self.transaction() as db:
             return db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+
+    def verified(self, email):
+        user = self.user(email)
+        return bool(user and user['email_verified'])
 
     def save_code(self, email, purpose, code):
         now = int(time.time())
@@ -72,23 +80,26 @@ class Store:
                 db.execute("UPDATE codes SET tries=tries-1 WHERE email=? AND purpose=?", (email, purpose))
         raise web.HTTPBadRequest(text='验证码无效或已过期，请重新获取')
 
-    def password(self, email, hashed, reset=False):
+    def password(self, email, hashed, reset=False, *, verified=True):
         with self.transaction() as db:
             if reset:
-                if not db.execute("UPDATE users SET password=? WHERE email=?", (hashed, email)).rowcount:
+                if not db.execute("UPDATE users SET password=? WHERE email=? AND email_verified=1", (hashed, email)).rowcount:
                     raise web.HTTPBadRequest(text='没有可重置的账号')
                 db.execute("DELETE FROM sessions WHERE uid=(SELECT id FROM users WHERE email=?)", (email,))
-            elif not db.execute("INSERT OR IGNORE INTO users VALUES(?,?,?)",
-                                (secret(), email, hashed)).rowcount:
-                raise web.HTTPConflict(text='邮箱已注册，请登录或重置密码')
+            elif not db.execute("INSERT OR IGNORE INTO users(id,email,password,email_verified) VALUES(?,?,?,?)",
+                                (secret(), email, hashed, int(verified))).rowcount:
+                raise web.HTTPConflict(text='此邮箱已注册，请直接登录')
 
     def session(self, email, old, oauth=False, password=None):
         now = int(time.time())
         token = secret()
         with self.transaction() as db:
             if oauth:
-                db.execute("INSERT OR IGNORE INTO users VALUES(?,?,NULL)", (secret(), email))
+                db.execute("INSERT OR IGNORE INTO users(id,email,email_verified) VALUES(?,?,1)", (secret(), email))
             row = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            # A password-only account must not be claimed through a matching OAuth mailbox.
+            if oauth and row and not row['email_verified']:
+                raise web.HTTPConflict(text='该账号仅支持使用原密码登录')
             if not row or (not oauth and (not password or row['password'] != password)):
                 raise web.HTTPUnauthorized(text='登录已失效，请重试')
             db.execute("DELETE FROM sessions WHERE expires<=? OR sha=?", (now, digest(old)))

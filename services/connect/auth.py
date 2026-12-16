@@ -50,7 +50,7 @@ def send_mail(email, purpose, code):
 
 
 class Auth:
-    def __init__(self, store, origin, outbox=None, *, base_path=''):
+    def __init__(self, store, origin, outbox=None, *, base_path='', require_email_code=True):
         self.db = store
         self.base_path = base_path
         self.public_url = origin + base_path
@@ -59,6 +59,7 @@ class Auth:
         if base_path:
             self.cookie = '__Secure-wa_connect' if self.secure else 'wa_dev_connect'
         self.outbox = outbox
+        self.require_email_code = require_email_code
         self.hasher = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
         self.dummy = self.hasher.hash(secrets.token_hex(32))
         self.hash_slots = asyncio.Semaphore(3)
@@ -111,6 +112,11 @@ class Auth:
         email = address(data.get('email', ''))
         self.limit(('auth', req.remote), 60)
         self.limit(('email', email), 18)
+        if not self.require_email_code:
+            if op in ('reset', 'code'):
+                raise web.HTTPForbidden(text='暂未开放邮件验证和密码找回')
+            if op == 'register':
+                self.limit(('signup', req.remote), 10, 3600)
         if op == 'code':
             purpose = data.get('purpose')
             if purpose not in ('register', 'reset'):
@@ -123,8 +129,8 @@ class Auth:
                 # Local test mailbox. No real deliveries and never returned by an HTTP endpoint.
                 with self.outbox.open('a') as file:
                     print(email, purpose, code, file=file)
-            # Only disclose a duplicate account after verifying mailbox ownership.
-            elif purpose == 'register' or self.db.user(email):
+            # Recovery mail is restricted to previously verified addresses.
+            elif purpose == 'register' or self.db.verified(email):
                 try:
                     await asyncio.to_thread(send_mail, email, purpose, code)
                 except (OSError, smtplib.SMTPException, KeyError, ValueError):
@@ -135,9 +141,10 @@ class Auth:
             raise web.HTTPBadRequest(text='密码需为 10 到 256 个字符')
         async with self.hash_slots:
             if op in ('register', 'reset'):
-                self.db.verify(email, op, data.get('code', '').strip().upper())
+                if op == 'reset' or self.require_email_code:
+                    self.db.verify(email, op, data.get('code', '').strip().upper())
                 hashed = await asyncio.to_thread(self.hasher.hash, password)
-                self.db.password(email, hashed, reset=op == 'reset')
+                self.db.password(email, hashed, reset=op == 'reset', verified=self.require_email_code)
             elif op == 'login':
                 row = self.db.user(email)
                 hashed = row and row['password']

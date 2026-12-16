@@ -44,14 +44,19 @@ def create(origin, state, demo=False, base_path=''):
         raise ValueError('请使用完整站点地址，不含路径、尾斜杠或默认端口')
     if (demo or parsed.scheme != 'https') and parsed.hostname not in ('127.0.0.1', 'localhost'):
         raise ValueError('测试邮箱或 HTTP 模式仅限本机')
-    if not demo and not (os.getenv('WA_SMTP_HOST') and os.getenv('WA_MAIL_FROM')):
+    mail_mode = os.getenv('WA_REQUIRE_EMAIL_CODE', '1')
+    if mail_mode not in ('0', '1'):
+        raise ValueError('WA_REQUIRE_EMAIL_CODE 应设为 1 或 0')
+    require_email_code = mail_mode == '1'
+    if require_email_code and not demo and not (os.getenv('WA_SMTP_HOST') and os.getenv('WA_MAIL_FROM')):
         raise ValueError('请配置 WA_SMTP_HOST 和 WA_MAIL_FROM。仅本机测试可使用 --demo')
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     if state.is_symlink() or state.stat().st_uid != os.getuid() or state.stat().st_mode & 0o077:
         raise ValueError('请使用本人所有、权限为 700 的独立数据目录')
     db = Store(state/'connect.sqlite')
     public_url = origin + base_path
-    auth = Auth(db, origin, state/'test-mail.txt' if demo else None, base_path=base_path)
+    auth = Auth(db, origin, state/'test-mail.txt' if demo else None, base_path=base_path,
+                require_email_code=require_email_code)
     relay = Relay(auth)
     workspace = (STATIC/'workspace.html').read_text().replace('__WA_BASE__', base_path)
     index = (STATIC/'index.html').read_text().replace('href="/', f'href="{base_path}/').replace(
@@ -95,6 +100,8 @@ def create(origin, state, demo=False, base_path=''):
 
     async def page(req):
         user = db.browser(auth.token(req))
+        if not user and not require_email_code and req.path == base_path+'/reset-password':
+            raise web.HTTPSeeOther(base_path+'/login')
         if not user and req.path not in auth_pages:
             raise web.HTTPSeeOther(base_path+'/login')
         if user and req.path in auth_pages:
@@ -108,7 +115,7 @@ def create(origin, state, demo=False, base_path=''):
     async def session(req):
         user = db.browser(auth.token(req))
         return web.json_response(dict(username=user['email'] if user else None, remembered=bool(user),
-                                      providers=list(auth.providers), demo=demo))
+                                      providers=list(auth.providers), demo=demo, require_email_code=require_email_code))
 
     async def accounts(req):
         return await auth.handle(req, req.match_info['op'], await form(req))
@@ -120,7 +127,7 @@ def create(origin, state, demo=False, base_path=''):
             row['online'] = row['id'] in relay.peers
         if pending:
             pending['command'] = (f"curl -fsS {public_url}/install.sh | bash -s -- --server {public_url} "
-                                  f"--pair {pending['ticket']} --autostart")
+                                  f"--pair={pending['ticket']} --autostart")
         return web.json_response(dict(devices=rows, pending=pending, now=int(time.time()), email=user['email']))
 
     async def devices(req):
