@@ -1,4 +1,5 @@
 // Real isolated history API/relay/native-file parsing; no real model or historical approval replay.
+const {startForwarding}=require('./forward_selection_helper.cjs');
 const {spawn}=require('child_process'),readline=require('readline'),fs=require('fs'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 (async()=>{
@@ -30,8 +31,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    await page.keyboard.press('Control+c');assert.equal((await page.evaluate(()=>navigator.clipboard.readText())).replaceAll('\r\n','\n'),fixture.expected);
    await page.click('#older');const old=page.locator('[data-message-id="'+fixture.thread+':line:1"]');await old.waitFor();
    assert.equal(await old.locator('.message-body').innerText(),fixture.expected);
-   // The existing visible assistant forwarding entry starts selection; include a user reply.
-   await page.locator('.forward-message').first().click();
+   await startForwarding(page);
    await latest.locator('.forward-select').check();
    await page.click('#forwardSelectionNext');await page.locator('#forwardDialog[open]').waitFor();
    assert((await page.locator('#forwardPreview').inputValue()).includes(fixture.expected));

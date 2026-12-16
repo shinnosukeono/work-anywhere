@@ -441,8 +441,11 @@
     #settingsDialog>.settings-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 24px 24px}
     #settingsDialog #settingsClose{flex-basis:44px;width:44px;height:44px;min-height:44px}
     #settingsDialog #settingsClose:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-    #accountSettings{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:56px;padding:12px 14px;margin:0 0 20px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-align:left;gap:10px}
-    #accountSettings strong{font-size:14px;font-weight:600}#accountSettings small{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
+    .settings-entry{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:56px;padding:12px 14px;margin:0 0 8px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-align:left;gap:10px}
+    .settings-entry strong{font-size:14px;font-weight:600}.settings-entry small{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
+    .settings-entry:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    @media(hover:hover){.settings-entry:hover:not(:disabled){background:var(--surface-hover)}}
+    #forwardSettings{margin-bottom:20px}
     #accountsDialog{width:min(92vw,480px)}#accountsDialog .settings-head{margin-bottom:8px}
     .account-experiment{font-size:11px;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 5px;vertical-align:middle}
     .account-device{display:flex;align-items:center;gap:10px;margin:18px 0 6px}.account-device label{flex:none;font-size:13px;color:var(--ink-2)}
@@ -1160,17 +1163,10 @@ html[data-theme="orange"] #recentTasks .thread.active{background:#f0d8c8;color:#
   .cli-mode:not(.desktop-multi) #runningSummary{width:44px;min-width:44px;max-width:44px;min-height:44px;padding:8px;justify-content:center}.cli-mode:not(.desktop-multi) #runningLabel{display:none}
   #draftActionsDialog{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;border-radius:24px 24px 0 0;padding:20px 20px max(20px,env(safe-area-inset-bottom))}
 }
-/* Forward button beside copy button & homepage inbox alert / dialogs. */
-.bubble.assistant:has(.copy-message) .role{padding-right:66px}
-.forward-message{position:absolute;top:0;right:32px;bottom:auto;display:grid;place-items:center;margin:0;width:28px;height:24px;min-height:24px;padding:3px 5px;border:0;border-radius:50%;background:transparent;color:var(--muted)}
-.bubble.turn-end .forward-message{position:absolute;top:auto;bottom:0;right:32px;width:28px;height:28px;min-height:28px;padding:5px}
-.forward-message svg{width:17px;height:17px}
-.bubble.user .copy-message,.bubble.user .forward-message{position:static;display:inline-grid;vertical-align:middle;width:32px;height:32px;min-height:32px;padding:7px;margin:6px 0 0}
-:where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .forward-message:hover{background:var(--surface-hover);color:var(--ink)}
-html[data-theme="orange"] .forward-message{color:#8c8175}
-html[data-theme="orange"]:where(:not(.cli-mode),.desktop-multi) .forward-message:hover,html[data-theme="orange"] :where(body.can-hover) .forward-message:hover{color:#aa4d32;background:#eee3d7}
-html[data-theme="classic"] .forward-message{color:#777c6f}
-html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .forward-message:hover,html[data-theme="classic"] :where(body.can-hover) .forward-message:hover{color:#a67432;background:rgba(240,234,220,.78)}
+/* Message selection and inbox */
+.bubble.user .copy-message{position:static;display:inline-grid;vertical-align:middle;width:32px;height:32px;min-height:32px;padding:7px;margin:6px 0 0}
+#forwardThreadPicker{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 16px;color:var(--ink-2);font-size:14px}
+#forwardThreadCancel{flex:none;min-height:44px}
 .brand-actions{display:flex;align-items:center;gap:2px;margin-left:auto;flex:none}
 .brand-row .brand-actions .settings-button{margin-left:0}
 .inbox-button{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:10px;border:0;border-radius:999px;background:transparent;color:var(--ink-2)}
@@ -1180,9 +1176,10 @@ html[data-theme="classic"]:where(:not(.cli-mode),.desktop-multi) .forward-messag
 .inbox-badge{position:absolute;top:4px;right:4px;display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:700;line-height:17px}
 #forwardSelectionBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
 #forwardSelectionBar.hidden{display:none}
-#forwardSelectionCount{flex:1;min-width:110px}
+#forwardSelectionCount{flex:1;font-size:14px;color:var(--ink-2)}
 #forwardSelectionBar button{min-height:44px}
 .forward-select-label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;color:var(--muted);font-size:13px}
+.bubble.user .forward-select-label{justify-content:flex-end}
 .forward-select{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 .bubble.forward-selected{outline:2px solid var(--accent);outline-offset:3px}
 #inboxDialog,#forwardDialog{width:min(94vw,560px);max-height:84dvh;overflow:auto}
@@ -1681,10 +1678,10 @@ html.chat-window #splitControls .pane-icon-btn{width:30px;height:32px;min-height
 .tile-pane:not(.connected)>.chat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px}
 .tile-empty{margin:auto;overflow:auto;padding:16px;max-width:min(410px,100%)}
 .shell.resizing .pane-window{pointer-events:none}
-.pane-tabs{position:absolute;inset:0 0 auto;height:80px;display:flex;flex-direction:column;background:var(--surface);border-bottom:1px solid var(--line)}
+.pane-tabs{position:absolute;inset:0 0 auto;height:84px;display:flex;flex-direction:column;background:var(--surface);border-bottom:1px solid var(--line)}
 .pane-tab-row{height:36px;flex:none;display:flex;align-items:center;gap:4px;padding:3px 8px;overflow-x:auto;scrollbar-width:thin}
-.pane-actions{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:4px 8px;background:var(--bg);overflow-x:auto;scrollbar-width:thin}
-.pane-action{flex:none;min-height:36px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-2);font-size:12px;white-space:nowrap}
+.pane-actions{height:48px;flex:none;display:flex;align-items:center;gap:4px;padding:4px 8px;background:var(--bg);overflow-x:auto;scrollbar-width:thin}
+.pane-action{flex:none;min-height:40px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-2);font-size:12px;white-space:nowrap}
 .pane-action:hover:not(:disabled){background:var(--surface-hover);color:var(--ink)}
 .pane-action[data-pane-action^="add-"]{color:var(--on-accent-soft);background:var(--accent-soft)}
 .pane-action[data-pane-action="close"]{margin-left:auto}
@@ -1836,6 +1833,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     <div aria-live="assertive"><button id="sendFailure" class="compose-error send-failure hidden" type="button"></button><div id="archiveFailure" class="compose-error send-failure hidden"></div></div>
     <div id="machineRow" class="machine-row"><div id="machineSwitch" class="provider-switch machine-switch" role="group" aria-label="设备"></div><div class="machine-row-tools"><button id="teamShareQuick" class="machine-share-btn" type="button" aria-haspopup="dialog" aria-controls="teamShareDialog" title="团队共享（Team）" aria-label="团队共享（Team）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51 15.42 17.49M15.41 6.51 8.59 10.49"/></svg></button><button id="refresh" class="session-action action-refresh" type="button" aria-label="刷新会话" title="刷新会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6"/><path d="M4.8 9a7.5 7.5 0 0 1 12.4-3L20 10M4 14l2.8 4A7.5 7.5 0 0 0 19.2 15"/></svg></button></div></div>
     <div class="search-action-row compact-tool-row"><div id="providerSwitch" class="provider-switch hidden" role="group" aria-label="AI 工具"></div><div id="sessionSearchBox" class="session-search compact-search"><button id="sessionSearchToggle" class="compact-search-btn" type="button" aria-label="搜索会话或项目" title="搜索会话或项目"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button><input id="sessionSearch" type="search" placeholder="搜索会话或项目" aria-label="搜索会话或项目" autocomplete="off" enterkeyhint="search"></div><div class="session-tools"><button id="newButton" class="session-action action-new" type="button" title="新建会话" aria-label="新建会话"></button></div></div>
+    <div id="forwardThreadPicker" class="hidden"><span role="status">请选择要转发消息的会话</span><button id="forwardThreadCancel" class="secondary" type="button">取消</button></div>
     <nav id="projects" class="projects" aria-label="Codex 项目和会话"></nav>
     <div id="quickChatWrap" class="quick-chat-wrap">
       <button id="quickChatToggle" class="quick-chat-bar" type="button" aria-expanded="false" aria-controls="quickReply"><span>常规对话</span><span class="quick-chat-bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></span></button>
@@ -1868,7 +1866,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   <main class="chat" id="primaryPane">
     <header class="chat-head"><button id="back" class="secondary back" type="button">‹ 会话</button><div class="chat-heading"><div class="chat-title-line"><div id="threadTitle" class="chat-title">选择一条会话</div><button id="cliResumeButton" type="button" hidden title="在终端继续当前会话" aria-label="在终端继续当前会话" aria-haspopup="dialog" aria-controls="cliResumeDialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="m6 8 4 4-4 4m7 0h5"/></svg></button><button id="renameThread" class="fork-thread" type="button" title="重命名会话" aria-label="重命名会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button><button id="pinThread" class="fork-thread pin-thread" type="button" hidden aria-pressed="false" title="置顶会话" aria-label="置顶会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button><button id="forkThread" type="button" class="fork-thread" title="从当前会话分叉" aria-label="从当前会话分叉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10M6 15c0-7 12-2 12-8"/></svg></button><button id="deleteThread" type="button" class="fork-thread delete-thread" title="删除会话" aria-label="删除会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button></div><div class="chat-meta"><div id="threadProject" class="chat-subtitle">从左侧打开 Codex 任务</div><span id="threadActivity" class="thread-activity hidden"></span></div></div><div class="chat-head-right"><button id="splitToggle" class="pane-icon-btn split-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="splitMenu" aria-label="分屏" title="选择分屏布局"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg><span>分屏</span></button><button id="runningSummary" aria-haspopup="dialog" class="running-summary notifications" type="button" aria-live="polite" aria-label="最近会话"><svg class="recent-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span id="runningLabel"></span><span id="notificationCount" class="notification-count hidden" aria-hidden="true"></span></button></div></header>
 
-    <div id="forwardSelectionBar" class="hidden" role="region" aria-label="选择要转发的消息"><span id="forwardSelectionCount" aria-live="polite"></span><button id="forwardSelectionCancel" class="secondary" type="button">取消多选</button><button id="forwardSelectionNext" class="primary" type="button">选好了，下一步</button></div>
+    <div id="forwardSelectionBar" class="hidden" role="region" aria-label="选择要转发的消息"><span id="forwardSelectionCount" aria-live="polite"></span><button id="forwardSelectionCancel" class="secondary" type="button">取消多选</button><button id="forwardSelectionNext" class="primary" type="button">下一步</button></div>
     <div id="history" class="history"><div id="empty" class="empty"><strong>继续你的 Codex 工作</strong>打开一条会话，继续你的下一步。</div><button id="older" class="secondary older hidden" type="button">加载更早的消息</button><div id="messages"></div><div id="live"></div></div>
     <button id="jumpBottom" class="jump-bottom hidden" type="button" aria-label="回到底部查看最新消息">↓ 回到最新</button>
     <div id="composerWrap" class="composer-wrap hidden">
@@ -1923,7 +1921,10 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   <div id="paneShortcutHelp" class="pane-shortcuts" hidden>Ctrl + Alt + 方向键：切换窗格<br>Ctrl + Alt + Enter：放大 / 还原</div>
 </div>
 <div id="projectMenu" class="project-menu hidden" role="menu" aria-label="项目操作"><button id="projectMenuItem" type="button" role="menuitem"></button></div>
-<dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle"><div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="settingsClose" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-body"><button id="accountSettings" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button><section class="settings-extension" aria-labelledby="extensionsTitle"><h3 id="extensionsTitle">扩展工具</h3><div class="settings-extension-row"><div><strong>飞书 CLI</strong><small>日程、云文档、消息和任务</small></div><button id="feishuSettingsOpen" class="secondary" type="button" aria-label="打开飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog">打开</button></div><label class="settings-extension-toggle"><input id="feishuShortcutToggle" type="checkbox" disabled><span>在侧栏显示飞书入口</span></label><p class="settings-extension-note">默认隐藏；此选项按账号保存在当前浏览器。</p></section><fieldset id="modelDefaults"><legend>网页默认模型</legend><div id="modelDefaultRows"></div><small>按设备保存，作为新建、常规对话和未单独切换模型的会话默认值。对话内手动切换的模型会持续保留，直到再次切换或修改此处默认模型。共享终端可在聊天框左下角切换模型，独立窗口仍用本地设置。</small></fieldset><fieldset class="theme-options"><legend>配色</legend><label class="theme-option"><input type="radio" name="theme" value="gemini-light"><span class="theme-swatch" data-swatch="gemini-light" aria-hidden="true"></span><span>晴空极光</span></label><label class="theme-option"><input type="radio" name="theme" value="gemini-dark"><span class="theme-swatch" data-swatch="gemini-dark" aria-hidden="true"></span><span>猫头鹰</span></label><label class="theme-option"><input type="radio" name="theme" value="classic"><span class="theme-swatch" data-swatch="classic" aria-hidden="true"></span><span>卡皮巴拉</span></label><label class="theme-option"><input type="radio" name="theme" value="orange"><span class="theme-swatch" data-swatch="orange" aria-hidden="true"></span><span>小熊猫</span></label></fieldset><label class="business-mode-row"><input id="businessModeToggle" name="businessMode" type="checkbox"><span><strong>商务版</strong><small>隐藏主题背景插画与装饰元素，保持极简清爽</small></span></label><fieldset id="sendModeOptions" class="running-send-options cli-only"><legend>发送模式</legend><div class="delivery-modes"><label><input type="radio" name="sendMode" value="fast"><span>快速模式<small>点击发送直接执行</small></span></label><label><input type="radio" name="sendMode" value="confirm"><span>确认模式<small>发送前弹窗核对并选择执行方式</small></span></label></div><div id="fastDeliveryOptions" class="fast-sub-options desktop-only hidden"><div class="fast-sub-label">运行中发送方式</div><div class="delivery-modes"><label><input type="radio" name="fastDelivery" value="queue"><span>排队<small>本轮结束后执行</small></span></label><label><input type="radio" name="fastDelivery" value="immediate"><span>立即执行<small>直接发给会话</small></span></label></div></div></fieldset><fieldset id="runningSendOptions" class="running-send-options cli-only"><legend>运行中发送</legend><div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队<small>等这一轮结束后再执行</small></span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入<small>送进正在运行的这一轮，下一步就能看到；Gemini 仍排队</small></span></label></div></fieldset><p class="settings-note">配色与发送偏好随账号同步；商务版显示仅保存在这台设备上。</p><section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
+<dialog id="settingsDialog" tabindex="-1" aria-labelledby="settingsTitle"><div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="settingsClose" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="settings-body"><button id="accountSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button>
+  <button id="forwardSettings" class="settings-entry" type="button" aria-labelledby="forwardSettingsTitle" aria-describedby="forwardSettingsHint"><span><strong id="forwardSettingsTitle">转发消息</strong><small id="forwardSettingsHint">选择会话和消息，发给其他用户</small></span><span aria-hidden="true">›</span></button>
+  <section class="settings-extension" aria-labelledby="extensionsTitle"><h3 id="extensionsTitle">扩展工具</h3><div class="settings-extension-row"><div><strong>飞书 CLI</strong><small>日程、云文档、消息和任务</small></div><button id="feishuSettingsOpen" class="secondary" type="button" aria-label="打开飞书 CLI" aria-haspopup="dialog" aria-controls="feishuDialog">打开</button></div><label class="settings-extension-toggle"><input id="feishuShortcutToggle" type="checkbox" disabled><span>在侧栏显示飞书入口</span></label><p class="settings-extension-note">默认隐藏；此选项按账号保存在当前浏览器。</p></section>
+  <fieldset id="modelDefaults"><legend>网页默认模型</legend><div id="modelDefaultRows"></div><small>按设备保存，作为新建、常规对话和未单独切换模型的会话默认值。对话内手动切换的模型会持续保留，直到再次切换或修改此处默认模型。共享终端可在聊天框左下角切换模型，独立窗口仍用本地设置。</small></fieldset><fieldset class="theme-options"><legend>配色</legend><label class="theme-option"><input type="radio" name="theme" value="gemini-light"><span class="theme-swatch" data-swatch="gemini-light" aria-hidden="true"></span><span>晴空极光</span></label><label class="theme-option"><input type="radio" name="theme" value="gemini-dark"><span class="theme-swatch" data-swatch="gemini-dark" aria-hidden="true"></span><span>猫头鹰</span></label><label class="theme-option"><input type="radio" name="theme" value="classic"><span class="theme-swatch" data-swatch="classic" aria-hidden="true"></span><span>卡皮巴拉</span></label><label class="theme-option"><input type="radio" name="theme" value="orange"><span class="theme-swatch" data-swatch="orange" aria-hidden="true"></span><span>小熊猫</span></label></fieldset><label class="business-mode-row"><input id="businessModeToggle" name="businessMode" type="checkbox"><span><strong>商务版</strong><small>隐藏主题背景插画与装饰元素，保持极简清爽</small></span></label><fieldset id="sendModeOptions" class="running-send-options cli-only"><legend>发送模式</legend><div class="delivery-modes"><label><input type="radio" name="sendMode" value="fast"><span>快速模式<small>点击发送直接执行</small></span></label><label><input type="radio" name="sendMode" value="confirm"><span>确认模式<small>发送前弹窗核对并选择执行方式</small></span></label></div><div id="fastDeliveryOptions" class="fast-sub-options desktop-only hidden"><div class="fast-sub-label">运行中发送方式</div><div class="delivery-modes"><label><input type="radio" name="fastDelivery" value="queue"><span>排队<small>本轮结束后执行</small></span></label><label><input type="radio" name="fastDelivery" value="immediate"><span>立即执行<small>直接发给会话</small></span></label></div></div></fieldset><fieldset id="runningSendOptions" class="running-send-options cli-only"><legend>运行中发送</legend><div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队<small>等这一轮结束后再执行</small></span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入<small>送进正在运行的这一轮，下一步就能看到；Gemini 仍排队</small></span></label></div></fieldset><p class="settings-note">配色与发送偏好随账号同步；商务版显示仅保存在这台设备上。</p><section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
   <h3 id="machineNamesTitle">服务器名称</h3>
   <form id="machineNameForm">
     <label for="machineNameTarget">选择服务器</label><select id="machineNameTarget"></select>
@@ -2972,7 +2973,6 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     }
     addFileDownloads(body);
   }
-  const forwardIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>';
   function bindMessageAction(button,action){
     let press=null;
     const cancel=event=>{
@@ -2993,7 +2993,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     button.onpointercancel=cancel;
     button.onclick=event=>{
       const cancelled=event.detail>0&&press?.cancelled;press=null;
-      if(!cancelled)return action();
+      if(cancelled)event.preventDefault();else return action?.();
     };
   }
   function attachCopyButton(item){
@@ -3002,15 +3002,13 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       existing.disabled=!(item._copyText??item._rawText);
       existing.title=item._copyLabel||'复制最终结论';existing.setAttribute('aria-label',existing.title);return;
     }
-    const fwd=document.createElement('button');fwd.type='button';fwd.className='forward-message';fwd.innerHTML=forwardIcon;fwd.title='转发给其他用户';fwd.setAttribute('aria-label','转发给其他用户');
-    bindMessageAction(fwd,()=>beginForwardSelection(item));
     const copy=document.createElement('button');copy.type='button';copy.className='copy-message';copy.innerHTML=copyIcon;copy.title=item._copyLabel||'复制最终结论';copy.setAttribute('aria-label',copy.title);
     copy.disabled=!(item._copyText??item._rawText);
     bindMessageAction(copy,async()=>{try{const text=item._copyText??item._rawText;if(!text)throw new Error('No reply');await copyReply(text);copy.innerHTML=copySuccessIcon;copy.title='已复制';copy.setAttribute('aria-label','已复制')}catch{copy.title='复制失败，请重试';copy.setAttribute('aria-label','复制失败，请重试');copy.innerHTML=copyErrorIcon}setTimeout(()=>{copy.innerHTML=copyIcon;copy.title=item._copyLabel||'复制最终结论';copy.setAttribute('aria-label',copy.title)},1800)});
     // Keep action targets above attachments whose late dimensions can expand the card.
     const attachments=item.querySelector('.message-attachments');
     const actions=document.createElement('div');actions.className='message-actions';
-    actions.append(fwd,copy);item.insertBefore(actions,attachments);
+    actions.append(copy);item.insertBefore(actions,attachments);
   }
   let copyGroupsPending=false;
   function refreshCopyGroups(){
@@ -3037,7 +3035,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
         }else group.push(node);
       }
       flush();
-      for(const node of box.querySelectorAll('.bubble'))if(!retained.has(node)){node.querySelector('.message-actions')?.remove();node.querySelector('.copy-message')?.remove();node.querySelector('.forward-message')?.remove()}
+      for(const node of box.querySelectorAll('.bubble'))if(!retained.has(node)){node.querySelector('.message-actions')?.remove();node.querySelector('.copy-message')?.remove()}
     }
     renderForwardSelection();
   }
@@ -4595,6 +4593,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     const nav=$('projects'),prevScroll=nav.scrollTop||0,query=$('sessionSearch').value.trim().toLowerCase();
     const fragment=document.createDocumentFragment();
     const entries=visibleThreadEntries();
+    if($('settingsDialog').open)renderForwardSettings();
     const running=entries.filter(({thread})=>isRunning(thread)),done=entries.filter(({thread})=>hasThreadNotice(thread.id,thread._machine)&&!isRunning(thread)),notices=entries.filter(({thread})=>hasThreadNotice(thread.id,thread._machine));
     // 最近 (top right of a conversation, every workspace): recent sessions to jump between, with how many run and the news.
     $('runningLabel').textContent=running.length?'运行 '+running.length:'';
@@ -5367,7 +5366,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     finally{projectBusy=false;scheduleSync()}
   }
   const historyAttachmentFailures=new Map();
-  async function openThread(project,thread,{promote=false}={}){
+  async function openThread(project,thread,{promote=false,forward=false}={}){
     if(!promote&&focusExistingSplit(thread.id,sourceMachineId(project,thread)))return;
     if(!paneHost&&!restorePrimaryPane())return;
     $('historyAttachmentNotice')?.remove();
@@ -5378,10 +5377,13 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     // The desktop workspace lists several machines' sessions: opening one moves to its machine. The CLI lists one machine's.
     const targetMachine=thread?._machine??project?._machine??currentMachine;
     if(!cliBridge()&&targetMachine!==undefined&&targetMachine!==currentMachine)activateThreadMachine(targetMachine);
-    pendingNewJobId=null;pendingNewThreadId=null;selectedProject=project;selectedThread=thread;paneSession.setItem(machineKey('working996-thread'),thread.id);$('shell').classList.add('chat-open');highlightActiveThread(thread.id);if(cliMode())renderBackLabel();await showThread()}
+    pendingNewJobId=null;pendingNewThreadId=null;selectedProject=project;selectedThread=thread;paneSession.setItem(machineKey('working996-thread'),thread.id);$('shell').classList.add('chat-open');highlightActiveThread(thread.id);if(cliMode())renderBackLabel();
+    const opening=showThread();
+    if(forward)beginForwardSelection();
+    await opening;
+  }
   async function showThread(clearDraft=true){
     if(!selectedThread)return;
-    if(!paneHost&&!restorePrimaryPane())return;
     closeAttachmentMenu();if($('pluginsDialog').open)$('pluginsDialog').close();
     configureProvider({provider:selectedThread.provider});
     const paneTool=selectedThread.provider||selectedProject?.provider;
@@ -5942,7 +5944,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   }
   $('machineNameForm').onsubmit=event=>{event.preventDefault();void saveMachineName(false)};
   $('machineNameReset').onclick=()=>void saveMachineName(true);
-  $('settingsButton').onclick=()=>{const current=document.documentElement.dataset.themeSetting||'gemini-light';for(const input of $('settingsDialog').querySelectorAll('input[name="theme"]'))input.checked=input.value===current;const bm=$('businessModeToggle');if(bm)bm.checked=document.documentElement.classList.contains('business-mode');for(const input of $('settingsDialog').querySelectorAll('input[name="runningSend"]'))input.checked=input.value===runningSend();const mode=sendMode();for(const input of $('settingsDialog').querySelectorAll('input[name="sendMode"]'))input.checked=input.value===mode;for(const input of $('settingsDialog').querySelectorAll('input[name="fastDelivery"]'))input.checked=input.value===fastDelivery();$('fastDeliveryOptions').classList.toggle('hidden',mode!=='fast');$('runningSendOptions').classList.toggle('hidden',mode!=='fast');$('settingsDialog').showModal();modelDefaultMachine=currentMachine;renderModelDefaults();void syncAccountPreferences();void loadModels().then(renderModelDefaults);$('settingsDialog').focus({preventScroll:true});renderMachineNames(currentMachine,true);refreshLoginState();relayStatus('');teamShareStatus('');void loadTeamShares();void loadRelays();void renderPush()};
+  $('settingsButton').onclick=()=>{const current=document.documentElement.dataset.themeSetting||'gemini-light';for(const input of $('settingsDialog').querySelectorAll('input[name="theme"]'))input.checked=input.value===current;const bm=$('businessModeToggle');if(bm)bm.checked=document.documentElement.classList.contains('business-mode');for(const input of $('settingsDialog').querySelectorAll('input[name="runningSend"]'))input.checked=input.value===runningSend();const mode=sendMode();for(const input of $('settingsDialog').querySelectorAll('input[name="sendMode"]'))input.checked=input.value===mode;for(const input of $('settingsDialog').querySelectorAll('input[name="fastDelivery"]'))input.checked=input.value===fastDelivery();$('fastDeliveryOptions').classList.toggle('hidden',mode!=='fast');$('runningSendOptions').classList.toggle('hidden',mode!=='fast');renderForwardSettings();$('settingsDialog').showModal();modelDefaultMachine=currentMachine;renderModelDefaults();void syncAccountPreferences();void loadModels().then(renderModelDefaults);$('settingsDialog').focus({preventScroll:true});renderMachineNames(currentMachine,true);refreshLoginState();relayStatus('');teamShareStatus('');void loadTeamShares();void loadRelays();void renderPush()};
   async function refreshLoginState(){
     try{const session=await api('/api/auth/session');$('signOut').hidden=!session.remembered}catch{}
   }
@@ -6186,7 +6188,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   $('older').onpointerdown=()=>{stickToBottom=false};
   $('older').onclick=()=>{stickToBottom=false;return loadHistory(true)};$('refresh').onclick=()=>loadProjects(false);$('back').onclick=()=>{pendingNewJobId=null;pendingNewThreadId=null;$('shell').classList.remove('chat-open');leaveThread();updateJumpButton()};
   // Going back to the list closes the conversation, so a later refresh or page reload stays on the list.
-  function leaveThread(){closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');paneSession.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
+  function leaveThread(){clearForwardSelection();closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');paneSession.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
   $('newButton').onclick=()=>{delete $('newModel').dataset.manual;if(cliMode()){newTool=workspaceTools.includes(activeProvider)?activeProvider:(workspaceTools[0]||null);newRoot=selectedThread?selectedProject?.root||null:null;$('newModel').value='';newError(projects.length||!$('manageProjects').classList.contains('hidden')?'':'电脑尚未连接');fillNewDialog();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal();return}if(!visibleProjects().length){alert('电脑尚未连接');return}refreshNewProjects();const list=visibleProjects().filter(p=>!p.plain_chat);if(list.length)$('newProject').value=list.some(p=>projectOptionKey(p)===projectOptionKey(selectedProject))?projectOptionKey(selectedProject):projectOptionKey(list[0]);configureProvider({provider:workspaceProvider==='multi'?activeProvider:workspaceProvider});fillNewModels();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal()};
   $('newClear').onclick=()=>{if($('newReview').disabled)return;const field=newField();field.value='';newError('');field.focus()};
   let projectMode='create', directoryPath='', directoryVersion=0, projectTargetMachine='';
@@ -7740,13 +7742,36 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   function forwardMessageKey(item){return item.dataset.messageId||(item.dataset.forwardKey||=(++forwardLocalKey).toString())}
   function selectableForwardMessages(){return [...$('messages').querySelectorAll('.bubble'),...$('live').querySelectorAll('.bubble')].filter(item=>['user','assistant'].includes(item.dataset.role)&&(item._rawText||item._attachments?.length)&&item.dataset.messageId&&!item.classList.contains('streaming'))}
   function clearForwardSelection(){
+    $('forwardThreadPicker').classList.add('hidden');
     forwardSelection=null;forwardDialogSource=null;forwardDialogEpoch++;
     if($('forwardDialog').open)$('forwardDialog').close();
     renderForwardSelection();
   }
-  function beginForwardSelection(item){
-    if(!forwardSelection)forwardSelection={machine:currentMachine,threadId:selectedThread?.id,title:selectedThread?.title||'',keys:new Set(),messages:new Map(),order:[]};
-    forwardSelection.keys.add(forwardMessageKey(item));renderForwardSelection();
+  function renderForwardSettings(){
+    const split=activePane!=='primary';
+    const current=split?paneRecords.get(activePane)?.client?.read().target:selectedThread;
+    const available=!!current||(!split&&visibleThreadEntries().length>0);
+    $('forwardSettings').disabled=!available;
+    let hint='选择会话和消息，发给其他用户';
+    if(!available)hint=split?'请先在分屏中打开会话':'暂无可转发的会话';
+    else if(current)hint=split?'从当前分屏选择消息发给其他用户':'从当前会话选择消息发给其他用户';
+    $('forwardSettingsHint').textContent=hint;
+  }
+  $('forwardSettings').onclick=()=>{
+    $('settingsDialog').close();
+    if(activePane!=='primary')return paneRecords.get(activePane)?.client?.beginForwardSelection();
+    if(selectedThread)return beginForwardSelection();
+    // On phones opening settings requires leaving the chat. Reuse the existing
+    // list so project filters, machine identity and search work as usual.
+    $('forwardThreadPicker').classList.remove('hidden');
+    $('forwardThreadCancel').focus({preventScroll:true});
+  };
+  $('forwardThreadCancel').onclick=clearForwardSelection;
+  function beginForwardSelection(){
+    if(!selectedThread)return;
+    if(!forwardSelection)forwardSelection={machine:currentMachine,threadId:selectedThread.id,title:selectedThread.title,keys:new Set(),messages:new Map(),order:[]};
+    renderForwardSelection();
+    $('forwardSelectionCancel').focus({preventScroll:true});
   }
   function renderForwardSelection(){
     const bar=$('forwardSelectionBar');if(!bar)return;
@@ -7765,6 +7790,8 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       if(!label){
         label=document.createElement('label');label.className='forward-select-label';
         const check=document.createElement('input');check.type='checkbox';check.className='forward-select';check.setAttribute('aria-label','选择这条消息转发');
+        bindMessageAction(check);
+        check.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();check.click()}};
         label.append(check,document.createTextNode('选择此消息'));item.prepend(label);
         check.onchange=()=>{if(!forwardSelection)return;if(check.checked)forwardSelection.keys.add(key);else forwardSelection.keys.delete(key);renderForwardSelection()};
       }
@@ -7773,7 +7800,8 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       label.querySelector('input').checked=selected;item.classList.toggle('forward-selected',selected);
     }
     const count=active?forwardSelection.keys.size:0;
-    $('forwardSelectionCount').textContent='已选择 '+count+' 条消息';$('forwardSelectionNext').disabled=!count;
+    $('forwardSelectionCount').textContent=count?'已选择 '+count+' 条消息':nodes.length?'请选择消息':'暂无可转发的消息';
+    $('forwardSelectionNext').disabled=!count;
   }
   $('forwardSelectionCancel').onclick=clearForwardSelection;
   $('forwardSelectionNext').onclick=()=>{
@@ -9779,9 +9807,9 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     }
     const w=paneWorkspace.clientWidth,h=paneWorkspace.clientHeight;
     const min=paneMinimum(paneTree);
-    autoPaneZoom=splitOpen&&(min.w>w+1||min.h>h-(splitOpen?80:0)+1);
+    autoPaneZoom=splitOpen&&(min.w>w+1||min.h>h-(splitOpen?84:0)+1);
     updatePaneTabs(ids);
-    const top=paneTabs.hidden?0:80;
+    const top=paneTabs.hidden?0:84;
     for(const p of paneRecords.values())p.el.hidden=true;
     function place(id,rect){
       const p=paneRecords.get(id);if(!p)return;
@@ -10109,7 +10137,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   }
   function handleSidebarThreadClick(project,thread,event){
     if(desktopSplit()&&(event?.altKey||splitOpen&&activePane!=='primary')){openSplitThread(project,thread);return}
-    setActivePane('primary');void openThread(project,thread);
+    setActivePane('primary');void openThread(project,thread,{forward:!$('forwardThreadPicker').classList.contains('hidden')});
   }
   function validatedPaneLayout(saved){
     if(saved?.version!==1||saved.user!==accountPreferencesUser||!saved.targets||typeof saved.targets!=='object')return null;
@@ -10176,7 +10204,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     document.addEventListener('pointerdown',paneHost.activate,true);
     document.addEventListener('focusin',paneHost.activate);
     paneHost.connect({
-      renderSplitLayout,
+      renderSplitLayout,beginForwardSelection,
       focus:()=>$('reply').focus({preventScroll:true}),
       placement({adjacent,compact,rows,zoomed}){
         document.documentElement.classList.toggle('sidebar-adjacent',adjacent);
