@@ -63,6 +63,21 @@ class WindowsAdapterTests(unittest.TestCase):
                 response=connection.getresponse();self.assertEqual(response.status,200);self.assertEqual(response.read(),raw)
                 self.assertTrue(response.getheader('Content-Disposition').startswith('attachment; filename*='))
 
+    def test_static_svg_routes_to_codex_and_claude_without_active_markup(self):
+        from urllib.parse import urlencode
+        other='22222222-2222-4222-8222-222222222222'
+        self.claude.STATE['threads'][other]={'id':other,'provider':'claude','cwd':str(self.root)}
+        target=self.root/'diagram.svg'
+        target.write_text('<svg xmlns="http://www.w3.org/2000/svg"><text>adapter fixture</text><script>alert(1)</script></svg>')
+        with patch.object(desktop,'project_roots',return_value=[{'id':'p','root':str(self.root)}]):
+            for tid in (CODEX,other):
+                connection=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=10);self.addCleanup(connection.close)
+                connection.request('GET','/threads/'+tid+'/vector?'+urlencode({'path':str(target)}),headers={'X-Voiceide-Bridge-Token':'test-token'})
+                response=connection.getresponse();self.assertEqual(response.status,200)
+                raw=response.read();self.assertIn(b'adapter fixture',raw);self.assertNotIn(b'<script',raw)
+                self.assertEqual(response.getheader('Content-Type'),'image/svg+xml')
+                self.assertIn('sandbox',response.getheader('Content-Security-Policy'))
+
     def test_recovery_inventory_and_same_id_provider_routing_are_explicit(self):
         import queue_recovery
         jid = 'd' * 32

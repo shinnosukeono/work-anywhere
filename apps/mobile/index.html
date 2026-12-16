@@ -2,6 +2,43 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+<script id="connectionBootRecovery">
+(function(){
+  var started=false,ready=false,edited=false,navigating=false,began=Date.now(),key='wa-boot-retry-at',box=null;
+  function input(){edited=true}
+  document.addEventListener('input',input,true);
+  function retried(){
+    if(new URL(location.href).searchParams.has('_wa_boot'))return true;
+    try{return Date.now()-Number(sessionStorage.getItem(key)||0)<120000}catch(e){return true}
+  }
+  function reload(manual){
+    if(ready||navigating)return;
+    if(manual&&edited&&!confirm('页面中有未保存的输入，请先复制保存。确定重新加载吗？'))return;
+    navigating=true;
+    try{sessionStorage.setItem(key,String(Date.now()))}catch(e){}
+    var url=new URL(location.href);url.searchParams.set('_wa_boot',String(Date.now()));location.replace(url.href);
+  }
+  function notice(text){
+    if(!box){box=document.createElement('div');box.id='bootRecoveryNotice';box.setAttribute('role','status');box.style.cssText='position:fixed;z-index:2147483647;top:12px;left:12px;right:12px;padding:14px;background:#fff8df;color:#292419;border:1px solid #dfca8b;border-radius:10px;font:14px system-ui;box-shadow:0 2px 12px #0002';
+      var label=document.createElement('span'),button=document.createElement('button');button.type='button';button.textContent='重新加载';button.style.marginLeft='12px';button.onclick=function(){reload(true)};box.appendChild(label);box.appendChild(button);(document.body||document.documentElement).appendChild(box)}
+    box.firstChild.textContent=text;
+  }
+  function check(){
+    if(ready||document.hidden||navigating||Date.now()-began<12000)return;
+    if(navigator.onLine===false){notice('网络已断开，恢复后会重新尝试加载。');return}
+    if(!started&&!edited&&!retried()){notice('页面加载中断，正在自动恢复…');reload(false);return}
+    notice(edited?'页面未能完成加载，请先保存输入，再重新加载。':'页面未能完成加载，请点击重新加载。');
+  }
+  var timer=setInterval(check,1000);
+  window.addEventListener('online',check);window.addEventListener('pageshow',check);document.addEventListener('visibilitychange',check);
+  window.waBootRecovery={started:function(){started=true},ready:function(){
+    ready=true;clearInterval(timer);if(box)box.remove();document.removeEventListener('input',input,true);
+    window.removeEventListener('online',check);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check);
+    var url=new URL(location.href);if(url.searchParams.has('_wa_boot')){url.searchParams.delete('_wa_boot');history.replaceState(history.state,'',url.href)}
+  }};
+})();
+</script>
+
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f7f8f5">
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
@@ -1578,6 +1615,11 @@ html{--file-pane-size:min(calc(100vw - 80px),clamp(300px,var(--file-pane-w,38vw)
 .file-preview-header button,.file-preview-toolbar button{min-height:36px;padding:5px 10px;flex:none}
 #filePreviewSource{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin:8px 0}
 .file-preview-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;flex:none}
+#fileImageZoom:not([hidden]){display:inline-flex;flex-wrap:wrap;max-width:100%;align-items:center;gap:4px}#fileImageZoomValue{min-width:40px;text-align:center;font-size:12px}.file-image-stage{min-height:100%;display:flex;align-items:center;justify-content:center}.file-image-stage img{flex:none;max-width:none!important}
+#filePreviewContent{font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
+.file-preview-header button,.file-preview-toolbar button{font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--field-bg);color:var(--ink)}
+#filePreviewDialog{background:var(--surface,var(--bg));color:var(--ink)}
+@media(max-width:700px){.file-preview-header button,.file-preview-toolbar button{min-height:40px}}
 #filePreviewBody{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;overflow-wrap:anywhere;padding:4px}
 #filePreviewBody pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #filePreviewBody .pdf-preview-frame{height:100%;min-height:300px}
@@ -1591,6 +1633,8 @@ html.file-preview-full #filePreviewPane{width:100vw;max-width:100vw}
 html.file-preview-resizing iframe{pointer-events:none}
 #filePreviewDialog{width:min(92vw,850px);max-height:85dvh;height:80dvh;padding:0;box-sizing:border-box}
 #filePreviewDialog #filePreviewExpand{display:none}
+#filePreviewDialog:has(.file-image-stage) #filePreviewExpand{display:inline-flex}
+#filePreviewDialog.file-preview-modal-full{width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;inset:0;margin:0;border-radius:0}
 
     .sidebar-section-heading{display:flex;align-items:center;gap:6px;padding:10px 7px;color:var(--muted);font-size:12px}
     .sidebar-section-heading>span,.sidebar-section-toggle{flex:1;min-width:0}
@@ -2179,7 +2223,7 @@ SOFTWARE.
 <dialog id="forkConfirmDialog" tabindex="-1" aria-labelledby="forkConfirmTitle" aria-describedby="forkConfirmDescription"><h2 id="forkConfirmTitle">分叉会话？</h2><p id="forkConfirmDescription"></p><label class="field" for="forkTitleInput">新会话名称</label><input id="forkTitleInput" type="text" maxlength="200" required autocomplete="off"><div class="dialog-actions"><button id="forkCancel" class="secondary" type="button">取消</button><button id="forkConfirm" class="primary" type="button">确认分叉</button></div></dialog>
 <dialog id="deleteConfirmDialog" tabindex="-1" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmDescription"><h2 id="deleteConfirmTitle">删除会话？</h2><p id="deleteConfirmDescription"></p><div class="dialog-actions"><button id="deleteCancel" class="secondary" type="button">取消</button><button id="deleteConfirm" class="primary" type="button">确认删除</button></div></dialog>
 <aside id="filePreviewPane" aria-label="文件预览" hidden></aside><div id="filePreviewResizer" role="separator" aria-label="调整文件预览宽度" aria-orientation="vertical" tabindex="0" hidden></div>
-<dialog id="filePreviewDialog" aria-labelledby="filePreviewTitle"><section id="filePreviewContent"><header class="file-preview-header"><strong id="filePreviewTitle">文件预览</strong><button type="button" id="filePreviewExpand">全屏预览</button><button type="button" id="filePreviewClose" aria-label="关闭文件预览">✕</button></header><div id="filePreviewSource"></div><nav class="file-preview-toolbar" aria-label="文件预览操作"><button type="button" id="filePreviewMode" hidden>查看源码</button><button type="button" id="filePreviewRefresh">刷新</button><button type="button" id="filePreviewDownload">下载原文件</button></nav><p id="filePreviewLayoutHint" hidden>聊天空间较窄，可收起列表或全屏预览；原聊天窗格保持不变。</p><div id="filePreviewBody" class="markdown"></div></section></dialog>
+<dialog id="filePreviewDialog" aria-labelledby="filePreviewTitle"><section id="filePreviewContent"><header class="file-preview-header"><strong id="filePreviewTitle">文件预览</strong><button type="button" id="filePreviewExpand">全屏预览</button><button type="button" id="filePreviewClose" aria-label="关闭文件预览">✕</button></header><div id="filePreviewSource"></div><nav class="file-preview-toolbar" aria-label="文件预览操作"><button type="button" id="filePreviewMode" hidden>查看源码</button><span id="fileImageZoom" role="group" aria-label="图片缩放" hidden><button type="button" id="fileImageZoomOut" aria-label="缩小图片">−</button><output id="fileImageZoomValue" aria-live="polite"></output><button type="button" id="fileImageZoomIn" aria-label="放大图片">＋</button><button type="button" id="fileImageFit">适应窗口</button></span><button type="button" id="filePreviewRefresh">刷新</button><button type="button" id="filePreviewDownload">下载原文件</button></nav><p id="filePreviewLayoutHint" hidden>聊天空间较窄，可收起列表或全屏预览；原聊天窗格保持不变。</p><div id="filePreviewBody" class="markdown"></div></section></dialog>
 <dialog id="forwardDialog" tabindex="-1" aria-labelledby="forwardTitle"><div class="settings-head"><h2 id="forwardTitle">转发给其他用户</h2><button id="forwardClose" type="button" aria-label="关闭转发"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="forwardContent"><label class="field" for="forwardTo">接收用户</label><select id="forwardTo"></select><p id="forwardHistoryNote" class="goal-cap-note" role="status"></p><label class="field" for="forwardNote">附言（可选）</label><input id="forwardNote" type="text" maxlength="500" placeholder="可以补充一句说明…" autocomplete="off"><label class="field" for="forwardPreview">转发内容</label><textarea id="forwardPreview" rows="5" readonly aria-label="源消息只读预览"></textarea><p id="forwardPrepareStatus" class="goal-cap-note" role="status"></p><div id="forwardPackage" aria-label="转发附件清单"></div><button id="forwardPrepare" class="secondary" type="button">重新准备附件</button><div id="forwardError" class="compose-error" role="alert"></div></div><div class="dialog-actions"><button id="forwardCancel" class="secondary" type="button">取消</button><button id="forwardSend" class="primary" type="button">确认转发</button></div></dialog>
 <dialog id="planDialog" tabindex="-1" aria-labelledby="planTitle"><div class="settings-head"><h2 id="planTitle">计划模式</h2><button id="planClose" type="button" aria-label="关闭计划模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="plan-tabs"><div class="plan-tab-group" role="tablist" aria-label="计划周期"><button id="planTabDaily" class="plan-tab" type="button" role="tab" aria-selected="true">今日计划</button><button id="planTabWeekly" class="plan-tab" type="button" role="tab" aria-selected="false">本周计划</button></div><span id="planPeriodLabel" class="plan-period"></span></div><section class="plan-summary" aria-label="整体执行进度"><div class="plan-summary-top"><span id="planOverallPct" class="plan-summary-pct">0%</span><span id="planSummaryMeta" class="plan-summary-meta">暂无计划项</span></div><div class="plan-bar-track"><div id="planBarRunning" class="plan-bar-running" style="width:0%"></div><div id="planBarDone" class="plan-bar-done" style="width:0%"></div></div></section><div class="plan-composer"><textarea id="planInput" rows="2" placeholder="输入每日/每周计划（支持多行批量添加，每行一条任务）…"></textarea><div class="plan-composer-actions"><button id="planAddBtn" class="secondary" type="button">+ 添加计划</button><button id="planArrangeBtn" class="secondary" type="button">AI 安排项目</button><button id="planRunAllBtn" class="primary" type="button">全部自动执行</button></div><p id="planStatus" class="plan-status" role="status"></p></div><div id="planTaskList" class="plan-list"></div></dialog>
 <dialog id="inboxDialog" tabindex="-1" aria-labelledby="inboxTitle"><div class="settings-head"><h2 id="inboxTitle">收到的消息</h2><button id="inboxClose" type="button" aria-label="关闭消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="inboxListView"><section id="superAgentPanel" class="super-agent-card" aria-label="我的专属 小助理"><label class="super-agent-head"><input id="superAgentEnabled" type="checkbox" checked><span class="super-agent-head-text"><span class="super-agent-head-title">我的专属 小助理<span id="superAgentPill" class="super-agent-pill" data-on="1">托管中</span></span><span class="super-agent-sub">仅管理你自己的项目仓库：Agent 间自动多轮迭代直到得出结论，遇阻塞自动停止并提醒人类处理</span><span id="superAgentRoleLine" class="super-agent-role"></span></span></label><div id="superAgentOpts" class="super-agent-opts"><div class="super-agent-ask-row"><input id="superAgentAskInput" type="text" maxlength="2000" placeholder="给你的 小助理 提需求（自动本地处理或联系对应负责人 Agent）…" autocomplete="off"><button id="superAgentAskBtn" class="primary" type="button">派给秘书</button></div><label class="super-agent-check"><input id="superAgentAutoReply" type="checkbox" checked><span>执行完成后自动把结果转发给对方</span></label><label class="super-agent-check"><input id="superAgentAllowNew" type="checkbox" checked><span>无匹配已有会话时自动在对应仓库新建会话</span></label><div class="super-agent-rules-row"><input id="superAgentRules" type="text" maxlength="600" placeholder="私人秘书偏好（可选），如：前端任务优先给 work-anywhere" autocomplete="off"><button id="superAgentSave" class="secondary" type="button">保存</button></div><p id="superAgentStatus" class="super-agent-status" role="status"></p><details id="superAgentTeam" class="super-agent-repos"><summary class="super-agent-repos-head"><span id="superAgentTeamTitle">团队角色分工</span></summary><div id="superAgentTeamList" class="super-agent-repo-list"></div></details><details id="superAgentRepos" class="super-agent-repos"><summary class="super-agent-repos-head"><span id="superAgentReposTitle">我的项目仓库摘要 (0)</span><button id="superAgentRefreshSum" class="secondary" type="button">刷新摘要</button></summary><div id="superAgentRepoList" class="super-agent-repo-list"></div></details></div></section><div id="inboxList" class="inbox-list"></div></div><div id="inboxDetailView" class="hidden"><div class="inbox-detail-meta"><strong id="inboxDetailFrom"></strong><span id="inboxDetailTime"></span></div><div id="inboxAgentBanner" class="inbox-agent-banner hidden"></div><div id="inboxDetailNote" class="inbox-detail-note hidden"></div><div id="inboxDetailBody" class="inbox-detail-body markdown"></div><div class="inbox-dispatch"><div id="inboxTargetControls"><label class="field" for="inboxTargetMachine">目标机器</label><select id="inboxTargetMachine"></select><label class="field" for="inboxTargetThread">转发到会话执行</label><select id="inboxTargetThread"></select><label class="field" for="inboxTargetModel">模型（留空使用目标默认）</label><input id="inboxTargetModel" type="text" maxlength="100" autocomplete="off"><p id="inboxDeliveryStatus" role="status"></p><button id="inboxDeliveryCheck" class="secondary" type="button" hidden>核对回执</button><button id="inboxDeliveryAgain" class="secondary" type="button" hidden>另发一次</button><a id="inboxDeliveryOpen" target="_blank" rel="noopener noreferrer" hidden>打开目标会话</a></div><p id="inboxNoMachine" class="hidden">尚未绑定电脑，仍可查看和下载附件。<a href="/">绑定电脑</a>后可发送到会话执行。</p><div id="inboxError" class="compose-error" role="alert"></div><div class="inbox-dispatch-actions"><button id="inboxBack" class="secondary" type="button">‹ 返回列表</button><button id="inboxCopy" class="secondary" type="button">复制</button><button id="inboxDelete" class="secondary" type="button">删除</button><button id="inboxAutoRoute" class="secondary" type="button">AI 自动分派</button><button id="inboxDispatch" class="primary" type="button">发送到会话执行</button></div></div></div></dialog>
@@ -2371,6 +2415,7 @@ SOFTWARE.
 
 </script>
 <script>
+  window.waBootRecovery?.started();
   const $=id=>document.getElementById(id);
   const paneHost=window.frameElement?.waPane||null;
   if(paneHost)document.documentElement.classList.add('chat-window');
@@ -2407,7 +2452,7 @@ SOFTWARE.
       return linkOpen(tokens,index,options,env,self);
     };
   }
-  function isImagePath(path){return /\.(?:png|jpe?g|gif|webp)$/i.test(path)}
+  function isImagePath(path){return /\.(?:png|jpe?g|gif|webp|svg)$/i.test(path)}
   function localTextPath(url){
     if(!url||url.startsWith('#')||/^(https?:|mailto:|javascript:|data:|codex:)/i.test(url))return null;
     let path;
@@ -2429,13 +2474,30 @@ SOFTWARE.
     document.documentElement.classList.toggle('file-preview-docked',desktop&&!filePreviewFull);
     document.documentElement.classList.toggle('file-preview-full',desktop&&filePreviewFull);
     $('filePreviewResizer').hidden=!desktop||filePreviewFull;
-    $('filePreviewExpand').textContent=filePreviewFull?'恢复分栏':'全屏预览';
+    dialog.classList.toggle('file-preview-modal-full',!desktop&&filePreviewFull);
+    $('filePreviewExpand').textContent=filePreviewFull?(desktop?'恢复分栏':'退出全屏'):'全屏预览';
     const shell=$('shell'),count=Math.max(1,document.querySelectorAll('.tile-pane').length);
     $('filePreviewLayoutHint').hidden=!desktop||filePreviewFull||shell.getBoundingClientRect().width/count>=500;
+    requestAnimationFrame(applyFileImageZoom);
   }
+  let fileImageScale=1;
+  function applyFileImageZoom(){
+    const img=$('filePreviewBody').querySelector('.file-image-stage img');
+    if(!img?.naturalWidth||!img.naturalHeight)return;
+    const body=$('filePreviewBody'),fit=Math.min(Math.max(1,body.clientWidth-12)/img.naturalWidth,Math.max(1,body.clientHeight-12)/img.naturalHeight,1);
+    const width=Math.max(1,img.naturalWidth*fit*fileImageScale);
+    img.style.width=width+'px';img.style.maxWidth='none';img.style.height='auto';
+    img.parentElement.style.width=Math.max(body.clientWidth-12,width)+'px';
+    $('fileImageZoomValue').textContent=Math.round(fit*fileImageScale*100)+'%';
+    $('fileImageZoomOut').disabled=fileImageScale<=0.25;$('fileImageZoomIn').disabled=fileImageScale>=8;
+  }
+  $('fileImageZoomIn').onclick=()=>{fileImageScale=Math.min(8,fileImageScale*1.25);applyFileImageZoom()};
+  $('fileImageZoomOut').onclick=()=>{fileImageScale=Math.max(0.25,fileImageScale/1.25);applyFileImageZoom()};
+  $('fileImageFit').onclick=()=>{fileImageScale=1;applyFileImageZoom();$('filePreviewBody').scrollTo(0,0)};
+  window.addEventListener('resize',()=>{if(filePreviewOpen())requestAnimationFrame(applyFileImageZoom)});
   function closeFilePreview(){
     const previous=filePreviewScroll;filePreviewScroll=null;
-    filePreviewVersion++;filePreviewContext=null;filePreviewData=null;filePreviewSourceMode=false;filePreviewFull=false;
+    filePreviewVersion++;filePreviewContext=null;filePreviewData=null;filePreviewSourceMode=false;filePreviewFull=false;fileImageScale=1;$('fileImageZoom').hidden=true;
     $('filePreviewBody').replaceChildren();$('filePreviewPane').hidden=true;$('filePreviewResizer').hidden=true;
     if($('filePreviewDialog').open)$('filePreviewDialog').close();
     document.documentElement.classList.remove('file-preview-docked','file-preview-full','file-preview-resizing');
@@ -2444,7 +2506,7 @@ SOFTWARE.
   }
   function invalidateFilePreview(){
     if(!filePreviewContext)return;
-    filePreviewVersion++;filePreviewData=null;filePreviewContext=null;filePreviewScroll=null;
+    filePreviewVersion++;filePreviewData=null;filePreviewContext=null;filePreviewScroll=null;$('fileImageZoom').hidden=true;
     $('filePreviewBody').textContent='已切换会话、机器或账号，请关闭后重新打开链接';
     $('filePreviewMode').hidden=true;$('filePreviewRefresh').disabled=true;$('filePreviewDownload').disabled=true;
   }
@@ -2469,14 +2531,16 @@ SOFTWARE.
   async function loadFilePreview(context){
     const version=++filePreviewVersion,body=$('filePreviewBody');
     if(!filePreviewCurrent(context)){invalidateFilePreview();return}
-    body.textContent='正在读取文件…';filePreviewData=null;$('filePreviewMode').hidden=true;
+    body.textContent='正在读取文件…';filePreviewData=null;$('filePreviewMode').hidden=true;$('fileImageZoom').hidden=true;fileImageScale=1;
     if(context.kind==='pdf'){
       const frame=document.createElement('iframe');frame.className='pdf-preview-frame';frame.title=context.name||'PDF 预览';frame.src=context.inlineUrl;
       body.replaceChildren(frame);return;
     }
     if(isImagePath(context.path)){
       const img=document.createElement('img');img.alt=context.name;img.dataset.localImagePath=context.path;
-      if(context.imageHref){try{img.dataset.localImageHref=decodeURIComponent(context.imageHref)}catch{}}body.replaceChildren(img);
+      if(context.imageHref){try{img.dataset.localImageHref=decodeURIComponent(context.imageHref)}catch{}}
+      const stage=document.createElement('div');stage.className='file-image-stage';stage.append(img);body.replaceChildren(stage);
+      img.addEventListener('load',()=>{if(version===filePreviewVersion&&filePreviewCurrent(context)){fileImageScale=1;$('fileImageZoom').hidden=false;applyFileImageZoom()}});
       loadLocalImage(img,{thread:context.thread,machine:context.machine,messageId:context.messageId,streaming:context.streaming,preview:true});return;
     }
     if(/\.(docx|xlsx|pptx|zip|odt|ods|odp|rtf|tsv)$/i.test(context.path)){
@@ -2826,20 +2890,24 @@ SOFTWARE.
     const controller=(!init.method||init.method.toUpperCase()==='GET')?new AbortController():null;
     if(controller)activeReadRequests.add(controller);
     if(own&&controller)machineRequests.add(controller);
+    // Settle our read even when a suspended browser leaves fetch/body pending after abort.
+    let rejectRead;
+    const cancelled=controller?new Promise((_,reject)=>{rejectRead=()=>reject(new Error('读取已取消'));controller.signal.addEventListener('abort',rejectRead,{once:true})}):null;
+    const bounded=promise=>cancelled?Promise.race([promise,cancelled]):promise;
     const timeout=controller?setTimeout(()=>controller.abort(),15000):null;
     const stale=()=>own&&controller&&epoch!==machineEpoch?Object.assign(new Error('已切换机器'),{stale:true}):null;
     try{
-      const response=await fetch(machineUrl(path,own?currentMachine:machine),{cache:'no-store',...init,...(controller?{signal:controller.signal}:{})});
+      const response=await bounded(fetch(machineUrl(path,own?currentMachine:machine),{cache:'no-store',...init,...(controller?{signal:controller.signal}:{})}));
       // Any 401 means the login is gone: our Nginx adds X-WorkAnywhere-Login-Page, the admin's answers with plain HTML.
       if(response.status===401){requireLogin();throw Object.assign(new Error('请重新登录'),{auth:true,status:401})}
-      const data=await response.json(),dropped=stale();if(dropped)throw dropped;
+      const data=await bounded(response.json()),dropped=stale();if(dropped)throw dropped;
       if(!response.ok){const error=new Error(data.error||'请求失败');error.status=response.status;error.data=data;throw error}
       if(path==='/api/codex/projects'&&Array.isArray(data?.projects)){
         for(const project of data.projects)if(Array.isArray(project.threads))project.threads=project.threads.filter(supportedThread);
       }
       return data;
     }catch(error){if(error.auth)throw error;if(controller?.suspended)throw Object.assign(new Error('页面恢复后重新读取'),{stale:true});if(error.stale)throw error;const dropped=stale();if(dropped)throw dropped;if(controller?.signal.aborted)throw new Error('请求超时，请检查网络后重试');throw error}
-    finally{if(timeout!==null)clearTimeout(timeout);machineRequests.delete(controller);activeReadRequests.delete(controller)}
+    finally{if(timeout!==null)clearTimeout(timeout);if(rejectRead)controller.signal.removeEventListener('abort',rejectRead);machineRequests.delete(controller);activeReadRequests.delete(controller)}
   }
   async function copyReply(text){
     try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return}}catch{}
@@ -3320,7 +3388,10 @@ SOFTWARE.
       img.hidden=true;status.textContent='等待原消息图片关联';retry.hidden=true;return;
     }
     const query=shared?'message_id='+encodeURIComponent(messageId)+'&image_href='+encodeURIComponent(img.dataset.localImageHref):'path='+encodeURIComponent(path);
-    const url=machineUrl('/api/codex/threads/'+encodeURIComponent(thread)+'/image?'+query,machine);
+    const vector=/\.svg$/i.test(path);
+    if(vector)img.style.backgroundColor='#fff';
+    if(shared&&vector){img.hidden=true;status.textContent='共享会话尚未提供受消息绑定的 SVG 预览，请在来源会话打开';retry.hidden=true;return}
+    const url=machineUrl('/api/codex/threads/'+encodeURIComponent(thread)+(vector?'/vector?':'/image?')+query,machine);
     let attempt=0;
     const current=version=>img.isConnected&&img._localIdentity===identity&&attempt===version;
     function load(){
@@ -10856,6 +10927,7 @@ SOFTWARE.
   })();
   void loadCapabilities(false);
   startEvents();
+  window.waBootRecovery?.ready();
 </script>
 
 </body>

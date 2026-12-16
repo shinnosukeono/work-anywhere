@@ -44,7 +44,7 @@ class LinuxFileAccessUpgradeTests(unittest.TestCase):
         svg = self.figures / '图 with spaces.svg'
         original = '<svg xmlns="http://www.w3.org/2000/svg"><text>合成图</text></svg>'.encode()
         svg.write_bytes(original)
-        for kind in ('file', 'download', 'image'):
+        for kind in ('file', 'download', 'image', 'vector'):
             self.assertEqual(self.get(kind, svg)[0], 403, kind)
         self.grant([self.figures])
         status, raw, headers = self.get('download', svg)
@@ -53,6 +53,12 @@ class LinuxFileAccessUpgradeTests(unittest.TestCase):
         self.assertEqual(headers['Content-Type'], 'application/octet-stream')
         self.assertTrue(headers['Content-Disposition'].startswith("attachment; filename*=UTF-8''"))
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
+        status, safe, headers = self.get('vector', svg)
+        self.assertEqual(status, 200, safe)
+        self.assertIn('合成图'.encode(), safe)
+        self.assertEqual(headers['Content-Type'], 'image/svg+xml')
+        self.assertIn("sandbox; default-src 'none'", headers['Content-Security-Policy'])
+        self.assertEqual(headers['X-Frame-Options'], 'DENY')
         for kind in ('file', 'image'):
             status, raw, _ = self.get(kind, svg)
             self.assertEqual(status, 415, raw)
@@ -62,6 +68,7 @@ class LinuxFileAccessUpgradeTests(unittest.TestCase):
         self.assertEqual(self.get('download', svg, machine='missing')[0], 404)
         self.grant([])
         self.assertEqual(self.get('download', svg)[0], 403)
+        self.assertEqual(self.get('vector', svg)[0], 403)
 
     def test_granted_raster_pdf_and_private_paths_preserve_bytes_and_boundaries(self):
         self.grant([self.figures])
@@ -85,6 +92,52 @@ class LinuxFileAccessUpgradeTests(unittest.TestCase):
         self.assertEqual(status, 404)
         self.assertEqual(json.loads(raw)['code'], 'file_not_found')
 
+    def test_svg_preview_budget_does_not_limit_original_download(self):
+        self.grant([self.figures])
+        target = self.figures / 'large.svg'
+        original = b'<svg xmlns="http://www.w3.org/2000/svg">' + b' ' * (1024 * 1024) + b'</svg>'
+        target.write_bytes(original)
+        status, raw, _ = self.get('vector', target)
+        self.assertEqual(status, 413)
+        self.assertIn('1 MiB', json.loads(raw)['error'])
+        status, raw, _ = self.get('download', target)
+        self.assertEqual((status, raw), (200, original))
+
+    def test_svg_does_not_bypass_shared_message_binding(self):
+        target = self.cwd / 'diagram.svg'
+        target.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+        store = self.stack.api_module.Handler.team_store
+        share = store.upsert_share('alice', 'host', 'bob', ['claude'])
+        store.record_thread(self.stack.thread, share, 'claude')
+        query = urlencode({'machine': share['machine_id'], 'path': str(target)})
+        status, raw, _ = self.stack.call(self.stack.base + '/vector?' + query, user='bob')
+        self.assertEqual(status, 403, raw)
+        self.assertIn('受消息绑定', json.loads(raw)['error'])
+
 
 if __name__ == '__main__':
-    unittest.main()
+    if '--browser-fixture' not in sys.argv:
+        unittest.main()
+    else:
+        case = LinuxFileAccessUpgradeTests()
+        try:
+            case.setUp()
+            case.grant([case.figures])
+            safe = case.figures / 'static diagram.svg'
+            malicious = case.figures / 'untrusted diagram.svg'
+            visible = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900"><rect x="20" y="20" width="1160" height="860" rx="20" fill="#e8f0ff" stroke="#345"/><text x="80" y="120" font-size="40">Static safety fixture</text></svg>'
+            safe.write_text(visible, encoding='utf-8')
+            malicious.write_text(visible.replace('</svg>', '<script>fetch("https://svg-test.invalid/script")</script><image href="https://svg-test.invalid/image"/><foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml" src="https://svg-test.invalid/frame"/></foreignObject></svg>').replace('viewBox=', 'onload="fetch(\'https://svg-test.invalid/onload\')" viewBox='), encoding='utf-8')
+            bridge = case.stack.b
+            bridge.STATE['threads'][case.stack.thread].update(provider='claude', title='SVG safety fixture')
+            text = ('![Inline diagram](<' + safe.as_posix() + '>)\n\n[Safe SVG](<' + safe.as_posix() + '>)\n\n[Untrusted SVG](<' + malicious.as_posix() + '>)')
+            bridge.STATE['threads'][case.stack.thread]['messages'] = [{'id':'svg-source','role':'assistant','text':text,'created_at':1}]
+            session = case.stack.api_module.Handler.session_store.create('alice', False)
+            import base64
+            print(json.dumps({'port':case.stack.api.server_address[1],'thread':case.stack.thread,'session':session,
+                              'safe':str(safe),'malicious':str(malicious),'original':base64.b64encode(malicious.read_bytes()).decode()}),flush=True)
+            for line in sys.stdin:
+                if json.loads(line).get('op')=='stop':
+                    break
+        finally:
+            case.doCleanups()

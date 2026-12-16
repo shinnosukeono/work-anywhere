@@ -6,13 +6,14 @@ from attachment_store import AttachmentError
 
 ASSET_ROUTE=re.compile(r'/threads/([0-9a-f-]{36})/attachments/([0-9a-f]{32})')
 
-def send_binary(handler,body,mime,disposition=None,status=200):
+def send_binary(handler,body,mime,disposition=None,status=200,*,headers=()):
     handler.send_response(status)
     handler.send_header('Content-Type',mime)
     handler.send_header('Content-Length',str(len(body)))
     handler.send_header('Cache-Control','no-store')
     handler.send_header('X-Content-Type-Options','nosniff')
     if disposition:handler.send_header('Content-Disposition',disposition)
+    for name,value in headers:handler.send_header(name,value)
     handler.end_headers()
     handler.wfile.write(body)
 

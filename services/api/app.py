@@ -156,7 +156,7 @@ def bridge_attachment(path: str, *, base: str, token_file: Path, spool=False):
         request = urllib.request.Request(base + path, headers={"X-Voiceide-Bridge-Token": token})
         with urllib.request.urlopen(request, timeout=25) as response:
             mime = response.headers.get_content_type()
-            if mime not in {"image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "application/octet-stream"}:
+            if mime not in {"image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "application/octet-stream"} and not (mime == 'image/svg+xml' and urlsplit(path).path.endswith('/vector')):
                 return 502, {"error": "附件服务返回了不支持的资源类型"}, None
             if response.headers.get("Content-Encoding") not in (None, "identity"):
                 return 502, {"error": "附件服务返回了不支持的编码"}, None
@@ -620,7 +620,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
     def _serve_bound_attachment(self, machine, thread_id, asset_id):
         return self._serve_bridge_attachment(machine, '/threads/' + thread_id + '/attachments/' + asset_id)
 
-    def _serve_bridge_attachment(self, machine, path, *, raster_only=False, inline_pdf=False, pdf_only=False, download=False):
+    def _serve_bridge_attachment(self, machine, path, *, raster_only=False, vector_only=False, inline_pdf=False, pdf_only=False, download=False):
         if not ATTACHMENT_TRANSFERS.acquire(timeout=1):
             return self.send_json(503, {'code': 'attachment_transfer_busy',
                 'error': '附件下载较多，请稍后重试；附件原件未删除'})
@@ -652,6 +652,9 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             if raster_only and mime not in {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}:
                 body.close()
                 return self.send_json(502, {'error': '图片服务未返回可显示的栅格图片'})
+            if vector_only and mime != 'image/svg+xml':
+                body.close()
+                return self.send_json(502, {'error': '图片服务未返回安全 SVG 图片'})
             if inline_pdf or pdf_only:
                 signature = body.read(5)
                 body.seek(0)
@@ -678,6 +681,10 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             self.send_header('Content-Length', str(size))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
+            if mime == 'image/svg+xml':
+                self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+                self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+                self.send_header('X-Frame-Options', 'DENY')
             if disposition:
                 self.send_header('Content-Disposition', disposition)
             self.end_headers()
@@ -1027,6 +1034,18 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             if not target or len(target) > 4096: return self.send_json(400, {'error': '无效图片路径'})
             return self._serve_bridge_attachment(machine,
                 '/threads/' + image_match[1] + '/image?' + urlencode({'path': target}), raster_only=True)
+        vector_match = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/vector", path)
+        if vector_match:
+            machine, _, error = self.machine_target()
+            if error:
+                return self.send_json(*error)
+            if machine.get('shared_share'):
+                return self.send_json(403, {'error': '共享会话尚未提供受消息绑定的 SVG 预览；请在来源会话打开'})
+            target = parse_qs(url.query).get('path', [''])[0]
+            if not target or len(target) > 4096:
+                return self.send_json(400, {'error': '无效图片路径'})
+            return self._serve_bridge_attachment(machine,
+                '/threads/' + vector_match[1] + '/vector?' + urlencode({'path': target}), vector_only=True)
         download_match = re.fullmatch(r"/api/codex/threads/([0-9a-f-]{36})/download", path)
         if download_match:
             machine, _, error = self.machine_target()

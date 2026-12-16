@@ -125,6 +125,10 @@ class OtherBridgeImageTests(unittest.TestCase):
         import urllib.request
         request=urllib.request.Request('http://127.0.0.1:%d/threads/%s/image?path=image.png'%(case.fixture.server.server_port,gemini.fixture.THREAD),headers={'X-Voiceide-Bridge-Token':'test-token'})
         with urllib.request.urlopen(request,timeout=5) as response:self.assertEqual((response.status,response.read()),(200,PNG))
+        vector=case.root/'diagram.svg';vector.write_text('<svg xmlns="http://www.w3.org/2000/svg"><text>desktop Gemini</text></svg>')
+        request=urllib.request.Request('http://127.0.0.1:%d/threads/%s/vector?path=diagram.svg'%(case.fixture.server.server_port,gemini.fixture.THREAD),headers={'X-Voiceide-Bridge-Token':'test-token'})
+        with urllib.request.urlopen(request,timeout=5) as response:
+            self.assertEqual(response.status,200);self.assertEqual(response.headers['Content-Type'],'image/svg+xml');self.assertIn(b'desktop Gemini',response.read())
 
     def test_standalone_gemini_scope(self):
         import importlib.util,threading,urllib.request
@@ -141,6 +145,10 @@ class OtherBridgeImageTests(unittest.TestCase):
             try:
                 request=urllib.request.Request('http://127.0.0.1:%d/threads/%s/image?path=image.png'%(server.server_port,tid),headers={'X-Voiceide-Bridge-Token':'synthetic-token'})
                 with urllib.request.urlopen(request,timeout=5) as response:self.assertEqual((response.status,response.read()),(200,PNG))
+                (root/'diagram.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"><text>standalone Gemini</text></svg>')
+                request=urllib.request.Request('http://127.0.0.1:%d/threads/%s/vector?path=diagram.svg'%(server.server_port,tid),headers={'X-Voiceide-Bridge-Token':'synthetic-token'})
+                with urllib.request.urlopen(request,timeout=5) as response:
+                    self.assertEqual(response.status,200);self.assertEqual(response.headers['Content-Type'],'image/svg+xml');self.assertIn(b'standalone Gemini',response.read())
             finally:server.shutdown();server.server_close();worker.join()
 
 def browser_fixture(long_history=False):
