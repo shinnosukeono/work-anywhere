@@ -35,21 +35,25 @@ const freshListing=()=>({projects:[
  await page.goto('http://workanywhere.test/');await page.waitForSelector('.project summary');
  await page.evaluate(()=>{completionUnread['22222222-2222-2222-2222-222222222222']='1';renderSidebar()});
  for(const summary of await page.locator('.project summary').all())await summary.click();
- assert.equal(await page.locator('#runningTasks,#recentTasks,#completedTasks').count(),0,'no separate activity sections');
+ assert.equal(await page.locator('#recentTasks,#completedTasks').count(),0,'recent and completed sections stay hidden');
+ assert.deepEqual(await titles('#runningTasks'),['Running task','Only task'],'only active sessions enter the running section');
+ assert.equal(await page.locator('#runningTasks .activity-heading').innerText(),'运行中 · 2');
  assert.deepEqual(await titles('.project'),['Running task','Unread task','Idle task','Only task']);
  assert.deepEqual(await counts(),{'Project':'3','Solo project':'1','Empty project':'0'});
  assert.equal(await page.locator('.project .thread:not(.running) .done-dot').count(),1,'unread badge is retained');
  // A running session with an unanswered form remains one row, with its state and unread indication.
  await page.evaluate(()=>{formNotices[machineKey('form:11111111-1111-1111-1111-111111111111')]='q1';renderSidebar()});
- assert.equal(await page.locator('#projects .thread[data-thread-id="11111111-1111-1111-1111-111111111111"]').count(),1);
+ assert.equal(await page.locator('.project .thread[data-thread-id="11111111-1111-1111-1111-111111111111"]').count(),1);
  assert.equal(await page.locator('.project .thread.running .done-dot').count(),1);
  assert.equal(await page.locator('.project .thread.running .task-label').first().innerText(),'待回答');
  await page.evaluate(()=>{delete formNotices[machineKey('form:11111111-1111-1111-1111-111111111111')];renderSidebar()});
- assert.equal(await page.locator('#projects .thread-title').filter({hasText:/^Running task$/}).count(),1,'a running task is listed once');
+ assert.equal(await page.locator('#runningTasks .thread-title').filter({hasText:/^Running task$/}).count(),1,'a running task is listed once');
 
  await page.evaluate(()=>{projects[0].threads[0].status={type:'idle'};projects[0].threads[0].runtime_phase='idle';renderSidebar()});
  assert.deepEqual(await titles('.project'),['Running task','Unread task','Idle task','Only task'],'a finished task stays in its project');
  assert.deepEqual(await counts(),{'Project':'3','Solo project':'1','Empty project':'0'});
+ assert.deepEqual(await titles('#runningTasks'),['Only task'],'finished sessions leave the running section');
+ if(process.env.RUNNING_SHOT_DIR){fs.mkdirSync(process.env.RUNNING_SHOT_DIR,{recursive:true});await page.screenshot({path:process.env.RUNNING_SHOT_DIR+'/running-mobile.png'})}
  await page.close();
 
  // Desktop: the list stays beside the conversation, so any group that springs open reflows it.
@@ -68,21 +72,18 @@ const freshListing=()=>({projects:[
  await page.goto('http://workanywhere.test/');await page.waitForSelector('.project summary');
  assert.equal(await groupOpen('Project'),false);
 
- await page.locator('.session-list-toggle').click();
- await page.locator('#allSessions').getByRole('button',{name:/^Running task/}).click();
- await page.locator('.session-list-toggle').click();
+ await page.locator('#runningTasks').getByRole('button',{name:/^Running task/}).click();
  await page.waitForFunction(()=>selectedThread?.id==='11111111-1111-1111-1111-111111111111');
  assert.equal(await groupOpen('Project'),false,'opening a running task must not expand its project group');
  await finish('11111111-1111-1111-1111-111111111111');
  assert.deepEqual(await page.locator('details.project:has(.project-name:text-is("Project")) .thread-title').allTextContents(),[],'a collapsed group holds no rendered sessions');
  assert.equal(await groupOpen('Project'),false,'a task finishing must not expand its project group');
 
- await page.locator('.session-list-toggle').click();
- await page.locator('#allSessions').getByRole('button',{name:/^Only task/}).click();
- await page.locator('.session-list-toggle').click();
+ await page.locator('#runningTasks').getByRole('button',{name:/^Only task/}).click();
  await page.waitForFunction(()=>selectedThread?.id==='44444444-4444-4444-4444-444444444444');
  await finish('44444444-4444-4444-4444-444444444444');
  assert.equal(await groupOpen('Solo project'),false,'a project whose only task finishes stays collapsed');
+ assert.equal(await page.locator('#runningTasks').count(),0,'the empty running section disappears');
 
  // The user's own expansion is still kept across list updates.
  await page.locator('details.project:has(.project-name:text-is("Project")) summary').click();

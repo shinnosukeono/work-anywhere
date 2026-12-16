@@ -27,8 +27,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
             title: 'Alpha session ' + (i + 1),
             provider: 'codex',
             model: 'gpt-5.4',
-            status: {type: 'idle'},
-            runtime_phase: 'idle',
+            status: {type: i === 9 ? 'active' : 'idle'},
+            runtime_phase: i === 9 ? 'running' : 'idle',
             updated_at: now - i * 60,
           })),
         },
@@ -107,9 +107,10 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await row10.locator('.thread-pin-btn').click();
       await page.waitForFunction(id => document.querySelector('details.project .thread-item')?.dataset.threadId === id, tid(10));
 
-      // Pinning stays within its project; no separate pinned or activity sections are added.
-      assert.equal(await page.locator('#pinnedTasks,#runningTasks,#recentTasks').count(), 0);
+      // A running session can still be pinned within its project.
+      assert.equal(await page.locator('#pinnedTasks,#recentTasks').count(), 0);
       alphaTitles = await alpha.locator('.thread-title').allTextContents();
+      assert.equal(await page.locator('#runningTasks .thread-title').innerText(),'Alpha session 10');
       assert.equal(alphaTitles[0], 'Alpha session 10', 'Pinned session 10 moves to top of alpha');
       assert.equal(alphaTitles[1], 'Alpha session 1', 'Other sessions remain sorted by recent');
       assert.equal(await alpha.locator('.thread[data-thread-id="' + tid(10) + '"] .thread-pin-badge').count(), 1);

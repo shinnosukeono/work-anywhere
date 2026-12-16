@@ -31,13 +31,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  assert.deepEqual(await page.locator('.project-name').allTextContents(),['Beta','Gamma','Delta','Alpha'],'projects are ordered by their latest activity');
  assert.deepEqual(await texts(group('Beta'),'.project-time'),['刚刚']);assert.deepEqual(await texts(group('Beta'),'.project-count'),['7']);
  for(const name of ['Beta','Gamma','Alpha'])await group(name).locator('summary').click();
- assert.equal(await page.locator('#runningTasks,#recentTasks').count(),0,'the redundant sections are removed');
+ assert.equal(await page.locator('#recentTasks').count(),0,'recent sessions stay hidden');
  assert.deepEqual(await texts(group('Beta'),'.thread-title'),['Beta fresh','Beta running','Beta five','Beta hours','Beta yesterday','Beta three days','Beta archived'],'all sessions stay in their project, newest first');
  assert.deepEqual(await texts(group('Beta'),'.thread-time'),['刚刚','1 分钟前','5 分钟前','2 小时前','昨天','3 天前','4 天前']);
  assert.deepEqual(await texts(group('Alpha'),'.thread-time'),['8月26日','2025年11月1日']);
  assert.deepEqual(await texts(group('Beta'),'.thread.archived .thread-archived'),['已归档']);
  assert.equal(await group('Beta').getByRole('button',{name:'Beta five',exact:true}).count(),1,'an idle card is named by its title');
- assert.equal(await page.getByRole('button',{name:'Beta running，运行中',exact:true}).count(),1,'a running card states it is running');
+ assert.equal(await page.locator('#runningTasks').getByRole('button',{name:'Beta running，运行中',exact:true}).count(),1,'a running card states it is running');
  assert.deepEqual(await texts(group('Beta'),'.thread.running .thread-time'),['1 分钟前']);
 
  assert.equal(await group('Gamma').locator('.thread').count(),8,'a long project shows its newest sessions first');

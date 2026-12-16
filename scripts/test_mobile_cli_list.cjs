@@ -53,10 +53,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // Running and unread sessions stay in their project and match the picked tool.
  await openGroup('mat_llm');
- assert.equal(await page.locator('#runningTasks,#recentTasks').count(),0);
- assert.deepEqual(await page.locator('#projects .thread.running .thread-title').allTextContents(),['Claude running']);
+ assert.equal(await page.locator('#recentTasks').count(),0);
+ assert.deepEqual(await page.locator('#runningTasks .thread.running .thread-title').allTextContents(),['Claude running']);
  assert.equal(await group('mat_llm').locator('.thread.running').count(),1);
- assert.equal(await page.locator('#projects .thread.running .thread-provider').getAttribute('data-provider'),'claude');
+ assert.equal(await page.locator('#runningTasks .thread.running .thread-provider').getAttribute('data-provider'),'claude');
  assert.deepEqual(await page.locator('#projects .thread:has(.done-dot):not(.running) .thread-title').allTextContents(),['Claude done']);
  assert.equal(await page.locator('#projects .thread:has(.done-dot):not(.running) .thread-provider').getAttribute('data-provider'),'claude');
  assert.equal(await page.locator('#notificationCount').textContent(),'1');
@@ -106,7 +106,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // Picking another tool lists its folders instead; same-named folders show their parent.
  await pickTool('codex');
- assert.deepEqual(await page.locator('#projects .thread.running .thread-title').allTextContents(),['Codex running']);
+ assert.deepEqual(await page.locator('#runningTasks .thread.running .thread-title').allTextContents(),['Codex running']);
  assert.deepEqual(await page.locator('#projects .thread:has(.done-dot):not(.running) .thread-title').allTextContents(),['Codex done']);
  assert.equal(await page.locator('#notificationCount').textContent(),'1');
  await page.evaluate(()=>renderActivityPopup());
@@ -116,7 +116,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await titlesIn('trading/MiniTrading'),['Trading codex']);
  await pickTool('gemini');
  await openGroup('work-anywhere');
- assert.deepEqual(await page.locator('#projects .thread.running .thread-title').allTextContents(),[]);
+ assert.deepEqual(await page.locator('#runningTasks .thread.running .thread-title').allTextContents(),[]);
  assert.deepEqual(await page.locator('#projects .thread:has(.done-dot):not(.running) .thread-title').allTextContents(),['Gemini done']);
  assert.equal(await page.locator('#runningLabel').textContent(),'');
  assert.equal(await page.locator('#notificationCount').textContent(),'1');

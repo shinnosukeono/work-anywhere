@@ -123,7 +123,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await page.locator('.project summary').click();
     // Running threads stay inside their project group.
     assert.deepEqual((await page.locator('.project .thread-title').allTextContents()).sort(), ['Idle test','Snapshot test','Stream test']);
-    await page.locator('#projects .thread').filter({ hasText: 'Stream test' }).click();
+    await page.locator('#projects .project .thread').filter({ hasText: 'Stream test' }).click();
     await page.waitForFunction(() => document.querySelectorAll('#messages .bubble').length === 1);
     // Tag the sidebar thread button to verify clicking another thread toggles .active in-place without rebuilding sidebar.
     await page.evaluate(() => { document.querySelector('.project .thread')._sidebarKeep = 'kept'; });
@@ -232,7 +232,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
     // Open second thread mid-stream and verify snapshot catchup works immediately & sidebar was NOT rebuilt.
     await page.locator('#back').click();
-    await page.locator('#projects .thread').filter({ hasText: 'Snapshot test' }).click();
+    await page.locator('#projects .project .thread').filter({ hasText: 'Snapshot test' }).click();
     await page.waitForFunction(() => {
       const n = document.querySelector('[data-message-id="snap-1"]');
       return n && n.classList.contains('streaming') && n._rawText === 'Already streaming...';

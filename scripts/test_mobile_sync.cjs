@@ -28,7 +28,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     });
     await page.goto('http://workanywhere.test/');
     await page.locator('.project > summary').first().click();
-    await page.locator('#projects .thread').filter({hasText:'Sync test'}).click();
+    await page.locator('#projects .project .thread').filter({hasText:'Sync test'}).click();
     await page.waitForFunction(()=>document.querySelector('[data-message-id="reply"]')?._rawText==='initial');
 
     stall=true;reply='first update';

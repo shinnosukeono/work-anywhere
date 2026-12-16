@@ -171,7 +171,7 @@ const lists={
  await page.locator('#machineSwitch button[data-machine="218"]').click();
  await page.waitForFunction(()=>document.querySelector('#connection').textContent==='218 已连接');
  await page.locator('.project > summary').first().click();
- assert.deepEqual(await page.locator('#projects .thread-title').allTextContents(),['Train on 218']);
+ assert.deepEqual(await page.locator('#projects .project .thread-title').allTextContents(),['Train on 218']);
  await page.close();
 
  // A remembered machine that no longer exists falls back to the first one without an error.
@@ -219,7 +219,7 @@ const lists={
  page=await openPage();await page.goto('http://workanywhere.test/');
  await page.evaluate(()=>{for(const key of Object.keys(localStorage))if(key.startsWith('workanywhere-answered'))localStorage.removeItem(key)});
  await page.locator('.project > summary').first().click();
- const waiting=page.locator('#projects .thread[data-thread-id="'+id(1)+'"]');
+ const waiting=page.locator('#projects .project .thread[data-thread-id="'+id(1)+'"]');
  assert.match(await waiting.innerText(),/待回答/);
  await waiting.click();
  await page.waitForSelector('.question-form');

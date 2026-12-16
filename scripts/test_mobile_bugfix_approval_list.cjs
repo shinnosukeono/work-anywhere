@@ -25,16 +25,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   return route.fulfill({json:{}});
  });
  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>projects.length>0);
- if(!await page.locator('#projects .thread.running').isVisible())await page.locator('.project > summary').click();
+ if(!await page.locator('#runningTasks .thread.running').isVisible())await page.locator('.project > summary').click();
  const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
  const refresh=async()=>{await page.evaluate(()=>loadProjects(true));await frames()};
- const state=()=>page.evaluate(id=>({label:document.querySelector(`#projects .thread[data-thread-id="${id}"] .task-label`)?.textContent,
-  pulse:!!document.querySelector(`#projects .thread[data-thread-id="${id}"].executing`),
+ const state=()=>page.evaluate(id=>({label:document.querySelector(`#runningTasks .thread[data-thread-id="${id}"] .task-label`)?.textContent,
+  pulse:!!document.querySelector(`#runningTasks .thread[data-thread-id="${id}"].executing`),
   count:document.querySelector('#notificationCount').classList.contains('hidden')?'':document.querySelector('#notificationCount').textContent,
   popup:[...document.querySelectorAll('#activityItems .completion-unread,#activityItems .thread.executing')].map(n=>n.classList.contains('executing')?'pulse':n.textContent)}),running);
 
  assert.deepEqual(await state(),{label:undefined,pulse:true,count:'',popup:[]});
- const row=page.locator('#projects .thread.running'),icon=row.locator('.thread-provider');
+ const row=page.locator('#runningTasks .thread.running'),icon=row.locator('.thread-provider');
  assert.doesNotMatch(await row.innerText(),/运行中/);
  assert.match(await row.getAttribute('aria-label'),/运行中/);
  const motion=()=>row.evaluate(el=>getComputedStyle(el,'::after').animationName);
@@ -82,7 +82,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await page.locator('#threadActivity').innerText(),'');
  phase='idle';await refresh();
  assert(await page.locator('#threadActivity').isHidden());
- assert.equal(await page.locator('#projects .thread.executing').count(),0);
+ assert.equal(await page.locator('#runningTasks .thread.executing').count(),0);
  assert.deepEqual(errors,[]);
  console.log('PASS: background refreshes follow approvals_pending / approval_at in the list, the news count and the open 最近 popup');
  }finally{await browser.close()}

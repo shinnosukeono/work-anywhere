@@ -1083,7 +1083,7 @@ html[data-theme="orange"] .quick-compose-actions #quickSend:active{background:#3
 /* Homepage recent sessions section (#recentTasks), matching #completedTasks. */
 #recentTasks{margin:0 4px var(--section-gap);padding:7px 6px 5px;border:0;border-radius:14px;box-shadow:none;background:color-mix(in srgb,var(--ink) 5%,var(--sidebar-bg))}
 .session-list-header{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
-#allSessions .activity-heading{padding:0 6px;line-height:20px}
+#runningTasks .session-list-header .activity-heading,#allSessions .activity-heading{padding:0 6px;line-height:20px}
 .session-list-toggle{background:transparent;padding:4px 7px;border:0;border-radius:8px;min-height:32px;font-size:12px;font-weight:600;color:var(--accent);white-space:nowrap}
 .session-list-toggle:hover{background:var(--surface-hover)}
 #allSessions .session-list-header{position:sticky;top:0;z-index:1;background:var(--sidebar-bg);padding:4px 2px}
@@ -4946,7 +4946,16 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
         section.append(sessionListHeader(head,all.length));
         for(const {project,thread} of all)section.append(threadButton(project,thread,true));
         fragment.append(section);
-      }else if(all.length)fragment.append(sessionListHeader(null,all.length));
+      }else{
+        const active=all.filter(({thread})=>isRunning(thread));
+        if(active.length){
+          const section=document.createElement('section'),head=document.createElement('div');
+          section.className='activity-section';section.id='runningTasks';head.className='activity-heading';head.textContent='运行中 · '+active.length;
+          section.append(sessionListHeader(head,all.length));
+          for(const {project,thread} of active)section.append(threadButton(project,thread,true));
+          fragment.append(section);
+        }else if(all.length)fragment.append(sessionListHeader(null,all.length));
+      }
     }
     const {listed,archived}=query||allSessionsOpen?{listed:[],archived:[]}:splitProjects(cliMode()?folderProjects(visibleProjects()):visibleProjects());
     if(!query&&!allSessionsOpen)appendSidebarProjects(fragment,listed);

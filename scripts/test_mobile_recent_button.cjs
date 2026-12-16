@@ -50,8 +50,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.evaluate(n=>{completionUnread[n]='1';renderSidebar()},id(14));
   assert.equal(await page.locator('#notificationCount').innerText(),'1','unread as a badge');
   assert.match(await page.locator('#runningSummary').getAttribute('aria-label'),/1 个会话有新消息$/);
-  // The sidebar sections are removed; the recent popup remains available.
-  assert.equal(await page.locator('#recentTasks,#runningTasks').count(),0);
+  // The recent sidebar section stays hidden; the recent popup remains available.
+  assert.equal(await page.locator('#recentTasks').count(),0);
   await page.click('#runningSummary');
   assert.equal(await page.locator('#activityTitle').innerText(),'近期会话');
   // Status adds a badge and keeps 14 accessible, while every row follows message time.

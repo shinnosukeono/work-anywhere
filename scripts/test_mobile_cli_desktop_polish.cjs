@@ -34,13 +34,13 @@ const phone={viewport:{width:390,height:844},isMobile:true,hasTouch:true};
    if(path.startsWith('/api/codex/threads/'))return route.fulfill({json:{messages:[...Array.from({length:40},(_,k)=>[{id:'u'+k,role:'user',text:'第 '+k+' 轮的问题'},{id:'a'+(k+2),role:'assistant',phase:'final_answer',text:'第 '+k+' 轮的回答\n\n- 一\n- 二'}]).flat(),{id:'u1',role:'user',text:'你好'},{id:'a1',role:'assistant',phase:'final_answer',text:'好的'}],next_cursor:null}});
    return route.fulfill({json:{}});
   });
-  await page.goto('http://workanywhere.test/');await page.locator('.project > summary').first().click();await page.waitForSelector('#projects .thread');await frames(page);
+  await page.goto('http://workanywhere.test/');await page.locator('.project > summary').first().click();await page.waitForSelector('#projects .project .thread');await frames(page);
   return page;
  };
  const frames=page=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
- const openRunning=async page=>{await page.locator('#projects .thread').first().click();await page.waitForSelector('[data-message-id="a1"]');await frames(page)};
+ const openRunning=async page=>{await page.locator('#projects .project .thread').first().click();await page.waitForSelector('[data-message-id="a1"]');await frames(page)};
  const box=(page,selector)=>page.locator(selector).first().evaluate(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}});
- const titleRoom=page=>page.locator('#projects .thread-title').first().evaluate(e=>e.clientWidth);
+ const titleRoom=page=>page.locator('#projects .project .thread-title').first().evaluate(e=>e.clientWidth);
  try{
   // 1. The list is as wide as the admin's widescreen layout makes it, and a running title gets all of that width but what a
   // phone's row also takes; a narrow window's conversation is left as it was.
@@ -111,7 +111,7 @@ const phone={viewport:{width:390,height:844},isMobile:true,hasTouch:true};
    for(const selector of selectors){const before=await look(selector);await page.locator(selector).first().hover();await page.waitForTimeout(250);changed[selector]=await look(selector)!==before;await page.mouse.move(1,1);await page.waitForTimeout(250)}
    return changed;
   };
-  const listParts=['details.project > summary','#projects .thread','#newButton','#settingsButton'],chatParts=['#modelButton','#quota','#messages .copy-message','#send'];
+  const listParts=['details.project > summary','#projects .project .thread','#newButton','#settingsButton'],chatParts=['#modelButton','#quota','#messages .copy-message','#send'];
   const every=(parts,value)=>Object.fromEntries(parts.map(part=>[part,value]));
   // #quota is the CLI's button only while there is no number to show (with numbers the admin's 周/5H rings take its place,
   // c02a7db): a failed read keeps it on screen here.

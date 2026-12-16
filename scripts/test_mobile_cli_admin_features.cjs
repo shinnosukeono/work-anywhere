@@ -59,7 +59,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  // 待回答: the session remains in its project and is counted.
  for(const head of await page.locator('.project > summary').all())await head.click();
  await page.waitForSelector(`#projects .thread[data-thread-id="${id(2)}"] .task-label`);
- assert.deepEqual(await sections(),[],'activity sections are removed');
+ assert.deepEqual(await sections(),['runningTasks:运行中 · 1'],'running sessions are grouped without idle unread sessions');
  assert.equal(await page.locator(`#projects .thread[data-thread-id="${id(2)}"]`).getAttribute('aria-label'),'问一个问题，有新消息');
  assert.equal(await page.locator(`#projects .thread[data-thread-id="${id(2)}"] .task-label`).innerText(),'待回答');
  assert.equal(await page.locator('#notificationCount').innerText(),'1');
