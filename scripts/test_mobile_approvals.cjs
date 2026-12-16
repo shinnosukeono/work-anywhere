@@ -50,8 +50,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   return page.locator('#permissionOptions [role="menuitemradio"]').evaluateAll(items=>items.map(i=>[i.dataset.permission,i.querySelector('.permission-name').textContent,i.getAttribute('aria-checked'),i.disabled]))};
 
  let page=await openPage();
+ await page.locator('.project > summary').first().click();
  // The list: the waiting session says so and counts as news.
- assert.equal(await page.locator(`#runningTasks .thread[data-thread-id="${waiting}"] .task-label`).innerText(),'等你批准');
+ assert.equal(await page.locator(`#projects .thread[data-thread-id="${waiting}"] .task-label`).innerText(),'等你批准');
  assert.equal(await page.locator('#notificationCount').innerText(),'1');
 
  // 权限 in the model menu, per session: a new session's default is 完全放权 until one is picked.

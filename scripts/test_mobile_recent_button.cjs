@@ -50,8 +50,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.evaluate(n=>{completionUnread[n]='1';renderSidebar()},id(14));
   assert.equal(await page.locator('#notificationCount').innerText(),'1','unread as a badge');
   assert.match(await page.locator('#runningSummary').getAttribute('aria-label'),/1 个会话有新消息$/);
-  // The list's own 近期会话 section (the admin's 4e23f77) keeps the five latest that are neither running nor unread; 最近 has ten.
-  assert.deepEqual(await page.locator('#recentTasks .thread-title').allTextContents(),['会话 12','会话 2','会话 3','会话 4','会话 5'],'the list\'s 近期会话 section: five, by message time, without the running and the unread');
+  // The sidebar sections are removed; the recent popup remains available.
+  assert.equal(await page.locator('#recentTasks,#runningTasks').count(),0);
   await page.click('#runningSummary');
   assert.equal(await page.locator('#activityTitle').innerText(),'近期会话');
   // Status adds a badge and keeps 14 accessible, while every row follows message time.

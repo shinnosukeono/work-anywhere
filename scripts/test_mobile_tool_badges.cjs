@@ -39,10 +39,10 @@ const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.equal(await tool('claude').getAttribute('aria-label'),'Claude Code · 1 条新回复 · 1 个运行中');
  assert.equal(await tool('gemini').getAttribute('aria-label'),'Gemini');
 
- // On Codex the count matches the 未读消息 section; opening one of them counts it as seen.
+ // On Codex the count matches unread markers in the project; opening one marks it seen.
  await tool('codex').click();
- await page.waitForFunction(()=>document.querySelector('#runningTasks'));
- assert.equal(await page.locator('#runningTasks .activity-heading').innerText(),'运行与未读 · 2');
+ await page.locator('.project > summary').click();
+ assert.equal(await page.locator('#projects .done-dot').count(),2);
  await page.evaluate(n=>{const f=findThread(n);return openThread(f.project,f.thread)},id(1));
  await page.waitForFunction(()=>document.querySelector('#providerSwitch [data-provider="codex"] .tool-unread')?.textContent==='1');
  assert.equal(await badge('claude'),'1','other tools keep their counts');

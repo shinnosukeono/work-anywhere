@@ -1080,7 +1080,7 @@ html[data-theme="orange"] .quick-compose-actions #quickSend:active{background:#3
 /* Homepage recent sessions section (#recentTasks), matching #completedTasks. */
 #recentTasks{margin:0 4px var(--section-gap);padding:7px 6px 5px;border:0;border-radius:14px;box-shadow:none;background:color-mix(in srgb,var(--ink) 5%,var(--sidebar-bg))}
 .session-list-header{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
-#runningTasks .session-list-header .activity-heading,#allSessions .activity-heading{padding:0 6px;line-height:20px}
+#allSessions .activity-heading{padding:0 6px;line-height:20px}
 .session-list-toggle{background:transparent;padding:4px 7px;border:0;border-radius:8px;min-height:32px;font-size:12px;font-weight:600;color:var(--accent);white-space:nowrap}
 .session-list-toggle:hover{background:var(--surface-hover)}
 #allSessions .session-list-header{position:sticky;top:0;z-index:1;background:var(--sidebar-bg);padding:4px 2px}
@@ -4550,8 +4550,6 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
   setInterval(()=>{for(const node of document.querySelectorAll('[data-time]'))node.textContent=relativeTime(Number(node.dataset.time))},60000);
   function byRecent(a,b){return activityTime(b)-activityTime(a)}
   function latestActivity(project){return project.threads.reduce((latest,thread)=>Math.max(latest,activityTime(thread)),0)}
-  // Codex projects remain complete when a session moves into the running/unread section.
-  function listedAbove(thread){return thread.provider!=='codex'&&(isRunning(thread)||hasThreadNotice(thread.id,thread._machine))}
   let allSessionsOpen=false;
   function sessionListHeader(head,count){
     const header=document.createElement('div'),toggle=document.createElement('button');
@@ -4561,7 +4559,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
       allSessionsOpen=!allSessionsOpen;renderSidebar();$('projects').scrollTop=0;
       $('projects').querySelector('.session-list-toggle')?.focus({preventScroll:true});
     };
-    header.append(head,toggle);
+    if(head)header.append(head);header.append(toggle);
     return header;
   }
   function sessionKey({project,thread}){
@@ -4659,7 +4657,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     if(group._populated)return;group._populated=true;
     // A folder group's cards open each session with its own project, and show the tool instead of the project name.
     const card=thread=>project.owners?projectThreadRow(project.owners.get(thread.id),thread,true):projectThreadRow(project,thread,false);
-    const threads=project.threads.filter(thread=>!listedAbove(thread)).sort((a,b)=>{const pa=isThreadPinned(a,project.owners?.get(a.id)||project)?1:0,pb=isThreadPinned(b,project.owners?.get(b.id)||project)?1:0;return pb-pa||byRecent(a,b)});
+    const threads=project.threads.slice().sort((a,b)=>{const pa=isThreadPinned(a,project.owners?.get(a.id)||project)?1:0,pb=isThreadPinned(b,project.owners?.get(b.id)||project)?1:0;return pb-pa||byRecent(a,b)});
     const limit=expandedProjects.has(project.id)||threads.findIndex(thread=>thread.id===selectedThread?.id)>=groupPreview?threads.length:groupPreview;
     const frag=document.createDocumentFragment();
     if(!project.threads.length&&!$('manageProjects').classList.contains('hidden')){
@@ -4689,19 +4687,16 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     fragment.append(section);
   }
   function projectsByActivity(list){return [...list].sort((a,b)=>latestActivity(b)-latestActivity(a))}
-  // One collapsible group per project; null when every task of the project is already listed above.
-  function hasProjectGroup(project){return !project.threads.length||project.threads.some(thread=>!listedAbove(thread))}
+  // Keep every session in its project, including running and unread sessions.
   function projectArchiveKey(project){return archiveKey(project._rawId||project.id,project._machine??currentMachine)}
   function splitProjects(list){
-    const groups=projectsByActivity(list).filter(hasProjectGroup);
+    const groups=projectsByActivity(list);
     groups.sort((a,b)=>{const ai=pinnedProjects.indexOf(projectArchiveKey(a)),bi=pinnedProjects.indexOf(projectArchiveKey(b));return ai<0?(bi<0?0:1):bi<0?-1:ai-bi});
     return {listed:groups.filter(p=>!archivedProjects.has(projectArchiveKey(p))),archived:groups.filter(p=>archivedProjects.has(projectArchiveKey(p)))};
   }
   function projectGroup(project){
-    if(!hasProjectGroup(project))return null;
-    const listed=project.threads.filter(thread=>!listedAbove(thread));
     const group=document.createElement('details'),head=document.createElement('summary'),label=document.createElement('span'),count=document.createElement('span'),latest=latestActivity(project);group.className='project';group.dataset.projectId=project.id;group.dataset.archiveKey=projectArchiveKey(project);
-    group.open=openProjects.has(project.id);label.className='project-name';label.textContent=project.name;count.className='project-count';count.textContent=String(listed.length);head.append(label);
+    group.open=openProjects.has(project.id);label.className='project-name';label.textContent=project.name;count.className='project-count';count.textContent=String(project.threads.length);head.append(label);
     if(activeMachineIds().length>1&&project._machineLabel){const dev=document.createElement('span');dev.className='project-device';dev.textContent='· '+project._machineLabel;head.append(dev)}
     if(latest){const time=document.createElement('span');time.className='project-time';time.dataset.time=String(latest);time.textContent=relativeTime(latest);head.append(time)}
     head.append(projectPinButton(project));
@@ -4741,7 +4736,7 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     $('back').setAttribute('aria-label',unread?'返回会话列表，'+unread+' 个会话有新消息':'返回会话列表');
   }
   // Per tool on this machine: sessions with a reply not yet seen, and tasks running, so a new reply in another tool
-  // shows without switching to it. Same rules as the 运行与未读 section.
+  // shows without switching to it, even when its project is collapsed.
   function renderToolBadges(){
     for(const button of $('providerSwitch').querySelectorAll('button[data-provider]')){
       const tool=button.dataset.provider,threads=projects.filter(p=>(p.provider||'codex')===tool).flatMap(p=>p.threads);
@@ -4760,27 +4755,21 @@ html.chat-window #splitMenu{position:fixed;z-index:50}
     const fragment=document.createDocumentFragment();
     const entries=visibleThreadEntries();
     if($('settingsDialog').open)renderForwardSettings();
-    const running=entries.filter(({thread})=>isRunning(thread)),done=entries.filter(({thread})=>hasThreadNotice(thread.id,thread._machine)&&!isRunning(thread)),notices=entries.filter(({thread})=>hasThreadNotice(thread.id,thread._machine));
+    const running=entries.filter(({thread})=>isRunning(thread)),notices=entries.filter(({thread})=>hasThreadNotice(thread.id,thread._machine));
     // 最近 (top right of a conversation, every workspace): recent sessions to jump between, with how many run and the news.
     $('runningLabel').textContent=running.length?'运行 '+running.length:'';
     $('runningSummary').setAttribute('aria-label','最近会话'+(running.length?'，'+running.length+' 个任务正在运行':'')+(notices.length?'，'+notices.length+' 个会话有新消息':''));
     $('notificationCount').textContent=notices.length>99?'99+':String(notices.length);$('notificationCount').classList.toggle('hidden',!notices.length);$('runningSummary').classList.toggle('has-unread',notices.length>0);
     if(query)renderSearchResults(fragment,query);
     else{
-      // The full view uses the same machine and tool filters, without the five-row preview limit.
       const all=uniqueSessions(entries).sort((a,b)=>byRecent(a.thread,b.thread));
-      const attention=uniqueSessions([...running,...done]),listedIds=new Set(attention.map(sessionKey));
-      const recent=all.filter(entry=>!listedIds.has(sessionKey(entry))).slice(0,5);
-      const sections=allSessionsOpen?[['全部会话',all,'allSessions']]:
-        [['运行与未读',attention,'runningTasks'],['近期会话',recent,'recentTasks']];
-      for(const [title,items,id] of sections){
-        if(!items.length&&id==='recentTasks')continue;
+      if(allSessionsOpen){
         const section=document.createElement('section'),head=document.createElement('div');
-        section.className='activity-section';section.id=id;head.className='activity-heading';head.textContent=title+' · '+items.length;
-        section.append(id!=='recentTasks'&&(all.length||allSessionsOpen)?sessionListHeader(head,all.length):head);
-        for(const {project,thread} of items)section.append(threadButton(project,thread,true));
+        section.className='activity-section';section.id='allSessions';head.className='activity-heading';head.textContent='全部会话 · '+all.length;
+        section.append(sessionListHeader(head,all.length));
+        for(const {project,thread} of all)section.append(threadButton(project,thread,true));
         fragment.append(section);
-      }
+      }else if(all.length)fragment.append(sessionListHeader(null,all.length));
     }
     const {listed,archived}=query||allSessionsOpen?{listed:[],archived:[]}:splitProjects(cliMode()?folderProjects(visibleProjects()):visibleProjects());
     fragment.append(...listed.map(projectGroup));

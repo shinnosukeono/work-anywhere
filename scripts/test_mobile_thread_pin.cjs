@@ -107,8 +107,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await row10.locator('.thread-pin-btn').click();
       await page.waitForFunction(id => document.querySelector('details.project .thread-item')?.dataset.threadId === id, tid(10));
 
-      // Verify NO separate "已置顶" section was added; recentTasks still starts with newest unpinned/recent session, NOT a separate pinned section
-      assert.equal(await page.locator('#pinnedTasks').count(), 0);
+      // Pinning stays within its project; no separate pinned or activity sections are added.
+      assert.equal(await page.locator('#pinnedTasks,#runningTasks,#recentTasks').count(), 0);
       alphaTitles = await alpha.locator('.thread-title').allTextContents();
       assert.equal(alphaTitles[0], 'Alpha session 10', 'Pinned session 10 moves to top of alpha');
       assert.equal(alphaTitles[1], 'Alpha session 1', 'Other sessions remain sorted by recent');

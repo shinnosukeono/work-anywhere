@@ -56,11 +56,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>projects.length>0);
  assert.deepEqual(await page.evaluate(()=>[cliMode(),cliBridge(),document.documentElement.className]),[true,true,'cli-mode'],'the CLI bridges\' page');
 
- // 待回答: once the prefetch has read the question, the session sits under 未读消息 and is counted.
- await page.waitForSelector(`#runningTasks .thread[data-thread-id="${id(2)}"] .task-label`);
- assert.deepEqual(await sections(),['runningTasks:运行与未读 · 2','recentTasks:近期会话 · 2'],'running and unread share a section above recent sessions');
- assert.equal(await page.locator(`#runningTasks .thread[data-thread-id="${id(2)}"]`).getAttribute('aria-label'),'问一个问题，有新消息');
- assert.equal(await page.locator(`#runningTasks .thread[data-thread-id="${id(2)}"] .task-label`).innerText(),'待回答');
+ // 待回答: the session remains in its project and is counted.
+ for(const head of await page.locator('.project > summary').all())await head.click();
+ await page.waitForSelector(`#projects .thread[data-thread-id="${id(2)}"] .task-label`);
+ assert.deepEqual(await sections(),[],'activity sections are removed');
+ assert.equal(await page.locator(`#projects .thread[data-thread-id="${id(2)}"]`).getAttribute('aria-label'),'问一个问题，有新消息');
+ assert.equal(await page.locator(`#projects .thread[data-thread-id="${id(2)}"] .task-label`).innerText(),'待回答');
  assert.equal(await page.locator('#notificationCount').innerText(),'1');
  assert.equal(await page.locator('#back').evaluate(()=>renderBackLabel()||document.querySelector('#back').getAttribute('aria-label')),'返回会话列表，1 个会话有新消息');
  await open(1,'a1');

@@ -43,6 +43,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const strip=page.locator('#queuedInstructions');
   const queue=expected=>page.waitForFunction(texts=>JSON.stringify([...document.querySelectorAll('#queuedInstructions .queued-instruction-text')].map(e=>e.textContent))===JSON.stringify(texts),expected);
   await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>projects.length>0);
+  await page.locator('.project > summary').first().click();
   await open(busy);await queue(['汇总本周回测结果']);
   assert.equal(await strip.locator('.queued-instruction-label').innerText(),'排队中');
   await page.fill('#reply','核对成交量过滤条件');await page.click('#send');
@@ -54,7 +55,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.waitForFunction(()=>document.querySelector('#threadActivity').textContent.includes('排队 2'));
   assert.equal(await page.locator('#threadActivity').innerText(),'排队 2');
   assert(await page.locator('#threadActivity .running-indicator[aria-label="运行中"]').isVisible());
-  assert.equal(await page.locator('#runningTasks .thread.running .task-label').first().textContent(),'2 待执行');
+  assert.equal(await page.locator('#projects .thread.running .task-label').first().textContent(),'2 待执行');
   for(const width of [320,390,1280]){
    await page.setViewportSize({width,height:844});
    // Read both boxes in one frame; ResizeObserver may refit the composer after a viewport change.
@@ -63,7 +64,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   }
   await open(other);await strip.waitFor({state:'hidden'});
   await open(busy);await queue(['汇总本周回测结果','核对成交量过滤条件']);
-  await page.reload();await page.waitForFunction(()=>selectedThread?.id===document.querySelector('#projects .thread.active')?.dataset.threadId&&!!selectedThread);
+  await page.reload();await page.waitForFunction(id=>selectedThread?.id===id,busy);
+  await page.locator('.project > summary').first().click();
+  assert.equal(await page.locator('#projects .thread.active').getAttribute('data-thread-id'),busy);
   await queue(['汇总本周回测结果','核对成交量过滤条件']);
   jobs.get(original).status='running';started.push({id:original+':user',role:'user',text:'汇总本周回测结果'});
   await page.evaluate(()=>eventStream.dispatchEvent(new MessageEvent('changes',{data:JSON.stringify({jobs:true,projects:true})})));

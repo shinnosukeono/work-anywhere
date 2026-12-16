@@ -102,8 +102,9 @@ async function sidebar(browser,kind){
  assert.equal(await groupIn('P3').evaluate(e=>e.open),true,label+'so does a project opened inside it');
 
  Object.assign(mock.listing.projects.find(p=>p.name==='P7').threads[0],{status:{type:'active'},runtime_phase:'running'});await sync();
- assert.deepEqual(await page.locator('#runningTasks .thread-title').allTextContents(),['Task 7'],label+'a running task of an archived project shows under 正在运行');
- assert.equal(await foldLabel(),'已归档 · 1','P7 has no task left to list, so its group drops out of the count');
+ await groupIn('P7').locator('summary .project-name').click();
+ assert.deepEqual(await groupIn('P7').locator('.thread.running .thread-title').allTextContents(),['Task 7'],label+'a running task stays in its archived project');
+ assert.equal(await foldLabel(),'已归档 · 2','running sessions do not remove their project');
 
  await page.click('#sessionSearchToggle');await page.fill('#sessionSearch','Task 3');
  assert.deepEqual(await page.locator('#searchResults .thread-title').allTextContents(),['Task 3'],label+'search reaches archived projects');
@@ -112,7 +113,9 @@ async function sidebar(browser,kind){
  assert.equal(await foldOpen(),true,label+'clearing the search brings the archived group back as it was');
 
  await page.locator('#archivedProjects > summary').click();
- await page.locator('#runningTasks .thread').filter({hasText:'Task 7'}).click();
+ await page.locator('.session-list-toggle').click();
+ await page.locator('#allSessions .thread').filter({hasText:'Task 7'}).click();
+ await page.locator('.session-list-toggle').click();
  await page.waitForFunction(()=>selectedThread?.title==='Task 7');
  assert.equal(await foldOpen(),false,label+'opening a session of an archived project does not expand the archived group');
 

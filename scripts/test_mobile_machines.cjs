@@ -167,10 +167,11 @@ const lists={
  assert.equal(await dot(page,'218'),'offline');
  offline.delete('218');
 
- // Switching to 218 puts that finished session in 未读消息.
+ // Switching to 218 keeps the finished session and unread marker in its project.
  await page.locator('#machineSwitch button[data-machine="218"]').click();
  await page.waitForFunction(()=>document.querySelector('#connection').textContent==='218 已连接');
- assert.deepEqual(await page.locator('#runningTasks .thread-title').allTextContents(),['Train on 218']);
+ await page.locator('.project > summary').first().click();
+ assert.deepEqual(await page.locator('#projects .thread-title').allTextContents(),['Train on 218']);
  await page.close();
 
  // A remembered machine that no longer exists falls back to the first one without an error.
@@ -217,7 +218,8 @@ const lists={
  withForm=true;
  page=await openPage();await page.goto('http://workanywhere.test/');
  await page.evaluate(()=>{for(const key of Object.keys(localStorage))if(key.startsWith('workanywhere-answered'))localStorage.removeItem(key)});
- const waiting=page.locator('#runningTasks .thread[data-thread-id="'+id(1)+'"]');
+ await page.locator('.project > summary').first().click();
+ const waiting=page.locator('#projects .thread[data-thread-id="'+id(1)+'"]');
  assert.match(await waiting.innerText(),/待回答/);
  await waiting.click();
  await page.waitForSelector('.question-form');

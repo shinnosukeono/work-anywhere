@@ -48,7 +48,7 @@ function listing(machine){
    const titles=selector=>page.locator(selector+' .thread-title').allTextContents();
    const toggle=page.locator('.session-list-toggle');
    assert.equal(await toggle.innerText(),'全部会话 · 92');
-   assert.equal((await titles('#runningTasks')).length,2);
+   assert.equal(await page.locator('#runningTasks,#recentTasks').count(),0);
    const folder=page.locator('details.project').filter({has:page.locator('.project-name',{hasText:'mat_llm'})});
    await folder.locator('summary').click();
    const pair=['Mataria A1','推进 MATARIA-A1 研发'];
@@ -104,6 +104,6 @@ function listing(machine){
    assert.deepEqual(turns,[]);assert.deepEqual(errors,[]);
    await page.close();
   }
-  console.log('PASS 320/1280 full list, attention, project, search, machine selection and direct open');
+  console.log('PASS 320/1280 full list, project status, search, machine selection and direct open');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

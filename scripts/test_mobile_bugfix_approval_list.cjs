@@ -25,15 +25,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   return route.fulfill({json:{}});
  });
  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>projects.length>0);
+ await page.locator('.project > summary').click();
  const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
  const refresh=async()=>{await page.evaluate(()=>loadProjects(true));await frames()};
- const state=()=>page.evaluate(id=>({label:document.querySelector(`#runningTasks .thread[data-thread-id="${id}"] .task-label`)?.textContent,
-  pulse:!!document.querySelector(`#runningTasks .thread[data-thread-id="${id}"] .thread-provider.running-indicator`),
+ const state=()=>page.evaluate(id=>({label:document.querySelector(`#projects .thread[data-thread-id="${id}"] .task-label`)?.textContent,
+  pulse:!!document.querySelector(`#projects .thread[data-thread-id="${id}"] .thread-provider.running-indicator`),
   count:document.querySelector('#notificationCount').classList.contains('hidden')?'':document.querySelector('#notificationCount').textContent,
   popup:[...document.querySelectorAll('#activityItems .completion-unread,#activityItems .running-indicator')].map(n=>n.textContent||n.title)}),running);
 
  assert.deepEqual(await state(),{label:undefined,pulse:true,count:'',popup:[]});
- const row=page.locator('#runningTasks .thread.running'),icon=row.locator('.thread-provider.running-indicator');
+ const row=page.locator('#projects .thread.running'),icon=row.locator('.thread-provider.running-indicator');
  assert.doesNotMatch(await row.innerText(),/运行中/);
  assert.match(await row.getAttribute('aria-label'),/运行中/);
  const motion=()=>icon.evaluate(el=>getComputedStyle(el,'::before').animationName);
