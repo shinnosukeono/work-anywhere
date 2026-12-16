@@ -32,14 +32,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  assert(await page.evaluate(()=>window.savedMessage===document.querySelector('[data-message-id="a"]')&&document.querySelector('.table-scroll').scrollLeft===90));
  source+='\n\nUpdated reply';await page.evaluate(()=>loadHistory(false,true));
  assert(await page.locator('#messages .markdown').innerText().then(t=>t.includes('Updated reply')));
- await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedText=text}}}));
- const userCopy=page.locator('.bubble.user .copy-message'),replyCopy=page.locator('.bubble.assistant .copy-message');
- const copyBounds=await replyCopy.boundingBox(),replyBounds=await page.locator('.bubble.assistant').boundingBox();
- assert(Math.abs(copyBounds.x+copyBounds.width-replyBounds.x-replyBounds.width)<2);assert(Math.abs(copyBounds.y-replyBounds.y)<2);
- await replyCopy.click();assert.equal(await page.evaluate(()=>window.copiedText),source);assert.equal(await replyCopy.getAttribute('aria-label'),'已复制');
- const text=await page.locator('.bubble.user .message-body').boundingBox(),button=await userCopy.boundingBox();
- assert(button.x>=text.x+text.width-1&&button.y<text.y+text.height,'copy sits next to a short prompt without covering it');
- await userCopy.click();assert.equal(await page.evaluate(()=>window.copiedText),'**literal input**');
+ assert.equal(await page.locator('#messages .copy-message,#messages .message-actions').count(),0);
+ const prompt=page.locator('.bubble.user');
+ assert(await prompt.evaluate(node=>{
+  const text=node.querySelector('.message-body').getBoundingClientRect(),box=node.getBoundingClientRect();
+  return Math.abs((text.left-box.left)-(box.right-text.right))<2;
+ }),'prompt has equal padding on both sides with no action column');
  assert.equal(await page.locator('#speechToggle').count(),0);assert.equal(await page.locator('.play-message').count(),0);
  await page.setViewportSize({width:320,height:700});assert(await page.evaluate(()=>document.documentElement.scrollWidth===320));
  source+='\n\n完整路径 `/reports/'+'a'.repeat(100)+'`\n\n```js\n'+'x'.repeat(100)+'\n```';

@@ -111,7 +111,7 @@ const phone={viewport:{width:390,height:844},isMobile:true,hasTouch:true};
    for(const selector of selectors){const before=await look(selector);await page.locator(selector).first().hover();await page.waitForTimeout(250);changed[selector]=await look(selector)!==before;await page.mouse.move(1,1);await page.waitForTimeout(250)}
    return changed;
   };
-  const listParts=['details.project > summary','#projects .project .thread','#newButton','#settingsButton'],chatParts=['#modelButton','#quota','#messages .copy-message','#send'];
+  const listParts=['details.project > summary','#projects .project .thread','#newButton','#settingsButton'],chatParts=['#modelButton','#quota','#send'];
   const every=(parts,value)=>Object.fromEntries(parts.map(part=>[part,value]));
   // #quota is the CLI's button only while there is no number to show (with numbers the admin's 周/5H rings take its place,
   // c02a7db): a failed read keeps it on screen here.

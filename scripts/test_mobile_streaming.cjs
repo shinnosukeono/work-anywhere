@@ -181,13 +181,15 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     pushSSE(threadId, 'stream', { op: 'message', thread_id: threadId, id: 'local-tail-u', role: 'user', phase: '', text: '从本地终端继续提问' });
     await page.waitForFunction(() => document.querySelector('[data-message-id="local-tail-u"]')?.classList.contains('user'));
 
-    // Finish stream: removes .streaming, attaches copy button.
+    // Finishing a stream keeps the rendered answer free of copy controls.
     const finalText = '第一段，继续**流式输出**\n\n第二段增量更新中';
     pushSSE(threadId, 'stream', { op: 'done', thread_id: threadId, id: 'job1:step:2', final_id: 'job1:step:2', phase: 'final_answer', text: finalText });
     await page.waitForFunction(() => {
       const n = document.querySelector('[data-message-id="job1:step:2"]');
-      return n && !n.classList.contains('streaming') && !!n.querySelector('.copy-message');
+      return n && !n.classList.contains('streaming') && n.dataset.phase === 'final_answer'
+        && n.querySelector('.message-body')?.textContent.includes('第二段增量更新中');
     });
+    assert.equal(await page.locator('#history .copy-message, #history .message-actions').count(), 0);
 
     // Reconcile when native history arrives with a different native ID (e.g., Codex rollout line ID): zero duplicates!
     historyMessages = [
