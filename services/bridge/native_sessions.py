@@ -1446,9 +1446,33 @@ class _CodexCommands:
         return {'id': 'cmd:' + str(item_id), 'role': 'command', 'phase': 'command', 'text': text}
 
 
+def _codex_reply_boundary(kind, payload):
+    if kind == 'response_item':
+        return payload.get('type') == 'message' and payload.get('role') == 'user'
+    return kind == 'event_msg' and payload.get('type') in (
+        'task_started', 'user_message', 'turn_aborted', 'turn_failed')
+
+
+def _codex_complete(records, message_id, payload, last_reply):
+    # task_complete can echo the answer without its citation but with the
+    # blank lines preceding it. Compare only this turn, keeping the original
+    # message ID and Markdown exactly as delivered.
+    final = payload.get('last_agent_message')
+    if isinstance(final, str) and final:
+        final = codex_answer(final)[:30000]
+        if last_reply and last_reply['text'].strip() == final.strip():
+            last_reply['phase'] = 'final_answer'
+        elif final.strip():
+            records.append({'id': message_id + ':final', 'role': 'assistant',
+                            'text': final, 'phase': 'final_answer'})
+    records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已完成',
+                    'phase': 'turn_completed', 'completed_at': payload.get('completed_at')})
+
+
 def codex_rollout(path, session_id, limit=None):
     commands = _CodexCommands()
     records = []
+    last_reply = None
     user_events = False
     phases = {}
     questions = question_replies.QuestionReplies()
@@ -1462,6 +1486,8 @@ def codex_rollout(path, session_id, limit=None):
                 continue
             payload = row.get('payload', {})
             typ = payload.get('type')
+            if _codex_reply_boundary(row.get('type'), payload):
+                last_reply = None
             command = commands.observe(row.get('type'), payload)
             if command:
                 records.append(command)
@@ -1475,6 +1501,8 @@ def codex_rollout(path, session_id, limit=None):
                     records.append({'id': message_id, 'role': 'system', 'text': note, 'phase': None})
                 elif role in ('user', 'assistant') and text:
                     records.append({'id': message_id, 'role': role, 'text': text[:30000], '_source': 'response', 'phase': payload.get('phase')})
+                    if role == 'assistant':
+                        last_reply = records[-1]
             elif row.get('type') == 'event_msg' and typ == 'user_message':
                 user_events = True
                 text = codex_user_text(payload.get('message') or '', questions)
@@ -1484,6 +1512,7 @@ def codex_rollout(path, session_id, limit=None):
             elif row.get('type') == 'event_msg' and typ == 'agent_message':
                 phases[codex_answer(payload.get('message', ''))[:30000]] = payload.get('phase')
             elif row.get('type') == 'compacted':
+                last_reply = None
                 _codex_compacted(records, message_id, payload)
             elif row.get('type') == 'event_msg' and typ == 'turn_aborted':
                 records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已中断', 'phase': 'turn_interrupted'})
@@ -1492,16 +1521,8 @@ def codex_rollout(path, session_id, limit=None):
                 if codex_completed_user(done, records, questions):
                     continue
             elif row.get('type') == 'event_msg' and typ == 'task_complete':
-                final = payload.get('last_agent_message')
-                if isinstance(final, str) and final:
-                    final = codex_answer(final)
-                    last = next((r for r in reversed(records) if r['role'] == 'assistant'), None)
-                    if last and last['text'] == final[:30000]:
-                        last['phase'] = 'final_answer'
-                    else:
-                        records.append({'id': message_id + ':final', 'role': 'assistant', 'text': final[:30000], 'phase': 'final_answer'})
-                records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已完成',
-                                'phase': 'turn_completed', 'completed_at': payload.get('completed_at')})
+                _codex_complete(records, message_id, payload, last_reply)
+                last_reply = None
     result = []
     for record in records:
         source = record.pop('_source', '')
@@ -2128,6 +2149,7 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None, *,
     # Carry just the caption forward, never the embedded image bytes.
     image_prompt = state.pop('pending_image', None) if state is not None else None
     messages = [image_prompt] if image_prompt else []
+    last_reply = state.pop('last_reply', None) if state is not None else None
     seen_user_texts = set()
     for line_idx, line in lines:
         try:
@@ -2136,6 +2158,8 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None, *,
             continue
         payload = row.get('payload') or {}
         typ = payload.get('type')
+        if _codex_reply_boundary(row.get('type'), payload):
+            last_reply = None
         command = commands.observe(row.get('type'), payload)
         if command:
             messages.append(command)
@@ -2168,7 +2192,9 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None, *,
             elif role == 'assistant' and text:
                 messages.append({'id': msg_id, 'role': 'assistant', 'text': text,
                                  'phase': payload.get('phase')})
+                last_reply = messages[-1]
         elif rtype == 'compacted':
+            last_reply = None
             _codex_compacted(messages, msg_id, payload)
         elif rtype == 'event_msg' and typ == 'item_completed':
             done = payload.get('item') or {}
@@ -2177,16 +2203,12 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None, *,
             if codex_completed_user(done, messages, questions):
                 continue
         elif rtype == 'event_msg' and typ == 'task_complete':
-            final = payload.get('last_agent_message')
-            if isinstance(final, str) and final:
-                last_asst = next((m for m in reversed(messages) if m['role'] == 'assistant'), None)
-                if last_asst and last_asst['text'] == final[:30000]:
-                    last_asst['phase'] = 'final_answer'
-                elif not last_asst:
-                    messages.append({'id': msg_id + ':final', 'role': 'assistant',
-                                     'text': final[:30000], 'phase': 'final_answer'})
-            messages.append({'id': msg_id + ':end', 'role': 'system', 'text': '本轮已完成',
-                             'phase': 'turn_completed', 'completed_at': payload.get('completed_at')})
+            _codex_complete(messages, msg_id, payload, last_reply)
+            last_reply = None
+    if state is not None and last_reply:
+        # The receipt may arrive on a later poll. Do not retain a mutable
+        # reference to an already emitted message.
+        state['last_reply'] = {'text': last_reply['text']}
     if state is not None and messages and messages[-1] is image_prompt:
         state['pending_image'] = messages.pop()
     for message in messages:

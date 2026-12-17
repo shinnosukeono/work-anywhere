@@ -352,6 +352,42 @@ class NativeTests(unittest.TestCase):
             self.assertEqual([m['text'] for m in messages], ['Question', 'Answer', '本轮已完成'])
             self.assertEqual(messages[-1]['phase'], 'turn_completed')
 
+    def test_codex_completion_echo_is_scoped_to_one_turn_and_survives_poll_boundaries(self):
+        def reply(text, phase='final_answer'):
+            return {'type': 'response_item', 'payload': {'type': 'message', 'role': 'assistant',
+                    'phase': phase, 'content': [{'type': 'output_text', 'text': text}]}}
+
+        def complete(text):
+            return {'type': 'event_msg', 'payload': {'type': 'task_complete', 'last_agent_message': text}}
+
+        answer = '已完成。\n\n    保留缩进'
+        citation = '<oai-mem-citation>source</oai-mem-citation>'
+        rows = [
+            reply(answer + '\n\n' + citation), complete(answer + '\n\n'),
+            # A new turn may legitimately repeat the same answer using only the completion.
+            {'type': 'event_msg', 'payload': {'type': 'task_started'}}, complete(answer),
+            reply('正在检查', 'commentary'), complete(answer + '\n' + citation),
+            reply(answer + '  \n'), complete(answer),
+            # An internal line break is part of the answer, not trailing whitespace.
+            reply('A\nB'), complete('A\n\nB'),
+        ]
+        lines = [json.dumps(row) for row in rows]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'rollout.jsonl'
+            path.write_text('\n'.join(lines) + '\n')
+            full = native.codex_rollout(path, 'test')
+        batch = native._parse_codex_tail_lines(enumerate(lines), 'test')
+        state = {}
+        split = [m for line in enumerate(lines)
+                 for m in native._parse_codex_tail_lines([line], 'test', state=state)]
+        for messages in (full, batch, split):
+            self.assertEqual([(m['id'], m['text']) for m in messages if m['role'] == 'assistant'], [
+                ('test:line:0', answer), ('test:line:3:final', answer),
+                ('test:line:4', '正在检查'), ('test:line:5:final', answer),
+                ('test:line:6', answer + '  \n'), ('test:line:8', 'A\nB'), ('test:line:9:final', 'A\n\nB')])
+            self.assertEqual(sum(m.get('phase') == 'turn_completed' for m in messages), 5)
+        self.assertNotIn('last_reply', state)
+
     def test_codex_compaction_marks_history_without_repeating_internal_summary(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'rollout.jsonl'
