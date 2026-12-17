@@ -468,9 +468,32 @@
     .account-device{display:flex;align-items:center;gap:10px;margin:18px 0 6px}.account-device label{flex:none;font-size:13px;color:var(--ink-2)}
     #accountMachine{min-width:0;flex:1;width:auto;margin:0;min-height:44px;font-size:16px}#accountsRefresh{flex:none;min-height:44px}
     .account-row{padding:16px 0;border-bottom:1px solid var(--line)}.account-row:last-child{border:0}
-    .account-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.account-row h3{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
+    .account-row-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.account-row h3{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
     .account-plan{font-size:13px;font-weight:600;color:var(--ink-2);text-align:right;overflow-wrap:anywhere}.account-row[data-state="loading"] .account-plan,.account-row[data-state="unknown"] .account-plan{color:var(--muted);font-weight:400}
     .account-identity{margin:6px 0 0;font-size:14px;color:var(--ink);overflow-wrap:anywhere;user-select:text}.account-note{margin:5px 0 0;font-size:12px;line-height:1.5;color:var(--muted)}
+    .account-row-head h3{display:flex;gap:8px;align-items:center}
+    .account-row-head .thread-provider{width:22px;height:22px}
+    .account-row .account-action a{font-size:13px;flex:none;color:var(--accent);display:inline-flex;align-items:center;min-height:44px}
+    .account-action{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+    .account-action .account-note{margin:0;min-width:0;overflow-wrap:anywhere}
+    .account-action button,#cliLogin button,#loginNotice button{min-height:44px;flex:none}
+    .account-action button{min-width:68px;padding:8px 16px;font-size:13px}
+    .account-action .secondary{color:var(--accent)}
+    #cliLogin{margin-top:16px;padding:16px 0 0;border-top:1px solid var(--line)}
+    #cliLogin h3{margin:0;font-size:16px;font-weight:600}
+    #cliLogin p{margin:8px 0 12px;font-size:14px;line-height:1.55;color:var(--ink-2)}
+    #cliLogin .account-note{font-size:12px;color:var(--muted);margin-bottom:0}
+    #cliDevice{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:8px 8px 8px 16px;border-radius:16px;background:var(--surface);margin-bottom:12px}
+    #cliDevice code{user-select:all;font:600 clamp(16px,5vw,21px)/1.4 ui-monospace,monospace;letter-spacing:.04em;color:var(--ink)}
+    #cliCopy{padding:8px;color:var(--accent)}
+    #cliLink{display:flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}
+    #cliLink:focus-visible,#cliCode:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    #cliForm label{display:block;margin:16px 0 6px;color:var(--ink-2);font-size:13px}
+    #cliCode{-webkit-text-security:disc;width:100%;min-width:0;padding:12px;font-size:16px;color:var(--ink);background:var(--field-bg);border:1px solid var(--line-strong);border-radius:12px}
+    #cliSubmit,#cliStart{margin-top:12px;width:100%}
+    #cliCancel{display:block;margin:4px auto 0}
+    #loginNotice{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px 4px 14px}
+    #loginNotice button{margin:0;padding:6px 14px}
     #accountsClose{min-width:44px;min-height:44px}#accountsStatus{min-height:18px;margin-top:10px}
     .settings-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
     .settings-head h2{margin:0}
@@ -2227,6 +2250,7 @@ SOFTWARE.
       <div id="modelStatus" class="model-status hidden" role="status"></div>
       <div id="handoffNote" class="handoff-note hidden" role="note"><span id="handoffText"></span><button id="openContinuation" class="hidden" type="button">打开接续的会话</button></div>
       <div id="terminalNote" class="handoff-note hidden" role="note">这条会话正在终端里运行，等它结束后才能从网页续聊。输入框里的内容会保留。</div><div id="localNote" class="handoff-note hidden" role="note">其他窗口也打开了这条会话。网页会使用独立 CLI 继续执行，请避免同时发送。</div>
+      <div id="loginNotice" class="handoff-note hidden" role="status"><span id="loginNoticeText"></span><button type="button" id="loginNoticeButton" aria-haspopup="dialog" aria-controls="accountsDialog">登录</button></div>
       <div id="composeError" class="compose-error hidden" role="alert"></div><div id="queuedInstructions" class="queued-instructions hidden" aria-label="排队中的指令" aria-live="polite"></div>
       <div id="compactStatus" class="model-status hidden" role="status">正在压缩上下文…</div>
       <div id="slashMenu" class="slash-menu hidden" role="listbox" aria-label="会话快捷指令"></div>
@@ -2315,7 +2339,7 @@ SOFTWARE.
             <span class="my-avatar" aria-hidden="true"></span>
           </div>
         </div>
-        <button id="accountSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>查看各工具的登录账号和订阅级别</small></span><span aria-hidden="true">›</span></button>
+        <button id="accountSettings" class="settings-entry" type="button" aria-haspopup="dialog" aria-controls="accountsDialog"><span><strong>账号与订阅 <span class="account-experiment">实验</span></strong><small>登录编程工具，查看账号和订阅级别</small></span><span aria-hidden="true">›</span></button>
       </section>
       <section class="settings-section" id="prefs-appearance" aria-labelledby="prefs-appearance-heading">
         <h3 id="prefs-appearance-heading">外观</h3>
@@ -2379,11 +2403,25 @@ SOFTWARE.
 </dialog>
 <dialog id="accountsDialog" tabindex="-1" aria-labelledby="accountsTitle">
   <div class="settings-head"><h2 id="accountsTitle">账号与订阅 <span class="account-experiment">实验</span></h2><button id="accountsClose" class="secondary" type="button" aria-label="关闭账号与订阅">关闭</button></div>
-  <p class="account-note">查看这台机器上各编程工具的默认登录账号和订阅。</p>
+  <p class="account-note">查看或授权所选机器上的默认账号。</p>
   <div class="account-device"><label for="accountMachine">机器</label><select id="accountMachine"></select><button id="accountsRefresh" class="secondary" type="button">刷新</button></div>
+  <section id="cliLogin" class="hidden" aria-labelledby="cliTitle">
+    <h3 id="cliTitle" tabindex="-1"></h3>
+    <p id="cliHelp" role="status"></p>
+    <div id="cliDevice" class="hidden"><code id="cliDeviceCode"></code><button id="cliCopy" type="button" class="secondary">复制</button></div>
+    <a id="cliLink" class="primary hidden" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"></a>
+    <form id="cliForm" class="hidden" autocomplete="off">
+      <label for="cliCode">从 Google 授权页复制一次性授权码</label>
+      <input id="cliCode" type="text" placeholder="粘贴授权码" maxlength="1024" required autocomplete="one-time-code" spellcheck="false" autocapitalize="off" autocorrect="off">
+      <button id="cliSubmit" class="primary" type="submit" disabled>完成登录</button>
+    </form>
+    <button id="cliStart" type="button" class="primary hidden">继续登录</button>
+    <p class="account-note" id="cliPrivacy">请只为自己的设备授权。登录凭据由所选机器上的工具保管。</p>
+    <button id="cliCancel" type="button" class="secondary">取消登录</button>
+  </section>
   <div id="accountRows" aria-label="编程工具账号"></div>
   <p id="accountsStatus" class="account-note" role="status" aria-live="polite"></p>
-  <p class="account-note">信息最多缓存 1 分钟。「未知」表示工具未提供订阅级别。</p>
+  <p class="account-note" id="accountsFooter">信息最多缓存 1 分钟。「未知」表示工具未提供订阅级别。</p>
 </dialog>
 <dialog id="codexSettings" aria-labelledby="codexSettingsTitle">
   <div class="settings-head"><h2 id="codexSettingsTitle">Codex 会话设置</h2><button type="button" class="secondary" id="codexSettingsClose">关闭</button></div>
@@ -5655,6 +5693,7 @@ SOFTWARE.
   });
   $('sessionSearch').addEventListener('keydown',event=>{if(event.key==='Escape'&&$('sessionSearch').value){event.preventDefault();$('sessionSearch').value='';renderSidebar()}});
   function renderUsage(payload,provider=selectedThread?.provider||(workspaceProvider==='multi'?activeProvider:workspaceProvider)){
+    loginNotice(payload,provider);
     const data=payload.usageByProvider?(payload.usageByProvider[provider]||{}):payload,limits=Object.values(data.rateLimitsByLimitId||{});
       if(!limits.length&&data.rateLimits)limits.push(data.rateLimits);
     // The first 5-hour and weekly windows with a number win; scoped weekly limits (e.g. Claude · Fable) come later and are left out.
@@ -5707,6 +5746,7 @@ SOFTWARE.
   // What the composer and the menu say for the tool on screen, from the machine's last answer; in the CLI workspace 读取中 before
   // its first one. Opening a session, picking a tool and switching machines all come through here (configureProvider, useMachine).
   function showUsage(provider=selectedThread?.provider||(workspaceProvider==='multi'?activeProvider:workspaceProvider)){
+    if(!usageData)$('loginNotice').classList.add('hidden');
     if(usageData)renderUsage(usageData,provider);
     else if(cliBridge()){usageSaid='额度读取中';quotaPlaceholder('读取中',usageSaid);usageNote('');$('modelButton').classList.remove('quota-warning')}
     else{$('quota').replaceChildren();$('quota').title=''}
@@ -5754,8 +5794,9 @@ SOFTWARE.
       usageData=await api('/api/codex/usage');usageFailure=null;usageByMachine.set(machine,{data:usageData,failure:null});renderUsage(usageData);
       // A computer that was just started is still reading a tool's quota (an error without the stale mark, no limits yet): the
       // CLI workspace asks again soon, a few times, instead of saying 读取中 until the next list change or menu.
-      const reading=Object.values(usageData.usageByProvider||{}).some(data=>data?.error&&!data.stale&&!data.rateLimits&&!Object.keys(data.rateLimitsByLimitId||{}).length);
-      usageRetries=reading?usageRetries+1:0;if(reading&&cliBridge()&&usageRetries<=8)usageRetry=setTimeout(()=>void loadUsage(true),15000);
+      const readingAccounts=usageData.loginProviders?.length&&Object.values(usageData.accounts?.providers||{}).some(info=>info.state==='loading');
+      const reading=readingAccounts||Object.values(usageData.usageByProvider||{}).some(data=>data?.error&&!data.stale&&!data.rateLimits&&!Object.keys(data.rateLimitsByLimitId||{}).length);
+      usageRetries=reading?usageRetries+1:0;if(reading&&cliBridge()&&usageRetries<=8)usageRetry=setTimeout(()=>void loadUsage(true),readingAccounts?1800:15000);
     }catch(error){if(!error.stale){usageFailure=error.message||'';usageByMachine.set(machine,{data:usageData,failure:usageFailure});if(cliBridge())showUsageFailure();else $('usage').title='额度暂时无法读取，点击刷新重试'}}finally{usageBusy=false}
   }
   // CLI workspace: a failed read shows where the quota does. With no reading yet (no quota items and no 周/5H rings in #usage) the
@@ -7031,8 +7072,167 @@ SOFTWARE.
       location.replace('/login');
     }catch(error){$('settingsAuthStatus').textContent='退出失败：'+error.message;button.disabled=false}
   };
+  // A login belongs to the machine in this dialog, independent of the active chat.
+  let cliLogin=null,accountReturn=null;
+  const loginNeeded=new Set();
+  const loginTool=provider=>provider==='gemini'?'Antigravity':'Codex';
+  const loginKey=(machine,provider)=>JSON.stringify([machine,provider]);
+  function canLogin(machine,provider,payload){
+    return Boolean(machine&&machines.some(m=>m.id===machine&&!m.shared)&&['codex','gemini'].includes(provider)
+      &&Array.isArray(payload?.loginProviders)&&payload.loginProviders.includes(provider));
+  }
+  function loginNotice(payload,provider){
+    const machine=currentMachine||machines[0]?.id,key=loginKey(machine,provider);
+    const expired=loginNeeded.has(key);
+    const show=canLogin(machine,provider,payload)&&(expired||payload.accounts?.providers?.[provider]?.state==='signed_out'||payload.usageByProvider?.[provider]?.signedOut);
+    $('loginNotice').classList.toggle('hidden',!show);
+    if(!show)return;
+    $('loginNoticeText').textContent=loginTool(provider)+(expired?' 需要重新登录':' 未登录');
+    $('loginNoticeButton').textContent=expired?'重新登录':'登录';
+    $('loginNoticeButton').onclick=()=>{
+      if(machine!==(currentMachine||machines[0]?.id))return;
+      openAccounts(machine,$('loginNoticeButton'));
+      beginLogin(provider,false);
+    };
+  }
+  function clearLoginFields(){
+    $('cliDeviceCode').textContent='';$('cliCopy').textContent='复制';$('cliCode').value='';$('cliSubmit').disabled=true;
+    $('cliLink').removeAttribute('href');
+    for(const id of ['cliDevice','cliLink','cliForm','cliStart'])$(id).classList.add('hidden');
+  }
+  function loginView(open){
+    clearLoginFields();
+    $('cliLogin').classList.toggle('hidden',!open);
+    for(const id of ['accountRows','accountsStatus','accountsFooter','accountsRefresh'])$(id).classList.toggle('hidden',open);
+  }
+  function loginCurrent(ctx){
+    return ctx===cliLogin&&$('accountsDialog').open&&$('accountMachine').value===ctx.machine&&!authRedirecting;
+  }
+  async function loginPost(ctx,action,code){
+    const body={action,provider:ctx.provider};
+    if(action!=='start')body.id=ctx.id;
+    if(action==='submit')body.code=code;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),16000);
+    try{
+      return await api('/api/codex/account-login',{machine:ctx.machine,method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(body),signal:controller.signal,keepalive:action==='cancel'});
+    }finally{clearTimeout(timer)}
+  }
+  function stopLogin(){
+    const ctx=cliLogin;
+    cliLogin=null;clearTimeout(ctx?.timer);loginView(false);
+    if(ctx?.id&&!ctx.finished)return loginPost(ctx,'cancel').catch(()=>{});
+  }
+  window.addEventListener('pagehide',()=>{
+    if(cliLogin){stopLogin();$('accountsDialog').close()}
+  });
+  function beginLogin(provider,confirm){
+    const machine=$('accountMachine').value;
+    if(cliLogin||!machine||!machines.some(m=>m.id===machine&&!m.shared))return;
+    ++accountReadSequence;clearTimeout(accountReadTimer);
+    const ctx=cliLogin={machine,provider,id:null,errors:0,seq:0};
+    loginView(true);
+    $('cliTitle').textContent='登录 '+loginTool(provider);$('accountsDialog').scrollTop=0;
+    $('cliTitle').focus({preventScroll:true});$('cliCancel').textContent='取消登录';
+    if(confirm){
+      $('cliHelp').textContent='重新授权会更新这台机器的默认账号，也会影响使用它的其他会话。';
+      $('cliStart').classList.remove('hidden');$('cliStart').textContent='继续登录';
+      $('cliStart').onclick=()=>void loginStep(ctx,'start');
+    }else void loginStep(ctx,'start');
+  }
+  function loginFailed(ctx,message){
+    clearTimeout(ctx.timer);clearLoginFields();
+    $('cliHelp').textContent=message;
+    $('cliStart').classList.remove('hidden');$('cliStart').textContent='重试';
+    $('cliStart').onclick=async()=>{
+      await stopLogin();
+      if($('accountsDialog').open&&$('accountMachine').value===ctx.machine)beginLogin(ctx.provider,false);
+    };
+    $('cliCancel').textContent='返回账号列表';$('cliStart').focus({preventScroll:true});
+  }
+  function showAuthorization(ctx,result){
+    const codex=ctx.provider==='codex',url=new URL(result.url);
+    if(codex){
+      if(result.url!=='https://auth.openai.com/codex/device'||!/^[A-Z0-9]{4}-[A-Z0-9]{4,5}$/.test(result.userCode))return false;
+      $('cliDeviceCode').textContent=result.userCode;$('cliDevice').classList.remove('hidden');
+      $('cliHelp').textContent='复制设备码，在 OpenAI 页面输入并确认。完成后回到这里，登录状态会自动更新。';
+    }else{
+      const params=url.searchParams;
+      if(url.origin!=='https://accounts.google.com'||url.username||url.password||url.hash||
+        !['/o/oauth2/auth','/o/oauth2/v2/auth'].includes(url.pathname)||params.getAll('redirect_uri').length!==1||
+        params.get('redirect_uri')!=='https://antigravity.google/oauth-callback'||params.get('code_challenge_method')!=='S256')return false;
+      $('cliHelp').textContent='在 Google 页面选择账号并授权，再回到这里完成登录。';
+      $('cliForm').classList.remove('hidden');
+    }
+    $('cliLink').href=url.href;$('cliLink').textContent=codex?'打开 OpenAI 授权页 ↗':'打开 Google 授权页 ↗';
+    $('cliLink').classList.remove('hidden');
+    return true;
+  }
+  async function loginStep(ctx,action,code){
+    if(!loginCurrent(ctx))return;
+    clearTimeout(ctx.timer);
+    if(action!=='status'){
+      ctx.seq++;
+      clearLoginFields();
+      $('cliHelp').textContent=action==='start'?'正在获取授权链接…':'正在验证授权码…';
+    }
+    const seq=ctx.seq;
+    let result;
+    try{
+      result=await loginPost(ctx,action,code);
+    }catch(error){
+      if(!loginCurrent(ctx)||seq!==ctx.seq)return;
+      if(ctx.id&&!error.status&&++ctx.errors<=3){
+        ctx.timer=setTimeout(()=>void loginStep(ctx,'status'),2000);return;
+      }
+      loginFailed(ctx,({403:'只有设备所有者可以登录。',404:'登录已失效，或这台机器尚未支持网页登录。',
+        409:'这台机器已有登录请求，请在原窗口完成或取消。',503:'机器连接中断，请检查连接后重试。'})[error.status]||'暂时无法完成登录，请稍后重试。');return;
+    }
+    if(action==='start'&&/^[0-9a-f]{48}$/.test(result?.id))ctx.id=result.id;
+    if(!loginCurrent(ctx)||seq!==ctx.seq){
+      if(action==='start'&&ctx.id)void loginPost(ctx,'cancel').catch(()=>{});
+      return;
+    }
+    ctx.errors=0;
+    if(!ctx.id||result?.id!==ctx.id||result.provider!==ctx.provider){loginFailed(ctx,'登录响应与当前请求不匹配。');return}
+    if(result.state==='success'){
+      ctx.finished=true;
+      loginNeeded.delete(loginKey(ctx.machine,ctx.provider));
+      stopLogin();usageByMachine.delete(usageSlot(ctx.machine));
+      if(ctx.machine===(currentMachine||machines[0]?.id)){
+        $('loginNotice').classList.add('hidden');void loadUsage(true);queueSync({projects:true});
+      }
+      $('accountMachine').focus({preventScroll:true});void loadAccountDetails(0,loginTool(ctx.provider)+' 已登录');return;
+    }
+    if(result.state==='waiting'){
+      if(ctx.state!=='waiting'){
+        try{if(!showAuthorization(ctx,result))throw new Error()}catch{loginFailed(ctx,'授权链接无效，请重新登录。');return}
+      }
+    }else if(result.state==='verifying'){
+      clearLoginFields();$('cliHelp').textContent='正在确认登录状态…';
+    }else if(result.state!=='starting'){
+      ctx.finished=true;
+      loginFailed(ctx,result.state==='expired'?'授权已过期，请重新登录。':ctx.provider==='codex'?
+        '登录未完成。请确认 ChatGPT 账号或工作区已允许设备码登录。':'登录未完成，请核对授权码并确认设备支持 Antigravity 无浏览器登录。');
+      return;
+    }
+    ctx.state=result.state;
+    ctx.timer=setTimeout(()=>void loginStep(ctx,'status'),result.state==='starting'?650:1800);
+  }
+  $('cliCopy').onclick=async()=>{
+    const ctx=cliLogin;
+    try{await copyReply($('cliDeviceCode').textContent);if(ctx===cliLogin)$('cliCopy').textContent='已复制'}
+    catch{if(ctx===cliLogin)$('cliHelp').textContent='请长按设备码复制，再打开 OpenAI 授权页。'}
+  };
+  $('cliCode').oninput=()=>{$('cliSubmit').disabled=!$('cliCode').value.trim()};
+  $('cliForm').onsubmit=event=>{
+    event.preventDefault();const code=$('cliCode').value.trim();
+    if(!/^[A-Za-z0-9._~+/=-]{8,1024}$/.test(code)){$('cliHelp').textContent='请只粘贴 Google 页面显示的一次性授权码。';return}
+    if(cliLogin?.state==='waiting'){cliLogin.state='verifying';void loginStep(cliLogin,'submit',code)}
+  };
+  $('cliCancel').onclick=()=>{stopLogin();$('accountMachine').focus();void loadAccountDetails()};
   let accountReadSequence=0,accountReadTimer=0;
-  function accountRows(data,state='loading'){
+  function accountRows(data,state='loading',payload=null){
     const available=data?.providers;
     $('accountRows').replaceChildren(...['codex','claude','gemini'].map(provider=>{
       const info=available?.[provider]||{state:available?'unavailable':state};
@@ -7047,11 +7247,29 @@ SOFTWARE.
       if(info.note)details.push(info.note);
       if(info.source)details.push(info.source);
       if(Number.isFinite(info.checkedAt))details.push('读取于 '+new Date(info.checkedAt*1000).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
-      if(details.length){const note=document.createElement('p');note.className='account-note';note.textContent=details.join(' · ');row.append(note)}
+      const machine=$('accountMachine').value,note=document.createElement('p');note.className='account-note';
+      const badge=providerBadge(provider);badge.setAttribute('aria-hidden','true');name.prepend(badge);
+      note.textContent=details.join(' · ');
+      if(canLogin(machine,provider,payload)&&['signed_out','unknown','ready'].includes(info.state)&&info.billing!=='api'){
+        const actions=document.createElement('div'),button=document.createElement('button');
+        const ready=info.state==='ready';
+        actions.className='account-action';button.type='button';button.className=ready?'secondary':'primary';
+        button.textContent=ready?'重新登录':'登录';button.setAttribute('aria-label',button.textContent+' '+loginTool(provider));
+        if(provider==='gemini'&&!ready)note.textContent='使用 Antigravity 授权';
+        else if(!note.textContent)note.textContent='使用 ChatGPT 账号';
+        button.onclick=()=>beginLogin(provider,ready);
+        actions.append(note,button);row.append(actions);
+      }else if(info.state==='signed_out'&&provider==='claude'){
+        const link=document.createElement('a');link.href='https://code.claude.com/docs/en/authentication';
+        link.target='_blank';link.rel='noopener noreferrer';link.textContent='登录说明 ↗';
+        note.textContent='由 Claude Code 完成授权';
+        const actions=document.createElement('div');actions.className='account-action';actions.append(note,link);row.append(actions);
+      }else if(details.length)row.append(note);
       return row;
     }));
   }
-  async function loadAccountDetails(attempt=0){
+  async function loadAccountDetails(attempt=0,success=''){
+    if(cliLogin)return;
     clearTimeout(accountReadTimer);const sequence=++accountReadSequence,machine=$('accountMachine').value;
     if(!attempt)accountRows(null);
     $('accountsRefresh').disabled=true;$('accountsStatus').textContent='正在读取账号信息…';
@@ -7060,24 +7278,33 @@ SOFTWARE.
       if(sequence!==accountReadSequence||!$('accountsDialog').open)return;
       const data=payload.accounts;
       if(!data||typeof data.providers!=='object'||!data.providers){accountRows(null,'unsupported');$('accountsStatus').textContent='这台机器尚未提供账号信息，请更新它的 Work Anywhere 桥接。';return}
-      accountRows(data);
+      accountRows(data,'loading',payload);
+      if(machine===(currentMachine||machines[0]?.id)){
+        usageData=payload;usageByMachine.set(usageSlot(machine),{data:payload,failure:null});renderUsage(payload);
+      }
       const loading=Object.values(data.providers).some(info=>info?.state==='loading');
-      $('accountsStatus').textContent=loading?'正在读取账号信息…':'已读取所选机器的账号信息';
-      if(loading&&attempt<8)accountReadTimer=setTimeout(()=>void loadAccountDetails(attempt+1),1500);
+      $('accountsStatus').textContent=success||(loading?'正在读取账号信息…':'已读取所选机器的账号信息');
+      if(loading&&attempt<8)accountReadTimer=setTimeout(()=>void loadAccountDetails(attempt+1,success),1500);
       else if(loading)$('accountsStatus').textContent='读取时间较长，请稍后刷新。';
     }catch(error){
       if(sequence!==accountReadSequence||!$('accountsDialog').open)return;
       accountRows(null,'offline');$('accountsStatus').textContent='读取失败：'+(error.message||'请检查机器连接');
     }finally{if(sequence===accountReadSequence)$('accountsRefresh').disabled=false}
   }
-  $('accountSettings').onclick=()=>{
+  $('accountSettings').onclick=()=>openAccounts(currentMachine,$('accountSettings'));
+  function openAccounts(machine,trigger){
+    accountReturn=trigger;
     const choices=machines.length?machines:[{id:currentMachine||'',label:machineLabel()}];
-    $('accountMachine').replaceChildren(...choices.map(m=>new Option(m.label,m.id)));$('accountMachine').value=currentMachine||choices[0].id;
+    $('accountMachine').replaceChildren(...choices.map(m=>new Option(m.label,m.id)));$('accountMachine').value=machine||choices[0].id;
     $('accountsDialog').showModal();$('accountsDialog').focus({preventScroll:true});void loadAccountDetails();
   };
-  $('accountMachine').onchange=()=>void loadAccountDetails();$('accountsRefresh').onclick=()=>void loadAccountDetails();
+  $('accountMachine').onchange=()=>{stopLogin();void loadAccountDetails()};$('accountsRefresh').onclick=()=>void loadAccountDetails();
   $('accountsClose').onclick=()=>$('accountsDialog').close();
-  $('accountsDialog').addEventListener('close',()=>{++accountReadSequence;clearTimeout(accountReadTimer);$('accountSettings').focus({preventScroll:true})});
+  $('accountsDialog').addEventListener('close',()=>{
+    if($('accountsDialog').open)return;
+    ++accountReadSequence;clearTimeout(accountReadTimer);stopLogin();
+    (accountReturn?.offsetWidth?accountReturn:$('reply')).focus({preventScroll:true});
+  });
   const preferencesPage=$('settingsDialog');
   const preferencesBody=preferencesPage.querySelector('.settings-body');
   const categoryButtons=Array.from(preferencesPage.querySelectorAll('.settings-nav button'));
@@ -8392,6 +8619,10 @@ SOFTWARE.
       const visible=current()&&(selectedThread?.id===info.threadId||(info.isNew&&pendingNewJobId===id&&!selectedThread));
       // A run that started and then failed (say on a usage limit an hour in) did part of the work: the box is left
       // alone, and the session's history ends with the reason.
+      if(data.status==='failed'&&visible&&['codex','gemini'].includes(data.login_required)){
+        loginNeeded.add(loginKey(currentMachine||machines[0]?.id,data.login_required));
+        loginNotice(usageData,data.login_required);
+      }
       if(data.status==='failed'&&visible&&!data.started_at){
         bubble('system','指令发送失败：'+(data.error||'请重试'),$('live'));
         // Finished, stopped or failed jobs never repopulate the composer.

@@ -116,6 +116,32 @@ class MachineRoutingTests(unittest.TestCase):
         status, text = self.call(path, payload, user)
         return status, json.loads(text)
 
+    def test_cli_signin_requires_origin_owner_and_explicit_machine(self):
+        def post(query, origin=self.app.ALLOWED_ORIGIN, **extra):
+            headers = {'X-WorkAnywhere-User': 'jontyhuang', 'Content-Type': 'application/json', 'Origin': origin}
+            data = json.dumps(dict(provider='codex', action='start', **extra)).encode()
+            url = f'http://127.0.0.1:{self.api.server_port}/api/codex/account-login' + query
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers)) as res:
+                    self.assertEqual(res.headers['Cache-Control'], 'no-store')
+                    return res.status
+            except urllib.error.HTTPError as error:
+                return error.code
+        self.assertEqual(post(''), 400)
+        self.assertEqual(post('?machine=217&machine=218'), 400)
+        self.assertEqual(post('?machine=217', origin='https://other.test'), 403)
+        self.assertEqual(post('?machine=217', _owner='other'), 400)
+        self.assertEqual(post('?machine=other'), 404)
+        with patch.object(self.app.Handler, 'shared_machines', return_value=[
+                dict(self.machine('217'), id='team-remote', shared_share={'id':'remote'})]):
+            self.assertEqual(post('?machine=team-remote'), 403)
+        self.assertEqual(self.b217.seen, [])
+        self.assertEqual(self.b218.seen, [])
+        self.assertEqual(post('?machine=218'), 200)
+        self.assertEqual(self.b218.seen, [('POST', '/account-login', 'secret-218')])
+        self.assertEqual(set(self.b218.bodies[0]), {'_owner', 'provider', 'action'})
+        self.assertEqual(len(self.b218.bodies[0]['_owner']), 64)
+
     def test_a_body_that_is_not_an_object_is_400(self):
         project = '0f6c7d9e-1a2b-4c3d-8e9f-0a1b2c3d4e5f'
         for path in (f'/api/codex/threads/{THREAD}/turns', f'/api/codex/projects/{project}/threads', '/api/codex/quick-chat',

@@ -203,7 +203,7 @@ class GeminiAccount:
     def _failed(self, reason):
         reason = reason.strip()[:200]
         signed_out = gemini_signed_out(reason)
-        error = 'Gemini 未登录，请在设备上运行 agy 登录' if signed_out else \
+        error = 'Gemini 未登录，请在「账号与订阅」中登录 Antigravity' if signed_out else \
             'Gemini 额度刷新失败：' + re.sub(r'^error:\s*', '', reason, flags=re.I)
         self.usage = {**self.usage, 'stale': True, 'signedOut': signed_out, 'error': error, 'reason': reason}
 

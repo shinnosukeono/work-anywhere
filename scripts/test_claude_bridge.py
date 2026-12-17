@@ -150,6 +150,21 @@ for line in sys.stdin:
         catalog.assert_called_once_with('claude', str(b.ROOT))
         history.assert_not_called()
 
+    def test_login_endpoint_is_separate_from_jobs_and_usage(self):
+        b = self.bridge
+        request = self._bridge_server()
+        initial = json.dumps(b.STATE)
+        with patch.object(b.CLI_LOGIN, 'binaries', {'codex': None}), patch.object(
+                b.CLI_LOGIN, 'request', return_value=(200, {'state':'starting'})) as start:
+            body = {'action':'start', 'provider':'codex'}
+            self.assertEqual(request('/account-login', {**body, '_owner':'owner'}), (200, {'state':'starting'}))
+            start.assert_called_once_with(body, 'owner')
+            with patch.object(b.ACCOUNT_DETAILS, 'snapshot', return_value={'providers':{}}):
+                usage = request('/usage')[1]
+                self.assertEqual(usage['loginProviders'], ['codex'])
+                self.assertNotIn('starting', str(usage))
+        self.assertEqual(json.dumps(b.STATE), initial)
+
     def test_account_summary_is_added_without_changing_usage_or_jobs(self):
         b = self.bridge
         request = self._bridge_server()
@@ -3047,8 +3062,8 @@ for line in sys.stdin:
         b.GEMINI = True
         b.CONFIG['gemini'] = 'agy'
         failed = {'event': 'result', 'result': {'status': 'ERROR', 'error': 'authentication failed or timed out'}}
-        cases = [([failed], "authentication required. Run 'agy' to log in, then retry.\n", 'Gemini 未登录，请在这台电脑上运行 agy 登录后重试'),
-                 ([], 'Error: Please sign in to continue.\n', 'Gemini 未登录，请在这台电脑上运行 agy 登录后重试'),
+        cases = [([failed], "authentication required. Run 'agy' to log in, then retry.\n", 'Gemini 未登录，请在「账号与订阅」中登录 Antigravity 后重试'),
+                 ([], 'Error: Please sign in to continue.\n', 'Gemini 未登录，请在「账号与订阅」中登录 Antigravity 后重试'),
                  ([{'event': 'result', 'result': {'status': 'ERROR', 'error': 'model overloaded'}}], '', 'AI 执行未成功：model overloaded'),
                  # Only agy's own error and its sign-in hint count, not what the model or a command said.
                  ([{'event': 'result', 'result': {'status': 'ERROR', 'response': 'git push 失败：Authentication failed for origin'}}], '',
@@ -3134,7 +3149,7 @@ for line in sys.stdin:
     def test_gemini_is_not_ready_while_signed_out(self):
         b = self.bridge
         class Account:
-            usage = {'rateLimitsByLimitId': {}, 'stale': True, 'signedOut': True, 'error': 'Gemini 未登录，请在设备上运行 agy 登录'}
+            usage = {'rateLimitsByLimitId': {}, 'stale': True, 'signedOut': True, 'error': 'Gemini 未登录，请在「账号与订阅」中登录 Antigravity'}
             models = []
         def gemini():
             return next(p for p in b.snapshot()['providers'] if p['id'] == 'gemini')

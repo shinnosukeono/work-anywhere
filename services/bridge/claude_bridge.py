@@ -37,6 +37,7 @@ import gemini_links
 import session_policy
 from claude_account import ClaudeAccount, CodexAccount, GeminiAccount, gemini_signed_out
 import relays
+from cli_login import LoginManager
 from account_details import AccountDetails, read_codex, read_claude, read_gemini
 import subprocess
 import threading
@@ -77,10 +78,25 @@ ACCOUNT_DETAILS = AccountDetails({
     **({'codex': lambda: read_codex(native_sessions.codex_binary)} if CODEX_ACCOUNT else {}),
     **({'gemini': lambda: read_gemini(signed_out=bool(GEMINI_ACCOUNT.usage.get('signedOut')))} if GEMINI_ACCOUNT is not None else {}),
 })
+
+
+def account_signed_in(provider):
+    account = CODEX_ACCOUNT if provider == 'codex' else GEMINI_ACCOUNT
+    account.usage = {'rateLimitsByLimitId': {}, 'error': '额度正在读取'}
+    account.usage_at = 0
+    if provider == 'gemini':
+        account.models_at = 0
+    ACCOUNT_DETAILS.invalidate(provider)
+
+
+CLI_LOGIN = LoginManager({
+    **({'codex': native_sessions.codex_binary} if CODEX_ACCOUNT else {}),
+    **({'gemini': lambda: CONFIG['gemini']} if GEMINI_ACCOUNT and 'gemini' in ENABLED else {}),
+} if os.name == 'posix' else {}, account_signed_in)
 CLAUDE_COMMANDS = claude_commands.Catalog()
 MAX_WORKERS = max(1, min(8, int(CONFIG.get('max_workers', 4))))
 CODEX_OPEN_ELSEWHERE = '其他程序正在使用这条 Codex 会话。请等任务结束并退出原会话，再从网页继续。'
-GEMINI_SIGN_IN = 'Gemini 未登录，请在这台电脑上运行 agy 登录后重试'
+GEMINI_SIGN_IN = 'Gemini 未登录，请在「账号与订阅」中登录 Antigravity 后重试'
 GEMINI_LOGIN_HINT = re.compile(r"run 'agy' to log in|please sign in", re.I)
 STOP_GRACE = 10  # seconds a stopped task gets to exit before it is killed
 STEER_CONFIRM_WAIT = 5  # seconds a message sent into a running Codex turn waits for Codex to take it
@@ -2413,6 +2429,13 @@ def execute(job):
         with LOCK:
             job['status'] = 'cancelled' if job.get('cancel_requested') else 'failed'
             job['error'] = str(exc)[:250] if isinstance(exc, RuntimeError) else 'AI 进程启动失败，请检查桥接服务'
+            if job['status'] == 'failed' and provider in CLI_LOGIN.binaries and (
+                    (provider == 'gemini' and job['error'] == GEMINI_SIGN_IN) or
+                    (provider == 'codex' and re.search(
+                        r'not logged in|please (?:log|sign) in(?: again)?|refresh[_ ]token[_ ](?:expired|reused|invalidated)|'
+                        r'(?:authentication|login) required|run .?codex login\b', job['error'], re.I))):
+                job['login_required'] = provider
+                ACCOUNT_DETAILS.invalidate(provider)
     finally:
         if background_idle_timer:
             background_idle_timer.cancel()
@@ -3352,7 +3375,8 @@ class Handler(BaseHTTPRequestHandler):
                     usage['codex'] = CODEX_ACCOUNT.usage
                 if GEMINI_ACCOUNT is not None:
                     usage['gemini'] = GEMINI_ACCOUNT.usage
-                data = {'usageByProvider': usage, 'accounts': ACCOUNT_DETAILS.snapshot()}
+                data = {'usageByProvider': usage, 'accounts': ACCOUNT_DETAILS.snapshot(),
+                        'loginProviders': sorted(CLI_LOGIN.binaries)}
             if queue_edit.handle(self, url.path, edit_waiting_job):
                 return
             match = re.fullmatch(r'/jobs/([0-9a-f]{32})', url.path)
@@ -3371,6 +3395,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {'error': 'Forbidden'})
         if self.path.startswith('/relay/'):
             return RELAYS.proxy(self, 'POST')
+        if self.path == '/account-login':
+            return CLI_LOGIN.handle(self)
         if queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller, post=True): return
         if self.path == '/relays' or re.fullmatch(r'/relays/[a-z0-9-]{1,24}/remove', self.path):
             return self.relay_settings()

@@ -578,6 +578,34 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             data = {**data, "machines": self.machine_list(machines), "machine": machine["id"]}
         return code, data
 
+    def account_login(self):
+        """Only an authenticated owner can sign a CLI into an explicitly selected device."""
+        if self.headers.get_all("Origin") != [ALLOWED_ORIGIN]:
+            return self.send_json(403, {"error": "登录来源无效"})
+        query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+        if set(query) != {"machine"} or len(query["machine"]) != 1 or not query["machine"][0]:
+            return self.send_json(400, {"error": "请先选择登录设备"})
+        machine, _, error = self.machine_target(query["machine"][0])
+        if error:
+            return self.send_json(*error)
+        if machine.get("shared_share"):
+            return self.send_json(403, {"error": "只有设备所有者可以登录编程工具"})
+        try:
+            if (self.headers.get_content_type() != "application/json" or self.headers.get("Transfer-Encoding")
+                    or len(self.headers.get_all("Content-Length", [])) != 1
+                    or not 0 < int(self.headers["Content-Length"]) <= 2048):
+                raise ValueError()
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if not isinstance(payload, dict) or not set(payload) <= {"action", "provider", "id", "code"}:
+                raise ValueError()
+        except (ValueError, TypeError, RecursionError):
+            return self.send_json(400, {"error": "登录请求无效"})
+        # Bind the attempt to this owner even if two workspaces route to the same bridge.
+        key = json.dumps([self.workspace()[0], machine["id"]]).encode()
+        payload["_owner"] = hashlib.sha256(key).hexdigest()
+        return self.send_json(*bridge_request("/account-login", payload, base=machine["base"],
+                                              token_file=machine["token_file"]))
+
     def relay_settings(self, path):
         """Settings 「内网设备」: list, add or drop the devices a machine relays (?machine= picks the machine)."""
         machine, _, error = self.machine_target()
@@ -1304,6 +1332,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             return
         if self.meeting_post(path, self.dispatch_meeting):
             return
+        if path == "/api/codex/account-login":
+            return self.account_login()
         if path == "/api/codex/machine-name":
             return self.rename_machine()
         if path == "/api/codex/archive":

@@ -10,4 +10,6 @@ ROUTES = re.compile(
 
 
 def allowed_route(method, path):
+    if path == '/account-login':
+        return method == 'POST'
     return bool(ROUTES.fullmatch(path) or (method == 'GET' and FILE_READ.fullmatch(path)))

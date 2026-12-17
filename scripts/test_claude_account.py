@@ -104,7 +104,7 @@ class GeminiUsageFailureTests(unittest.TestCase):
     def test_signed_out_read_says_so_and_keeps_agy_reason(self):
         usage = self.read(1, stderr=self.SIGNED_OUT + '\n')
         self.assertEqual((usage['stale'], usage['signedOut']), (True, True))
-        self.assertEqual(usage['error'], 'Gemini 未登录，请在设备上运行 agy 登录')
+        self.assertEqual(usage['error'], 'Gemini 未登录，请在「账号与订阅」中登录 Antigravity')
         self.assertEqual(usage['reason'], self.SIGNED_OUT)
 
     def test_other_failures_show_agy_first_stderr_line(self):

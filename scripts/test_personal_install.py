@@ -153,6 +153,52 @@ print(json.dumps({'type':'result','result':'done','is_error':False}),flush=True)
         data = self.call('/api/codex/projects', Cookie=self.cookie.split(';')[0])
         self.assertEqual({p['id'] for p in data['providers']}, {'claude', 'codex', 'gemini'})
 
+    def test_installed_login_uses_local_cli_and_refreshes_account(self):
+        self.agent('agy')
+        (self.bin/'agy').write_text("""#!/usr/bin/env python3
+import sys,json
+from pathlib import Path
+record = Path.home()/'.gemini/antigravity-cli/antigravity-oauth-token'
+if sys.argv[-1]=='--status':
+    sys.exit(0 if record.exists() else 1)
+if sys.argv[-1]!='--no-browser':
+    sys.exit(1)
+print('https://accounts.google.com/o/oauth2/auth?client_id=example.apps.googleusercontent.com&'
+      'redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=fixture&'
+      'code_challenge=challenge&code_challenge_method=S256&response_type=code',flush=True)
+assert input()=='4/one-use-fixture'
+record.parent.mkdir(parents=True,exist_ok=True)
+record.write_text(json.dumps(dict(auth_method='consumer',id_token_email='test@example.test')))
+""")
+        link = self.link(self.run_cli('--port', str(self.port), command=['bash', self.package]))
+        self.call('/login', link.fragment)
+        cookie = self.cookie.split(';')[0]
+        endpoint = '/api/codex/account-login?machine=local'
+        payload = {'provider':'gemini', 'action':'start'}
+        self.call(endpoint, payload, 401)
+        self.call(endpoint, payload, 403, Cookie=cookie, Origin='https://other.test')
+        self.call(endpoint, status=404, Cookie=cookie)
+        usage = self.call('/api/codex/usage', Cookie=cookie)
+        self.assertEqual(usage['loginProviders'], ['gemini'])
+        login = self.call(endpoint, payload, Cookie=cookie)
+        ref = dict(provider='gemini',id=login['id'])
+        for goal in ('waiting','success'):
+            for _ in range(60):
+                login = self.call(endpoint, dict(ref,action='status'), Cookie=cookie)
+                if login['state']==goal:
+                    break
+                time.sleep(.05)
+            self.assertEqual(login['state'], goal)
+            if goal=='waiting':
+                self.call(endpoint, dict(ref,action='submit',code='4/one-use-fixture'), Cookie=cookie)
+        for _ in range(60):
+            info = self.call('/api/codex/usage', Cookie=cookie)['accounts']['providers']['gemini']
+            if info['state']!='loading':
+                break
+            time.sleep(.05)
+        self.assertEqual(info.get('identity'),'test@example.test')
+        self.assertNotIn('one-use-fixture', json.dumps(info))
+
     def test_piped_install_resume_stop_restart_uninstall(self):
         self.agent('claude')
         sid = '9f60bc8c-a427-4dc8-9644-8ca3442ea150'

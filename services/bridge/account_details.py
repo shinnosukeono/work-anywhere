@@ -134,8 +134,16 @@ class AccountDetails:
         self.readers, self.ttl = readers, ttl
         self.lock = threading.Lock()
         self.values, self.next_read, self.running = {}, {}, set()
+        self.generations = {}
 
-    def _refresh(self, provider, read):
+    def invalidate(self, provider):
+        # Discard a read started before a sign-in, even if it finishes afterwards.
+        with self.lock:
+            self.generations[provider] = self.generations.get(provider, 0) + 1
+            self.next_read.pop(provider, None)
+            self.values[provider] = {'state': 'loading'}
+
+    def _refresh(self, provider, read, generation):
         try:
             value = read()
             state = value.get('state')
@@ -153,6 +161,9 @@ class AccountDetails:
             result = {'state': 'unknown', 'note': '账号信息读取失败，请稍后重试'}
         result['checkedAt'] = time.time()
         with self.lock:
+            if self.generations.get(provider, 0) != generation:
+                self.running.discard(provider)
+                return
             self.values[provider] = result
             self.next_read[provider] = time.monotonic() + self.ttl
             self.running.discard(provider)
@@ -163,5 +174,5 @@ class AccountDetails:
                 if provider not in self.running and time.monotonic() >= self.next_read.get(provider, 0):
                     self.running.add(provider)
                     self.values[provider] = {'state': 'loading'}
-                    threading.Thread(target=self._refresh, args=(provider, read), daemon=True).start()
+                    threading.Thread(target=self._refresh, args=(provider, read, self.generations.get(provider, 0)), daemon=True).start()
             return {'experimental': True, 'providers': {key: dict(value) for key, value in self.values.items()}}
