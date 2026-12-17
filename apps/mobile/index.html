@@ -243,7 +243,7 @@
     .bubble.user[data-phase="question_reply_unrecognized"] .role{display:block;font-weight:400}
     .bubble.assistant{align-self:flex-start}
     .bubble.system{align-self:flex-start;color:var(--muted);padding:3px 0;font-size:12px}
-    .bubble.command{align-self:flex-start;width:100%;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.5;color:var(--cmd-ink);background:var(--cmd-bg);border:1px solid var(--cmd-bg);border-radius:16px;padding:12px 16px;max-height:240px;overflow:auto;scrollbar-color:#ffffff38 transparent}
+    .bubble.command{align-self:flex-start;width:100%;font-size:12px;line-height:1.5;color:var(--cmd-ink);background:var(--cmd-bg);border:1px solid var(--cmd-bg);border-radius:16px;padding:12px 16px;max-height:240px;overflow:auto;scrollbar-color:#ffffff38 transparent}
     .bubble.command .role{margin-bottom:4px;color:var(--cmd-muted)}
     .bubble.command.streaming .role{display:flex;align-items:center;gap:6px}
     .bubble.command.streaming .role::before{content:"";width:6px;height:6px;border-radius:50%;background:#4cc38a;flex:none;animation:stream-pulse 1.2s ease-in-out infinite}
@@ -374,7 +374,7 @@
     .markdown blockquote{margin:.8em 0;padding:8px 16px;border-left:3px solid var(--quote-line);border-radius:0 12px 12px 0;background:var(--quote-bg);color:var(--ink-2)}
     .markdown blockquote>:last-child{margin-bottom:0}
     .markdown hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
-    .markdown pre,.markdown code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono","Noto Sans Mono",monospace}
+    .bubble.command,.markdown pre,.markdown code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono","Noto Sans Mono",monospace}
     .markdown .md-task{list-style:none}
     .markdown ul:has(>li.md-task):not(:has(>li:not(.md-task))){padding-left:0}
     .markdown .md-task input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;box-sizing:border-box;width:1em;height:1em;margin:0 .5em 0 0;padding:0;vertical-align:-.12em;opacity:1;border:1.5px solid var(--muted);border-radius:4px;background:transparent;font-size:inherit}
@@ -3645,7 +3645,9 @@ SOFTWARE.
     const top=viewport.scrollTop||0,distance=(viewport.scrollHeight||0)-top-(viewport.clientHeight||0);
     if(top!==lastScrollTop)olderAnchor=null;
     const nearingStart=top<lastScrollTop&&top<=olderThreshold&&distance>1;
-    if(top<lastScrollTop-4)stickToBottom=false;
+    // WebKit can report a smaller scrollTop before ResizeObserver runs when the
+    // layout shrinks. At the new bottom this is not a request to read older rows.
+    if(top<lastScrollTop-4&&distance>1)stickToBottom=false;
     else if(top>lastScrollTop&&distance<36)stickToBottom=true;
     lastScrollTop=top;updateJumpButton();
     if(nearingStart)requestOlderHistory();
@@ -4050,6 +4052,22 @@ SOFTWARE.
       if(rect.top>=bottom)break;
     }
     return partial;
+  }
+  // Keep existing bubbles and their command summaries together. Moving every
+  // bubble to the end would leave all the summaries above the reading position
+  // until foldCommands runs, making that temporary layout look like user scroll.
+  function syncMessageOrder(box,messages,nodes){
+    const ids=new Set(messages.map(item=>item.id));
+    let cursor=box.firstElementChild,moved=false;
+    for(const item of messages){
+      const node=nodes.get(item.id);if(!node)continue;
+      while(cursor&&!ids.has(cursor.dataset.messageId))cursor=cursor.nextElementSibling;
+      if(node===cursor){cursor=node.nextElementSibling;continue}
+      const head=cursor?.previousElementSibling;
+      const before=head?.classList.contains('command-group')&&item.role!=='command'?head:cursor;
+      box.insertBefore(node,before);moved=true;
+    }
+    return moved;
   }
   function nextMessageAfter(node){let next=node.nextElementSibling;while(next?.classList.contains('command-group'))next=next.nextElementSibling;return next}
   function foldCommands(){
@@ -6666,7 +6684,7 @@ SOFTWARE.
       if(!current())return;
       const box=$('messages'),viewport=$('history');
       // Capture the reader's position after the network wait but before any warnings or rows move.
-      const anchor=older?firstVisibleMessage(box,viewport):null;
+      const anchor=(older||(automatic&&!stickToBottom))?firstVisibleMessage(box,viewport):null;
       const oldHeight=viewport.scrollHeight,oldTop=viewport.scrollTop;
       // A healthy latest page says nothing about attachment failures on older pages.
       const attachmentPageIds=(data.messages||[]).map(row=>row.id).filter(mid=>typeof mid==='string');
@@ -6726,7 +6744,6 @@ SOFTWARE.
       reconcilePending(id,data.messages);
       if(!older&&data.next_cursor)setTimeout(()=>void reconcileOlderPending(id,data.next_cursor),0);
       if(automatic)renderThreadSubtitle();
-      const nearBottom=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<120;
       // The latest page is merged only when it reaches the cached messages or is the whole history; otherwise it replaces them as a new first page, so no turns go missing in between.
       // A preferences refresh can invalidate the initial read. A subsequent
       // incremental update must retire its placeholder, too.
@@ -6770,27 +6787,36 @@ SOFTWARE.
               changed=true;
             }
           }
-          else{bubble(role,item.text,box,item.id,item.phase,!!item.streaming,false,item.attachments);changed=true}
+          else{
+            const added=bubble(role,item.text,box,item.id,item.phase,!!item.streaming,false,item.attachments);
+            existing.set(item.id,added);changed=true;
+          }
           if(node&&setBubbleAttachments(node,item.attachments,id))changed=true;
           const index=cachedById.get(item.id);
           if(index===undefined){cachedById.set(item.id,cached.messages.length);cached.messages.push(item)}
           else cached.messages[index]=item;
         }
-        const beforeOrder=cached.messages.map(item=>item.id).join('\0');
         cached.messages=orderHistoryMessages(cached.messages,data.messages);
-        if(beforeOrder!==cached.messages.map(item=>item.id).join('\0')){
-          const orderedNodes=new Map([...box.children].map(node=>[node.dataset.messageId,node]));
-          for(const item of cached.messages){const node=orderedNodes.get(item.id);if(node)box.append(node)}
-          changed=true;
-        }
+        if(syncMessageOrder(box,cached.messages,existing))changed=true;
         // A request the latest page no longer lists was answered (here or elsewhere) or its turn stopped or ended: it leaves
         // the cache, so reopening the session cannot show it again; on screen only an answer given here stays.
         const latest=new Set(data.messages.map(item=>item.id)),gone=cached.messages.filter(item=>item.role==='approval'&&!latest.has(item.id));
         if(gone.length){cached.messages=cached.messages.filter(item=>!gone.includes(item));for(const item of gone){const node=existing.get(item.id);if(node&&!node.querySelector('.approval-card.answered'))node.remove()}changed=true}
         cached.updatedAt=listed;cacheThread(id,cached);storeThread(id);renderQuestions();markViewed(id);
         if(changed&&data.messages.some(item=>item.phase==='turn_completed'||item.phase==='turn_failed'||item.phase==='final_answer'))queueSync({projects:true});
-        if(changed&&stickToBottom&&nearBottom)scrollToBottom(false);
-        else updateJumpButton();
+        if(changed&&stickToBottom)scrollToBottom(false);
+        else{
+          if(anchor&&changed){
+            // Reconcile the final layout against the message visible before the
+            // refresh, including changes above it on browsers without anchoring.
+            refreshMessageGroups();foldCommands();
+            if(anchor.node.isConnected&&anchor.node.getClientRects().length){
+              viewport.scrollTop+=anchor.node.getBoundingClientRect().top-anchor.top;
+              lastScrollTop=viewport.scrollTop;
+            }
+          }
+          updateJumpButton();
+        }
         return;
       }
       const fragment=document.createDocumentFragment();
