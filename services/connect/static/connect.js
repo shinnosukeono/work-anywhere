@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const names = {codex:'Codex',claude:'Claude Code',gemini:'Gemini'};
+const names = {codex:'Codex',claude:'Claude Code',gemini:'Antigravity (agy)'};
 const tools = agents => agents.map(a=>names[a]).join('  ·  ');
 const basePath=new URL(document.currentScript.src).pathname.slice(0,-'/connect.js'.length);
 const mode={'/login':'login','/register':'register','/reset-password':'reset'}[location.pathname.slice(basePath.length)];
@@ -100,9 +100,29 @@ $('logout').onclick=()=>run($('logout'),async()=>{
 });
 $('add').onclick=()=>run($('add'),async()=>{await api('devices/invite',{});connected='';await refresh()});
 $('cancel').onclick=()=>run($('cancel'),async()=>{await api('devices/cancel',{ticket:pending.ticket});await refresh()});
+let windowsInstall = (navigator.userAgentData?.platform || navigator.platform || '').startsWith('Win');
+function showInstallCommand(windows){
+  windowsInstall=windows;
+  const useWindows=windows && !!pending?.windows_command;
+  $('windowsInstall').hidden=!pending?.windows_command;
+  $('windowsInstall').setAttribute('aria-pressed',String(useWindows));
+  $('unixInstall').setAttribute('aria-pressed',String(!useWindows));
+  $('windowsHint').hidden=!useWindows;
+  $('unixHint').hidden=useWindows;
+  $('installGuide').textContent=useWindows
+    ? '用运行 Agent 的账号，在项目目录打开普通 PowerShell，执行下方命令。请勿以管理员身份运行。'
+    : '用运行 Agent 的普通账号，在项目目录打开 Bash 执行下方命令。';
+  const command=useWindows?pending.windows_command:pending.command;
+  if($('command').textContent!==command){
+    $('command').textContent=command;
+    $('copy').textContent='复制命令';
+  }
+}
+$('windowsInstall').onclick=()=>showInstallCommand(true);
+$('unixInstall').onclick=()=>showInstallCommand(false);
 $('copy').onclick=async()=>{
   try{
-    await navigator.clipboard.writeText(pending.command);
+    await navigator.clipboard.writeText($('command').textContent);
     $('copy').textContent='已复制';
     setTimeout(()=>$('copy').textContent='复制命令',2200);
   }catch{getSelection().selectAllChildren($('command'));notify('命令已选中，请手动复制',true)}
@@ -150,7 +170,7 @@ function card(device){
   node.querySelector('p').textContent=[device.platform,tools(device.agents),client].filter(Boolean).join(' · ');
   const hint=node.querySelector('small');
   hint.hidden=device.online;
-  hint.textContent=waiting?'请保持安装终端打开，设备上线后即可使用。':'在设备上运行 ~/.local/bin/workanywhere-connect start';
+  hint.textContent=waiting?'请保持安装终端打开，设备上线后即可使用。':'请检查设备网络，并在设备上启动 Work Anywhere。';
   const link=node.querySelector('a');
   if(device.online)link.href=basePath+'/d/'+device.id;
   else link.setAttribute('aria-disabled','true');
@@ -184,7 +204,7 @@ async function refresh(){
     $('installStep').hidden=claimed;
     $('approve').hidden=!claimed;
     $('pairTitle').textContent=claimed?'核对设备，完成绑定':'连接电脑或服务器';
-    $('command').textContent=pending.command;
+    if(!claimed)showInstallCommand(windowsInstall);
     $('pendingState').textContent=claimed?'等待确认':'等待设备安装';
     const remaining=Math.max(0,pending.expires-data.now);
     $('clock').textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');

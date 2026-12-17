@@ -10,6 +10,9 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   const page=await browser.newPage({viewport:{width:1240,height:860}});
+  if(passwordOnly)await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgentData',{value:{platform:'Windows'}});
+  });
   const errors=[];
   if(mounted)page.on('request',r=>{
     const url=new URL(r.url());
@@ -85,7 +88,24 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
     await page.click('#add');
     await page.waitForSelector('#copy');
     await shot('install');
+    if(passwordOnly)assert.equal(await page.getAttribute('#windowsInstall','aria-pressed'),'true');
+    await page.click('#windowsInstall');
+    await page.setViewportSize({width:320,height:720});
+    await shot('install-windows');
+    const powershell=await page.textContent('#command');
+    assert(powershell.includes("'"+origin+"/install.ps1'"));
+    assert.match(powershell,/ -Pair '[\w-]{43}' -Autostart$/);
+    await page.waitForTimeout(1150);
+    assert.equal(await page.textContent('#command'),powershell);
+    assert(await page.locator('#windowsHint').isVisible());
+    assert(await page.locator('#command').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>window.lastCopy=t}}));
+    await page.click('#copy');
+    assert.equal(await page.evaluate(()=>window.lastCopy),powershell);
+    await page.click('#unixInstall');
+    await page.setViewportSize({width:1240,height:860});
     const command=await page.textContent('#command');
+    assert(powershell.includes(command.split('--pair=')[1].split(' ')[0]));
     assert((await page.locator('#installStep').textContent()).includes('macOS'));
     assert(command.startsWith('curl -fsS '+origin+'/install.sh | bash -s -- --server '+origin+' --pair='));
     assert.match(command,/ --pair=[\w-]{43} --autostart$/);

@@ -338,6 +338,10 @@ def project_id(provider, cwd):
 
 
 def project_component(name):
+    if os.name == 'nt' and isinstance(name, str):
+        import windows_cli
+        if not windows_cli.valid_component(name):
+            return False
     return (isinstance(name, str) and name and not name.startswith('.') and '/' not in name
             and name.isprintable() and len(os.fsencode(name)) <= 255)
 
@@ -347,6 +351,10 @@ def project_directory(path, ensure_workspace=False):
     parts = path.split('/') if isinstance(path, str) and path else []
     if not isinstance(path, str) or len(path) > 4096 or not all(map(project_component, parts)):
         raise ValueError('请选择主目录下的有效文件夹')
+    if os.name == 'nt':
+        import windows_cli
+        yield windows_cli.directory(native_sessions.HOME, parts, ensure_workspace)
+        return
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(native_sessions.HOME, flags)
     try:
@@ -393,7 +401,10 @@ def manage_project(payload):
             if not project_component(name) or name != name.strip():
                 raise ValueError('请输入有效的文件夹名称，首尾不能有空格')
             with project_directory('workspace', ensure_workspace=True) as parent:
-                os.mkdir(name, mode=0o700, dir_fd=parent)
+                if os.name == 'nt':
+                    (parent/name).mkdir()
+                else:
+                    os.mkdir(name, mode=0o700, dir_fd=parent)
             path = 'workspace/' + name
             publish_changes({'projects': True})
         elif action == 'add':
@@ -509,6 +520,9 @@ def codex_cli_resume(item):
     path, cwd = item.get('native_path'), item.get('cwd')
     if not native_id or item.get('archived') or not cwd or not path or not Path(path).is_file():
         return None
+    if os.name == 'nt':
+        import windows_cli
+        return {'session_id': native_id, 'command': windows_cli.resume_command(cwd, 'codex', 'resume', native_id)}
     prefix = 'cd -- ' + shlex.quote(cwd) + ' && '
     info = {'session_id': native_id, 'command': prefix + 'codex resume ' + native_id}
     launcher = Path(__file__).resolve().with_name('wa_codex.py')
@@ -530,6 +544,9 @@ def gemini_cli_resume(item):
     if not (native_sessions.HOME / '.gemini' / native_sessions.GEMINI_CLI_STORE / 'conversations' / (native_id + '.db')).is_file():
         return None
     cwd = item.get('cwd', str(ROOT))
+    if os.name == 'nt':
+        import windows_cli
+        return {'session_id': native_id, 'command': windows_cli.resume_command(cwd, binary, '--conversation', native_id)}
     return {'session_id': native_id,
             'command': 'cd -- ' + shlex.quote(cwd) + ' && ' + shlex.quote(binary) + ' --conversation ' + shlex.quote(native_id)}
 
@@ -1025,7 +1042,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
     elif provider == 'codex' and thread_id and (any(j.get('codex_local') for j in jobs)
             or (not busy and native_sessions.codex_thread_open(item.get('native_id')))):
         raise RuntimeError(CODEX_OPEN_ELSEWHERE)
-    if sys.platform == 'darwin' and thread_id and provider == 'claude':
+    if sys.platform in ('darwin', 'win32') and thread_id and provider == 'claude':
         import macos_sessions
         macos_sessions.check_claude(native_sessions.HOME, item.get('native_id') or thread_id)
     if busy and mode == 'immediate':
@@ -1493,7 +1510,7 @@ def execute(job):
     steer_calls = {}  # Codex turn/steer request id -> (message id, Event set once Codex has answered)
     try:
         # A local terminal may have opened after the last scan or while queued.
-        if sys.platform == 'darwin' and resume:
+        if sys.platform in ('darwin', 'win32') and resume:
             if provider == 'claude':
                 import macos_sessions
                 macos_sessions.check_claude(native_sessions.HOME, native_id)
@@ -1543,7 +1560,9 @@ def execute(job):
             if job['model'] != 'default':
                 command += ['--model', job['model']]
         process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, encoding='utf-8', bufsize=1, start_new_session=True)
+                                   stderr=subprocess.PIPE, text=True, encoding='utf-8', bufsize=1,
+                                   start_new_session=os.name != 'nt',
+                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         handle = {'process': process, 'interrupt': None, 'steer': None, 'answers': {}, 'turn_id': None if provider == 'codex' else job['id']}
         if provider != 'codex':
             job['current_turn_id'] = job['id']
@@ -2082,7 +2101,10 @@ def execute(job):
                     def command_timeout():
                         try:
                             if process.poll() is None and isinstance(process.pid, int) and process.pid > 1:
-                                os.killpg(process.pid, signal.SIGTERM)
+                                if os.name == 'nt':
+                                    process.terminate()
+                                else:
+                                    os.killpg(process.pid, signal.SIGTERM)
                         except (OSError, ProcessLookupError):
                             pass
                     command_timer = threading.Timer(20, command_timeout)

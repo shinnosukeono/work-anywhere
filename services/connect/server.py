@@ -61,7 +61,7 @@ def create(origin, state, demo=False, base_path=''):
     relay = Relay(auth)
     # Releases replace these files atomically. Read them on demand so updating
     # the UI or client installer never requires dropping live device sockets.
-    for name in ('workspace.html', 'index.html', 'install.sh'):
+    for name in ('workspace.html', 'index.html', 'install.sh', 'install.ps1'):
         (STATIC/name).stat()
 
     @web.middleware
@@ -136,6 +136,9 @@ def create(origin, state, demo=False, base_path=''):
         if pending:
             pending['command'] = (f"curl -fsS {public_url}/install.sh | bash -s -- --server {public_url} "
                                   f"--pair={pending['ticket']} --autostart")
+            pending['windows_command'] = (
+                f"& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -Uri '{public_url}/install.ps1'))) "
+                f"-Server '{public_url}' -Pair '{pending['ticket']}' -Autostart")
         return web.json_response(dict(devices=rows, pending=pending, now=int(time.time()), email=user['email']))
 
     async def devices(req):
@@ -171,8 +174,9 @@ def create(origin, state, demo=False, base_path=''):
 
     async def download(req):
         auth.limit(('download', req.remote), 60)
-        installer = await asyncio.to_thread((STATIC/'install.sh').read_bytes)
-        return web.Response(body=installer, content_type='text/plain')
+        name = 'install.ps1' if req.path.endswith('/install.ps1') else 'install.sh'
+        installer = await asyncio.to_thread((STATIC/name).read_bytes)
+        return web.Response(body=installer, content_type='text/plain', charset='utf-8')
 
     async def asset(req):
         return web.FileResponse(STATIC/req.match_info['name'])
@@ -186,7 +190,8 @@ def create(origin, state, demo=False, base_path=''):
     app.add_routes([
         web.get(base_path+'/', page), *(web.get(path, page) for path in auth_pages),
         web.get(base_path+'/d/{device:[a-f0-9]{24}}', page),
-        web.get(base_path+'/install.sh', download), web.get(base_path+'/manifest.webmanifest', manifest),
+        web.get(base_path+'/install.sh', download), web.get(base_path+'/install.ps1', download),
+        web.get(base_path+'/manifest.webmanifest', manifest),
         web.get(base_path+'/{name:connect\\.(js|css)}', asset),
         web.get(base_path+'/{name:storage\\.js}', asset),
         web.get(base_path+'/api/auth/session', session),

@@ -451,6 +451,7 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
     def test_paths_and_cookies_shared(self):
         self.check_static_update('index.html', '/connect/login')
         self.check_static_update('install.sh', '/connect/install.sh')
+        self.check_static_update('install.ps1', '/connect/install.ps1')
         self.req('/api/auth/session',status=404)
         self.req('/api/devices',status=404)
         self.req('/register',status=404)
@@ -478,7 +479,12 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         finally:
             conn.close()
         self.req(api+'devices/invite',{})
-        self.assertIn('--server '+self.origin+'/connect --pair=',self.req(api+'devices')['pending']['command'])
+        pending = self.req(api+'devices')['pending']
+        self.assertIn('--server '+self.origin+'/connect --pair=',pending['command'])
+        self.assertIn(self.origin+'/connect/install.ps1',pending['windows_command'])
+        self.assertIn(f"-Pair '{pending['ticket']}'",pending['windows_command'])
+        self.assertEqual(self.req('/connect/install.ps1'),(self.bundle/'static/install.ps1').read_bytes())
+        self.req('/install.ps1',status=404)
         conn,resp=self.open(api+'auth/logout',{})
         try:
             self.assertEqual(resp.status,200)

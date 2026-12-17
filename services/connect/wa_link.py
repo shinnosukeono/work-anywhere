@@ -52,12 +52,24 @@ def call(server, path, data=None, key=None):
         client.close()
 
 
+def read_credentials(path):
+    if (not path.is_file() or path.is_symlink()
+            or (sys.platform != 'win32' and path.stat().st_mode & 0o077)):
+        raise ValueError('缺少私有设备凭据，请在网站添加设备')
+    data = path.read_bytes()
+    if sys.platform == 'win32':
+        import windows_launch
+        data = windows_launch.protect(data, decrypt=True)
+    return json.loads(data)
+
+
 def configure(args, directory, settings, binaries, write):
     credentials = directory / 'device.json'
     if args.pair:
         endpoint(args.server)
         if credentials.exists():
-            raise ValueError('本机已有设备凭据，请先在原账号解绑并运行 ~/.local/bin/workanywhere-connect uninstall')
+            cmd = r'& "$env:LOCALAPPDATA\WorkAnywhereConnect\wa.cmd"' if sys.platform == 'win32' else '~/.local/bin/workanywhere-connect'
+            raise ValueError(f'本机已有设备凭据，请先在原账号解绑并运行 {cmd} uninstall')
         if not re.fullmatch(r'[A-Za-z0-9_-]{43}', args.pair):
             raise ValueError('绑定请求无效，请重新复制网站上的命令')
         info = call(args.server, '/link/claim', dict(ticket=args.pair, label=socket.gethostname()[:60],
@@ -70,14 +82,16 @@ def configure(args, directory, settings, binaries, write):
         while time.monotonic() < deadline:
             time.sleep(1.5)
             if call(args.server, '/link/approval', key=info['key']).get('approved') is True:
-                write(credentials, json.dumps(dict(server=args.server, key=info['key'])).encode())
+                data = json.dumps(dict(server=args.server, key=info['key'])).encode()
+                if sys.platform == 'win32':
+                    import windows_launch
+                    data = windows_launch.protect(data)
+                write(credentials, data)
                 print('设备绑定成功，正在连接工作台。', flush=True)
                 break
         else:
             raise ValueError('等待超时，请在网页重新添加设备')
-    if not credentials.is_file() or credentials.is_symlink() or credentials.stat().st_mode & 0o077:
-        raise ValueError('缺少私有设备凭据，请在网站添加设备')
-    settings['server'] = json.loads(credentials.read_text())['server']
+    settings['server'] = read_credentials(credentials)['server']
     endpoint(settings['server'])
 
 
@@ -90,6 +104,14 @@ def systemctl(*args):
 
 
 def service(enable, program):
+    if sys.platform == 'win32':
+        if enable:
+            import windows_launch
+            try:
+                windows_launch.update_login(program, True)
+            except (ValueError, OSError):
+                print('未能启用 Windows 登录自启，本次将在后台运行。')
+        return False
     if sys.platform == 'darwin':
         import mac_launch
         return mac_launch.start(enable, program)
@@ -120,7 +142,10 @@ def service(enable, program):
 
 
 def uninstall(directory):
-    if sys.platform == 'darwin':
+    if sys.platform == 'win32':
+        import windows_launch
+        windows_launch.update_login(directory/'connect.pyz', False)
+    elif sys.platform == 'darwin':
         import mac_launch
         mac_launch.remove()
     elif UNIT_FILE.is_file() and not UNIT_FILE.is_symlink() and UNIT_FILE.read_text().startswith(MARKER):
@@ -137,6 +162,10 @@ class Local(http.client.HTTPConnection):
         self.path = path
 
     def connect(self):
+        if callable(self.path):
+            self.sock = self.path()
+            self.sock.settimeout(self.timeout)
+            return
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.settimeout(self.timeout)
         with unix_address(self.path) as address:
@@ -146,13 +175,13 @@ class Local(http.client.HTTPConnection):
 class Link:
     def __init__(self, directory, settings, agents):
         self.path = directory / 'api.sock'
-        credentials = json.loads((directory / 'device.json').read_text())
+        credentials = read_credentials(directory / 'device.json')
         if credentials['server'] != settings['server']:
             raise ValueError('中转地址与绑定记录不一致')
         endpoint(credentials['server'])
         self.url = credentials['server'].replace('http', 'ws', 1) + '/link/socket'
         self.headers = {'Authorization': 'Bearer ' + credentials['key'], 'X-Agents': ','.join(agents)}
-        self.headers['X-WA-Platform'] = 'macOS' if sys.platform == 'darwin' else 'Linux'
+        self.headers['X-WA-Platform'] = {'win32': 'Windows', 'darwin': 'macOS'}.get(sys.platform, 'Linux')
         self.headers['X-WA-Version'] = CLIENT_VERSION
         self.status = '正在连接'
         self.stopped = threading.Event()

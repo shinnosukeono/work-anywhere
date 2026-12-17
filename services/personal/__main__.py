@@ -1,6 +1,5 @@
 """Work Anywhere personal edition. Single-user launcher, packaged as a zipapp."""
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -18,6 +17,12 @@ from personal_access import unix_address
 with zipfile.ZipFile(sys.argv[0]) as bundle:
     CONNECT = 'WORKANYWHERE_CONNECT' in bundle.namelist()
 MAC = sys.platform == 'darwin'
+WINDOWS = CONNECT and sys.platform == 'win32'
+if WINDOWS:
+    import windows_launch
+    import windows_cli
+else:
+    import fcntl
 if CONNECT:
     import wa_link
     if MAC:
@@ -28,14 +33,20 @@ if CONNECT:
 HOME = Path.home()
 DATA = HOME / '.local/share' / ('workanywhere-connect' if CONNECT else 'workanywhere-personal')
 PROGRAM = HOME / '.local/bin' / ('workanywhere-connect' if CONNECT else 'workanywhere')
+if WINDOWS:
+    DATA = windows_launch.directory()
+    PROGRAM = DATA / 'connect.pyz'
 CONFIG = DATA / 'settings.json'
 CONTROL = DATA / 'control.sock'
 LOG = DATA / 'service.log'
-CLI = '~/.local/bin/' + PROGRAM.name
+CLI = r'& "$env:LOCALAPPDATA\WorkAnywhereConnect\wa.cmd"' if WINDOWS else '~/.local/bin/' + PROGRAM.name
 NAMES = {'codex': 'Codex', 'claude': 'Claude Code', 'gemini': 'Gemini (agy)'}
 
 
 def agents():
+    if WINDOWS:
+        return {key: path for key, tool in [('codex','codex'), ('claude','claude'), ('gemini','agy')]
+                if (path := windows_cli.binary(tool, HOME))}
     import native_sessions
     binaries = {}
     try:
@@ -54,7 +65,7 @@ def agents():
 
 def check():
     binaries = agents()
-    system = 'macOS 试用版' if MAC else 'Linux'
+    system = 'Windows 试用版' if WINDOWS else 'macOS 试用版' if MAC else 'Linux'
     print(f'Work Anywhere  ·  {system}  ·  Python {sys.version.split()[0]}')
     for name in binaries:
         print(f'  {NAMES[name]}  {binaries[name]}')
@@ -69,7 +80,16 @@ def check():
     return binaries
 
 
+def acquire(lock, blocking=True):
+    if WINDOWS:
+        windows_launch.lock_file(lock, blocking)
+    else:
+        fcntl.flock(lock, fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def private_directory():
+    if WINDOWS:
+        return windows_launch.check_directory(DATA)
     DATA.mkdir(parents=True, mode=0o700, exist_ok=True)
     if DATA.is_symlink() or DATA.stat().st_uid != os.getuid() or DATA.stat().st_mode & 0o077:
         raise ValueError(f'请使用本人所有、权限为 700 的独立目录 {DATA}')
@@ -101,6 +121,11 @@ def installed():
 
 
 def request(operation):
+    if WINDOWS:
+        result = windows_launch.control_request(DATA, operation, atomic_write)
+        if result and 'error' in result:
+            raise ValueError(result['error'])
+        return result
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         conn.settimeout(5)
         try:
@@ -120,7 +145,7 @@ def configure(args):
     project = Path(args.project or saved.get('project') or Path.cwd()).expanduser().resolve()
     if not project.is_dir():
         raise ValueError(f'项目目录不存在，请通过 --project 指定已有目录。当前路径为 {project}')
-    if project == Path('/'):
+    if project == project.parent:
         raise ValueError('请在项目目录执行命令，或通过 --project 指定项目。')
     port = args.port if args.port is not None else saved.get('port', 19686)
     if not 1024 <= port <= 65535:
@@ -139,7 +164,7 @@ def configure(args):
 def serve():
     # A single owner for the catalog, including when two shells start at once.
     with (DATA / 'service.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        acquire(lock, blocking=False)
         settings = json.loads(CONFIG.read_text())
         binaries = agents()
         if not binaries:
@@ -157,6 +182,8 @@ def serve():
         os.environ['WORKANYWHERE_CONFIG'] = str(runtime)
         import personal_web
         link = wa_link.Link(DATA, settings, list(binaries)) if CONNECT else None
+        if WINDOWS:
+            return personal_web.serve_windows(settings, link, atomic_write)
         personal_web.serve(settings, CONTROL, link)
 
 
@@ -190,11 +217,13 @@ def start(args):
         raise ValueError(f'已安装客户端，请先运行 {CLI} stop 并确认旧设备已解绑。')
     if args.command == 'install' and Path(sys.argv[0]) != PROGRAM:
         payload = Path(sys.argv[0]).read_bytes()
-        executable = (f'#!{sys.executable} -I\n').encode() + payload
+        executable = payload if WINDOWS else (f'#!{sys.executable} -I\n').encode() + payload
         if not installed() or PROGRAM.read_bytes() != executable:
             if current:
                 raise ValueError(f'更新前请先运行 {CLI} stop，再重新安装。')
             PROGRAM.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if WINDOWS:
+                windows_launch.install_wrapper(DATA, atomic_write)
             atomic_write(PROGRAM, executable, 0o700)
             print('已安装  ' + CLI)
     if CONNECT:
@@ -202,7 +231,9 @@ def start(args):
     if current:
         if settings != json.loads(CONFIG.read_text()):
             raise ValueError(f'更改配置前请运行 {CLI} stop，然后重新执行此命令。')
-        return show(current if args.no_start else request('login'))
+        if WINDOWS and args.autostart:
+            wa_link.service(True, PROGRAM)
+        return show(current if CONNECT or args.no_start else request('login'))
     atomic_write(CONFIG, json.dumps(settings, ensure_ascii=False, indent=2).encode())
     if args.no_start:
         print(f'配置已保存。运行 {CLI} start 启动。')
@@ -211,8 +242,10 @@ def start(args):
     proc = None
     if not managed:
         with LOG.open('wb') as log:
-            proc = subprocess.Popen([sys.executable, '-I', str(PROGRAM), '_serve'], cwd=DATA,
-                                    stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            options = (dict(creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
+                       if WINDOWS else dict(start_new_session=True))
+            proc = subprocess.Popen([sys.executable, '-I', '-X', 'utf8', str(PROGRAM), '_serve'], cwd=DATA,
+                                    stdin=subprocess.DEVNULL, stdout=log, stderr=log, **options)
     for _ in range(300):
         if proc and proc.poll() is not None:
             detail = LOG.read_text(errors='replace').splitlines()
@@ -246,7 +279,9 @@ def main():
         parser.add_argument('--origin', help='已配置的私有 HTTPS 反向代理地址，传空字符串可恢复本机访问')
     parser.add_argument('--no-start', action='store_true', help='仅安装或配置，暂不启动')
     args = parser.parse_args()
-    if os.geteuid() == 0:
+    if WINDOWS and args.command == '_serve' and sys.stderr is None:
+        sys.stdout = sys.stderr = LOG.open('w', encoding='utf-8', buffering=1)
+    if not WINDOWS and os.geteuid() == 0:
         raise ValueError('请使用运行 Agent 的普通账号，勿使用 root 或 sudo。')
     if args.command == 'doctor':
         check()
@@ -256,19 +291,25 @@ def main():
     if args.command == '_serve':
         return serve()
     with (DATA / 'command.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        acquire(lock)
         if args.command in ('start', 'install'):
             return start(args)
         if args.command in ('status', 'login'):
             return show(request(args.command))
         if request('stop'):
             with (DATA / 'service.lock').open('a') as service_lock:
-                fcntl.flock(service_lock, fcntl.LOCK_EX)
+                acquire(service_lock)
         print('Work Anywhere 已停止，登录链接与浏览器会话已失效。')
         if args.command == 'uninstall' and installed():
             if CONNECT:
                 wa_link.uninstall(DATA)
-            PROGRAM.unlink()
+            if WINDOWS:
+                windows_launch.remove_program(PROGRAM)
+                wrapper = DATA / windows_launch.LAUNCHER
+                if wrapper.is_file() and wrapper.read_bytes() == windows_launch.WRAPPER:
+                    wrapper.unlink()
+            else:
+                PROGRAM.unlink()
             print(f'已移除程序。保留原项目、Agent 会话和个人数据目录 {DATA}。')
 
 

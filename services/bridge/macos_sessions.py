@@ -1,8 +1,9 @@
-"""Identify external Claude sessions on macOS without Linux /proc or command arguments."""
+"""Check the Claude session registry on macOS and Windows without reading process arguments."""
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 
 def processes():
@@ -25,7 +26,11 @@ def claude_sessions(home):
     """
     active = {}
     try:
-        rows = processes()
+        if sys.platform == 'win32':
+            import windows_cli
+            rows = windows_cli.processes()
+        else:
+            rows = processes()
         unknown = {pid for pid, (parent, exe) in rows.items()
                    if parent != os.getpid() and exe in ('claude', 'claude-code')}
         registry = home / '.claude/sessions'
@@ -55,4 +60,4 @@ def claude_sessions(home):
 def check_claude(home, sid):
     active, uncertain = claude_sessions(home)
     if uncertain or sid in active:
-        raise RuntimeError('Mac 上的 Claude Code 仍在使用会话或无法确认状态，请退出原终端会话后重试。')
+        raise RuntimeError('本机 Claude Code 仍在使用会话或无法确认状态，请退出原终端会话后重试。')

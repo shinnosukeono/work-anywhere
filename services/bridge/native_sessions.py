@@ -840,7 +840,7 @@ def local_claude_sessions():
     """Sessions open on this computer, from Claude Code's own registry (~/.claude/sessions/<pid>.json): session id ->
     whether it says it is busy. Only live processes count, and not this bridge's own `claude -p` runs (its children).
     None when this Claude Code keeps no registry."""
-    if sys.platform == 'darwin':
+    if sys.platform in ('darwin', 'win32'):
         import macos_sessions
         active, uncertain = macos_sessions.claude_sessions(HOME)
         return None if uncertain else active
@@ -1686,6 +1686,12 @@ def _extension_binary(path):
 
 def codex_binary():
     """Find the standalone CLI even for bridge services with a minimal PATH."""
+    if sys.platform == 'win32':
+        from windows_cli import binary
+        result = binary('codex', HOME)
+        if result:
+            return result
+        raise codex_native.CodexRpcError('请在当前 Windows 账号安装独立的 Codex CLI。')
     for folder in [*os.get_exec_path(), HOME / '.local/bin']:
         candidate = Path(folder) / 'codex'
         if not candidate.is_absolute() or not candidate.is_file() or not os.access(candidate, os.X_OK):

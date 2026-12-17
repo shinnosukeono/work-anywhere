@@ -1,16 +1,45 @@
 # Work Anywhere 自助接入版
 
-客户在自己的电脑或服务器上运行 Agent。网站负责账号、设备授权和请求中转。安装命令自动识别 Linux、运行 Linux CLI 的 WSL 和 macOS（试用）。需要普通账号、Bash、curl、Python 3.10+，包含 sqlite3、ssl 和 zlib。WSL 内只能直接发现该 Linux 用户的会话。原生 Windows 暂不支持这套安装流程。
+客户在自己的电脑或服务器上运行 Agent。网站负责账号、设备授权和请求中转。在「添加设备」里按 Agent 实际运行的位置选命令。Windows 原生版（试用）使用普通 PowerShell。Linux、WSL 和 macOS（试用）使用 Bash，需要 curl 和 Python 3.10+，包含 sqlite3、ssl 和 zlib。WSL 内只能直接发现该 Linux 用户的会话。通过 SSH 使用服务器上的 Agent 时，请在服务器里执行命令。
 
 ## 给客户的操作步骤
 
 1. 在 Work Anywhere 自助接入站点选择「创建账户」，或直接打开该站点的 `/register`。填写邮箱并设置至少 10 个字符的密码。如果页面显示「发送验证码」，请先获取邮件中的 10 位验证码，10 分钟内有效，60 秒后可以重发。点击「创建账户」后会自动登录，在「我的设备」选择「添加设备」。
-2. 在运行 Claude Code 或 Codex CLI 的电脑上，用已登录工具的同一系统账号进入常用项目目录，执行网站生成的命令。Linux 和 WSL 也支持 Antigravity CLI。无需 sudo、SSH 密钥或开放入站端口。检查下载域名和 `--server` 均属于刚才登录的网站。
+2. 在运行 Claude Code 或 Codex CLI 的电脑上，用已登录工具的同一系统账号进入常用项目目录，执行网站生成的命令。Windows、Linux 和 WSL 也支持 Antigravity CLI（agy）。无需 sudo、SSH 密钥或开放入站端口。检查下载域名和 `--server` 均属于刚才登录的网站。
 3. 终端会显示六位设备绑定码。核对网页上的主机名和检测到的工具，在自己的网页输入这六位数字，点击「确认绑定」。无需扫码。绑定码不要发给别人。
 4. 等终端提示已绑定，网页设备状态变成在线后点击「打开工作台」。在手机上登录同一账号也可以直接打开。设备需保持运行和联网。
 5. 首次测试优先打开一条已结束的会话。原终端仍占用会话时，请先完成和退出原会话。发送新消息会使用客户已有的模型账号、权限和额度。
 
-每次点击「添加设备」会生成一个独立请求。每个账号同一时间保留一个待绑定请求，10 分钟内有效。命令里的 `--pair` 只是请求编号，不能代替登录凭据或控制设备。一个请求只接受一次设备申领，连续输错五次确认码后作废。若命令已被别人执行、设备信息不符或安装中断，请取消并重新添加。
+每次点击「添加设备」会生成一个独立请求。每个账号同一时间保留一个待绑定请求，10 分钟内有效。命令里的 `--pair` 或 `-Pair` 只是请求编号，不能代替登录凭据或控制设备。一个请求只接受一次设备申领，连续输错五次确认码后作废。若命令已被别人执行、设备信息不符或安装中断，请取消并重新添加。
+
+### Windows 原生 CLI（试用）
+
+1. 使用平时运行 Agent 的 Windows 账号，在项目目录打开普通 PowerShell 5.1 或更新版本。不要使用管理员窗口。确认 `claude --version`、`codex --version` 或 `agy --version` 至少有一条可用，并在终端完成对应 CLI 的登录。
+2. 在「添加设备」选择「Windows」，复制整条命令到 PowerShell。手机上添加电脑时也可以手动切换系统。安装器通过 [Python 官方下载](https://www.python.org/downloads/release/python-31317/) 获取约 11 MB 的 x64 或 ARM64 嵌入包并核验 SHA-256。无需额外安装 Python，安装器不会改系统 PATH。网络需要能访问网站和 www.python.org。
+3. 在网页核对设备和工具，输入 PowerShell 显示的六位绑定码。默认尝试用当前用户的登录启动项后台运行，去掉 `-Autostart` 可跳过。电脑需要保持开机、登录、联网且未睡眠。网络恢复后客户端会自动重连。
+4. 首次在测试项目中打开一条已退出的 CLI 会话，先发送只读请求，确认原会话只增加一轮。Claude Code 和 Codex 会检查原会话占用。Antigravity 沿用现有 agy 完全放权模式，请仅发送可信任务。Windows 原生、WSL、IDE 和桌面应用的会话不能假定通用。
+
+在 PowerShell 中管理本机客户端，每次选择需要的操作。
+
+```powershell
+$wa = "$env:LOCALAPPDATA\WorkAnywhereConnect\wa.cmd"
+& $wa doctor
+& $wa status
+& $wa stop
+& $wa start
+& $wa uninstall
+```
+
+- 只查找独立 CLI 的可执行文件及受支持的 npm 包内原生程序。若只有脚本包装器、扩展或别名，`doctor` 可能找不到工具。请安装官方原生 CLI，重开终端后重试。
+- 配置、会话索引和日志位于 `%LOCALAPPDATA%\WorkAnywhereConnect`。设备凭据还会用当前 Windows 账号的 DPAPI 加密。登录启动项只存程序启动命令。请勿共享该设备目录或绑定码。
+- 更新客户端时先等任务完成，运行 `& $wa stop`，再执行下方命令。使用自建站点时请替换站点地址。不要重复绑定已经授权的设备。
+
+```powershell
+$site = 'https://996.oridock.com/connect'
+& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -Uri "$site/install.ps1"))) -Server $site -Autostart
+```
+
+- 结束使用时，先在网页解绑，再运行 `& $wa uninstall`。这会移除本客户端程序、受管登录项和设备凭据，保留私有 Python 环境、会话索引和个人数据。重新安装前可继续使用原 CLI。
 
 ### Mac mini 和其他 Mac（试用）
 
@@ -21,7 +50,7 @@
 - 原终端仍在使用目标会话时先退出原会话。Claude 进程无法对应到具体会话时，客户端会保守地暂停接续。Codex 使用本地写锁和原生接口，Mac 版不向运行中的终端投递排队消息。
 - 首次验收请在手机发送一次只读任务，确认原 CLI 会话只增加一轮，测试下载、断网重连和登录自启。若终端可用而后台服务不可用，检查登录项、CLI 登录状态和项目目录的访问权限，不需要上传任何密钥。
 
-### 客户机管理
+### Linux、WSL 和 macOS 客户机管理
 
 ```bash
 ~/.local/bin/workanywhere-connect status
@@ -56,6 +85,7 @@ python3.11 -m venv .venv-connect
 .venv-connect/bin/python -m pip install -r services/connect/requirements.txt
 .venv-connect/bin/python scripts/build_connect.py
 .venv-connect/bin/python scripts/test_connect.py -v
+.venv-connect/bin/python scripts/test_connect_windows.py -v
 .venv-connect/bin/python dist/workanywhere-connect/server.py --demo
 ```
 

@@ -78,7 +78,7 @@ class Relay:
         old, peer = self.peers.get(device), Peer(ws)
         platform = req.headers.get('X-WA-Platform')
         version = req.headers.get('X-WA-Version', '')
-        peer.platform = platform if platform in ('Linux', 'macOS') else ''
+        peer.platform = platform if platform in ('Linux', 'macOS', 'Windows') else ''
         peer.version = version if re.fullmatch(r'[0-9]{4}(?:[.][0-9]{1,3}){3}', version) else ''
         self.peers[device] = peer
         self.auth.db.touch(device, agents)

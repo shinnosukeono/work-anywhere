@@ -169,29 +169,33 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
                 self.access.writers -= 1
 
 
+def control_action(op, access, link):
+    with bridge.LOCK:
+        if op == b'stop':
+            with access.lock:
+                if access.writers or any(j['status'] in ('running', 'waiting') for j in bridge.STATE['jobs'].values()):
+                    result = {'error': '还有执行中或排队中的任务，请在网页确认已完成或停止后再试。'}
+                else:
+                    access.stopping = True
+                    result = {'ok': True}
+        else:
+            projects = [p for p in bridge.catalog().values() if p['provider'] in bridge.ENABLED]
+            result = dict(access.settings, origin=access.origin, projects=len({p['root'] for p in projects}),
+                          threads=sum(t['provider'] in bridge.ENABLED for t in bridge.STATE['threads'].values()))
+            if link:
+                result['connection'] = link.status
+            elif op == b'login':
+                result['url'] = access.issue()
+    return result
+
+
 class Control(socketserver.StreamRequestHandler):
     """Only the installing Unix user can request a new login link or stop the process."""
     timeout = 3
 
     def handle(self):
         op = self.rfile.readline(32).strip()
-        access = self.server.access
-        with bridge.LOCK:
-            if op == b'stop':
-                with access.lock:
-                    if access.writers or any(j['status'] in ('running', 'waiting') for j in bridge.STATE['jobs'].values()):
-                        result = {'error': '还有执行中或排队中的任务，请在网页确认已完成或停止后再试。'}
-                    else:
-                        access.stopping = True
-                        result = {'ok': True}
-            else:
-                projects = [p for p in bridge.catalog().values() if p['provider'] in bridge.ENABLED]
-                result = dict(access.settings, origin=access.origin, projects=len({p['root'] for p in projects}),
-                              threads=sum(t['provider'] in bridge.ENABLED for t in bridge.STATE['threads'].values()))
-                if self.server.link:
-                    result['connection'] = self.server.link.status
-                elif op == b'login':
-                    result['url'] = access.issue()
+        result = control_action(op, self.server.access, self.server.link)
         self.wfile.write(json.dumps(result).encode() + b'\n')
 
 
@@ -225,3 +229,30 @@ def serve(settings, socket_path, link=None):
                     link.close()
                     link.path.unlink(missing_ok=True)
                 http.shutdown()
+
+def serve_windows(settings, link, write):
+    """One connected socket pair per request, no persistent listener on the PC."""
+    import socket
+    import windows_launch
+    bridge.native_sessions.CONFIGURED_PROJECT_ROOTS = [settings['project']]
+    Web.access = access = Access(settings)
+    Web.allowed_sidebar_origin = access.origin
+
+    def connection():
+        client, peer = socket.socketpair()
+
+        def dispatch():
+            with peer:
+                Web(peer, ('127.0.0.1', 0), None)
+
+        threading.Thread(target=dispatch, daemon=True).start()
+        return client
+
+    link.path = connection
+    bridge.start_workers()
+    threading.Thread(target=link.run, args=(access,), daemon=True).start()
+    try:
+        windows_launch.serve_control(DATA, access, lambda op: control_action(op, access, link), write)
+    finally:
+        ARCHIVE.close()
+        link.close()

@@ -133,3 +133,8 @@ code{width:100%;font-size:13px}
 .task-link{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;margin:0 0 14px;padding:0 16px;border-radius:12px;background:#e9f0ff;color:var(--blue);font-weight:620}
 .task-link span{font-size:13px;font-weight:450}
 .task-link:hover{background:#dfeaff}
+.install-platform{display:inline-flex;gap:3px;padding:4px;max-width:100%;border-radius:12px;background:#edf2fa;margin-bottom:14px}
+.install-platform button{min-height:38px;font-size:14px;padding:0 14px;color:var(--muted);border-radius:9px}
+.install-platform [aria-pressed=true]{color:var(--blue);background:white;box-shadow:0 1px 4px #1427451f}
+.command code{min-width:0;white-space:pre-wrap;word-break:break-word}
+@media(max-width:420px){.install-platform{display:flex}.install-platform button{flex:auto;padding:0 6px;font-size:13px;white-space:normal}}

@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from workspace_routes import allowed_route
 
-CLIENT_VERSION = '2026.12.17.2'
+CLIENT_VERSION = '2026.12.17.3'
 MAX_BODY = 32 * 1024 * 1024
 MAX_FRAME = MAX_BODY + 16384
 EVENTS = '/api/codex/events'

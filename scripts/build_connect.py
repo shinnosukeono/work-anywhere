@@ -1,5 +1,6 @@
 """Build the VPS application and the customer-only self-contained installer."""
 import argparse
+import base64
 import gzip
 import hashlib
 import io
@@ -14,11 +15,11 @@ import build_installer as base
 SOURCE = base.ROOT / 'services/connect'
 
 
-def client():
+def dependencies():
     ws = distribution('websockets')
     if ws.version != '15.0.1':
         raise ValueError('请使用 services/connect/requirements.txt 创建构建环境')
-    extra = {n: (SOURCE/n).read_bytes() for n in ('wa_link.py', 'wire.py', 'mac_launch.py')}
+    extra = {n: (SOURCE/n).read_bytes() for n in ('wa_link.py', 'wire.py', 'mac_launch.py', 'windows_launch.py')}
     for entry in ws.files:
         if str(entry).startswith('websockets/') and entry.suffix == '.py':
             extra[str(entry)] = entry.read_binary()
@@ -26,7 +27,18 @@ def client():
             extra['websockets/LICENSE'] = entry.read_binary()
     if 'websockets/LICENSE' not in extra:
         raise ValueError('missing websockets license')
-    return base.build(extra)
+    return extra
+
+
+def client():
+    return base.build(dependencies())
+
+
+def windows_installer(extra):
+    payload = base.archive(extra)
+    template = (SOURCE/'install.ps1').read_bytes()
+    return template.replace(b'__PAYLOAD__', base64.encodebytes(payload).strip()).replace(
+        b'__SHA256__', hashlib.sha256(payload).hexdigest().encode())
 
 
 def workbench():
@@ -62,14 +74,16 @@ def workbench():
 
 
 def build(output):
-    installer = client()
+    extra = dependencies()
+    installer = base.build(extra)
     html = workbench()
     files = []
     for module in ('server.py', 'auth.py', 'store.py', 'relay.py', 'wire.py', 'requirements.txt',
                    'static/index.html', 'static/connect.js', 'static/connect.css', 'static/storage.js'):
         files.append((module, (SOURCE/module).read_bytes()))
     files.extend([('workspace_routes.py', (base.PERSONAL/'workspace_routes.py').read_bytes()),
-                  ('static/workspace.html', html.encode()), ('static/install.sh', installer)])
+                  ('static/workspace.html', html.encode()), ('static/install.sh', installer),
+                  ('static/install.ps1', windows_installer(extra))])
     files.extend(('static/'+k, data) for k, data in base.assets().items())
     files.extend((name, (SOURCE/name).read_bytes()) for name in (
         'connect.service', 'nginx.conf', 'site.nginx.example', 'connect-996.nginx'))
