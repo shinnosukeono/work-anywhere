@@ -543,10 +543,51 @@ def can_queue_codex(item, jobs):
                 and codex_session_id(item) and item.get('native_path') and all(j.get('codex_local') for j in jobs))
 
 
-def snapshot():
+def task_details(item, jobs, pending, latest, last_message):
+    """Read existing receipts only. Never start/resume a turn or scan transcript files here."""
+    result = {}
+    if pending:
+        first = min(pending, key=lambda a: a.get('created_at', 0))
+        result['approval_since'] = first.get('created_at')
+        result['approval_title'] = (first.get('title') or '')[:140]
+    for job in jobs:
+        if job.get('codex_local_state') in ('checking', 'sending', 'queued'):
+            result['delivery'] = job['codex_local_state']
+        if job['status'] == 'waiting' or job.get('codex_local_state') == 'queued':
+            stamp = job.get('created_at')
+            if stamp:
+                result['queued_at'] = min(stamp, result.get('queued_at', stamp))
+        elif job.get('started_at') and not job.get('codex_local'):
+            result['started_at'] = job['started_at']
+    if jobs or item.get('external_active'):
+        return result
+
+    # An external terminal can add another turn to this thread after the web job.
+    # Match the actual receipt, never borrow its answer for a later message.
+    tail = (item.get('messages') or [None])[-1] or {}
+    phase = {'turn_completed': 'completed', 'turn_failed': 'failed', 'turn_interrupted': 'cancelled'}
+    ended = tail.get('completed_at') or 0
+    if (tail.get('role') == 'system' and tail.get('phase') in phase and ended
+            and ended >= last_message and (not latest or tail.get('id') == latest['id'] + ':end')):
+        result.update(outcome=phase[tail['phase']], ended_at=ended)
+        if latest and latest.get('started_at'):
+            result['started_at'] = latest['started_at']
+        reply = (latest or {}).get('reply_snapshot') or {}
+        if result['outcome'] == 'completed' and reply.get('role') == 'assistant' and ended >= time.time() - 86400:
+            result['reply'] = ' '.join((reply.get('text') or '')[:360].split())[:180]
+    elif latest and latest.get('codex_local') and latest.get('ended_at', 0) >= last_message > 0:
+        if latest.get('status') in ('completed', 'failed', 'cancelled') and latest.get('error') != CODEX_RECEIPT_UNKNOWN:
+            result.update(outcome=latest['status'], ended_at=latest['ended_at'])
+    return result
+
+
+def snapshot(*, tasks=False):
     projects, aliases = project_index()
     jobs_by_thread = {}
+    latest_by_thread = {}
     for j in STATE['jobs'].values():
+        if tasks and j.get('created_at', 0) >= latest_by_thread.get(j['thread_id'], {}).get('created_at', 0):
+            latest_by_thread[j['thread_id']] = j
         if j['status'] in ('running', 'waiting'):
             jobs_by_thread.setdefault(j['thread_id'], []).append(j)
     shared_settings = MULTI and codex_shared.available()
@@ -612,6 +653,10 @@ def snapshot():
         if pending:
             thread['approvals_pending'] = len(pending)  # the turn waits for the user to allow or deny something
             thread['approval_at'] = max(a.get('created_at', 0) for a in pending)  # the newest, for phone notifications
+        if tasks:
+            details = task_details(item, jobs, pending, latest_by_thread.get(item['id']), last_message)
+            if details:
+                thread['task'] = details
         projects[project_id(provider, aliases.get(cwd, cwd))]['threads'].append(thread)
     for project in projects.values():
         project['threads'].sort(key=lambda t: t['updated_at'], reverse=True)
@@ -1396,6 +1441,8 @@ def poll_codex_local_jobs(recheck_uncertain=False):
                     job.update(status='failed', error='本地 Codex 执行失败，请在原窗口查看详情')
                 elif state == 'interrupted':
                     job.update(status='cancelled', cancel_requested=True)
+            if job['status'] in ('completed', 'failed', 'cancelled'):
+                job['ended_at'] = time.time()
             save({'projects': True, 'history': True, 'jobs': True}, thread_ids={job['thread_id']})
 
 
@@ -3364,9 +3411,14 @@ class Handler(BaseHTTPRequestHandler):
         if CODEX_ACCOUNT is not None and url.path == '/models':
             native_sessions.refresh_codex_models()
         data = None
+        task_ids = {}
         with LOCK:
             if url.path == '/projects':
-                data = snapshot()
+                tasks = parse_qs(url.query).get('tasks') == ['1']
+                data = snapshot(tasks=tasks)
+                if tasks and MULTI:
+                    task_ids = {t['id']: t.get('native_id') for t in STATE['threads'].values()
+                                if t.get('provider') == 'codex' and t.get('native_id')}
             elif url.path == '/models':
                 data = {'models': model_catalog()}
             elif url.path == '/usage':
@@ -3386,6 +3438,8 @@ class Handler(BaseHTTPRequestHandler):
                 if job.get('attachment_schema'):
                     data.pop('image_paths',None);data['input_text']=user_text(job)
                     data['steers']=[{key:value for key,value in record.items() if key not in ('image_paths','text')}|{'text':user_text(record)} for record in job.get('steers',[])]
+        if task_ids:
+            data = codex_native.with_task_times(data, task_ids, native_sessions.HOME / '.codex')
         if data is not None:
             return self.send_json(200, data)
         return self.send_json(404, {'error': 'Not found'})

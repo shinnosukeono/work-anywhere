@@ -165,6 +165,10 @@ async function refresh(){
   if(request!==revision)return;
   $('emailLabel').textContent=data.email;
   const list=data.devices;
+  const target=list.find(d=>d.online)||list[0];
+  $('openTasks').hidden=!target;
+  if(target)$('openTasks').href=basePath+'/d/'+target.id+'#tasks';
+  else $('openTasks').removeAttribute('href');
   if(connected && list.some(d=>d.id===connected&&d.online)){
     connected='';
     notify('设备已上线，可以打开工作台。',true);

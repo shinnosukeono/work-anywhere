@@ -13,6 +13,32 @@ from goal_control import GoalControl, revision
 
 
 class GoalUsageTests(unittest.TestCase):
+    def test_native_task_times_follow_latest_turn_and_preserve_cached_catalog(self):
+        import codex_native
+        import sqlite3
+        import time
+        from contextlib import closing
+        now = int(time.time())
+        with tempfile.TemporaryDirectory() as temp:
+            db = Path(temp) / 'thread_history_1.sqlite'
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.execute('CREATE TABLE thread_turns(thread_id,status,started_at,completed_at,rollout_ordinal)')
+                conn.executemany('INSERT INTO thread_turns VALUES (?,?,?,?,?)', [
+                    ('one', 'completed', now-85, now-80, 1),
+                    ('one', 'inProgress', now-50, None, 2),
+                    ('two', 'interrupted', (now-30)*1000, (now-1)*1000, 1)])
+            threads = [
+                {'id': 'web', 'status': {'type': 'active'}},
+                {'id': 'end', 'updated_at': now}, {'id': 'later', 'last_message_at': now},
+                {'id': 'other', 'updated_at': now}, {'id': 'same', 'updated_at': now, 'provider': 'claude'}]
+            catalog = {'projects': [{'provider': 'codex', 'threads': threads}]}
+            result = codex_native.with_task_times(catalog, {'web': 'one', 'end': 'two', 'later': 'two', 'same': 'two'}, temp)
+            self.assertTrue(all('task' not in row for row in threads))
+            data = result['projects'][0]['threads']
+            self.assertEqual(data[0]['task'], {'started_at': now-50})
+            self.assertEqual(data[1]['task'], {'started_at': now-30, 'ended_at': now-1, 'outcome': 'cancelled'})
+            self.assertTrue(all('task' not in row for row in data[2:]))
+
     def test_missing_native_usage_is_unknown_not_zero(self):
         import codex_native
         for fields in ({}, {'tokens_used': None}, {'tokensUsed': None}):

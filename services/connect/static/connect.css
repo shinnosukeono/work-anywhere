@@ -130,3 +130,6 @@ code{width:100%;font-size:13px}
 #getCode{padding-inline:9px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none}}
+.task-link{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;margin:0 0 14px;padding:0 16px;border-radius:12px;background:#e9f0ff;color:var(--blue);font-weight:620}
+.task-link span{font-size:13px;font-weight:450}
+.task-link:hover{background:#dfeaff}

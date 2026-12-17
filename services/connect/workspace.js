@@ -1,3 +1,4 @@
+  const connectWorkspace={base:'__WA_BASE__',id:'__WA_DEVICE_ID__'};
   // Keep projects, drafts and selections separate across devices sharing this site.
   function deviceStorage(storage){
     const prefix='wa:__WA_DEVICE_ID__:';

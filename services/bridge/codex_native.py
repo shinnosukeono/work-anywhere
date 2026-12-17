@@ -139,6 +139,50 @@ def normalize_goal(raw: dict | None) -> dict | None:
     }
 
 
+def with_task_times(catalog, identities, codex_home=None):
+    """Add native timings to an opt-in catalog, leaving the normal workspace snapshot untouched."""
+    db = Path(codex_home or os.environ.get('CODEX_HOME') or Path.home() / '.codex') / 'thread_history_1.sqlite'
+    if not identities or not db.is_file():
+        return catalog
+
+    def seconds(value):
+        if not isinstance(value, (float, int)) or value <= 0:
+            return 0
+        return value / 1000 if value > 1e12 else value
+
+    def enrich(thread, conn):
+        native_id = identities.get(thread['id'])
+        if not native_id or thread.get('task') or thread.get('runtime_phase') == 'waiting':
+            return thread
+        active = (thread.get('status') or {}).get('type') == 'active'
+        message = seconds(thread.get('last_message_at'))
+        if not active and max(message, seconds(thread.get('updated_at'))) < cutoff:
+            return thread
+        row = conn.execute('SELECT status,started_at,completed_at FROM thread_turns '
+                           'WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1', (native_id,)).fetchone()
+        if not row:
+            return thread
+        status, start, end = row
+        start, end = seconds(start), seconds(end)
+        if active and status == 'inProgress' and start and not end:
+            return {**thread, 'task': {'started_at': start}}
+        if not active and end >= max(message, cutoff) and status in ('completed', 'failed', 'interrupted'):
+            return {**thread, 'task': {'started_at': start, 'ended_at': end,
+                                      'outcome': 'cancelled' if status == 'interrupted' else status}}
+        return thread
+
+    cutoff = time.time() - 86400
+    try:
+        with closing(sqlite3.connect(db.resolve().as_uri() + '?mode=ro', uri=True, timeout=0.5)) as conn:
+            conn.execute('BEGIN')
+            return {**catalog, 'projects': [
+                {**p, 'threads': [enrich(t, conn) if (t.get('provider') or p.get('provider')) == 'codex' else t
+                                  for t in p.get('threads', [])]} for p in catalog['projects']]}
+    except (OSError, sqlite3.Error):
+        # Older stores may lack turn timestamps. Never infer a result from idle or elapsed time.
+        return catalog
+
+
 def read_goals_sqlite(codex_home: Path | None = None) -> dict[str, dict]:
     home = codex_home or Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
     db = home / "goals_1.sqlite"

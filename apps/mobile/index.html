@@ -386,6 +386,67 @@
     .markdown th:last-child,.markdown td:last-child{border-right:0}
     .markdown tbody tr:nth-child(even){background:var(--table-stripe)}
     #activityDialog{position:fixed;inset:84px 0 auto 0;margin:0 auto;width:min(380px,calc(100vw - 24px));max-height:70dvh;padding:16px;overflow:auto;border-radius:24px}
+/* Task list shares the recent-session dialog and theme. */
+#taskCenterButton,.activity-tab,#taskRefresh,.tc-preview{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;
+  padding:0 6px;border:0;background:transparent;color:var(--muted);font-weight:550;box-shadow:none
+}
+#taskCenterButton{flex:none;padding-inline:0 6px;color:var(--accent);font-size:13px}
+#taskCenterButton svg,#taskRefresh svg,.tc-symbol svg{width:18px;height:18px;flex:none}
+#activityDialog .activity-dialog-head{gap:6px}
+#activityDialog #activityTitle{display:flex}
+#activityDialog .activity-tab{position:relative;padding:0 7px;border-radius:0;font-size:15px}
+#activityDialog .activity-tab[aria-pressed=true]{color:var(--ink);font-weight:680}
+#activityDialog .activity-tab[aria-pressed=true]::after{content:"";position:absolute;inset:auto 6px 0;height:2px;background:var(--accent);border-radius:2px}
+#taskCount{font-size:11px;line-height:18px;min-width:18px;padding:0 4px;background:var(--accent);color:var(--on-accent);border-radius:6px}
+#activityClose{margin-left:auto}
+#taskRefresh{margin-left:auto;width:40px;padding:0}
+#taskRefresh:not([hidden])+#activityClose{margin-left:0}
+#taskRefresh:disabled{opacity:.55}
+#activityDialog [hidden]{display:none!important}
+#activityDialog.show-tasks{inset:min(8dvh,68px) 0 auto;width:min(534px,calc(100vw - 20px));max-height:84dvh;
+  padding:0;overflow:hidden;display:flex;flex-direction:column;border-radius:21px;background:var(--card)}
+#activityDialog.show-tasks:not([open]){display:none}
+#activityDialog.show-tasks .activity-dialog-head{margin:0;padding:10px 14px 2px;flex:none}
+#taskTools{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 18px 6px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+#taskFilter{max-width:48%;min-width:0;width:auto;min-height:40px;padding:0 3px;font-size:13px;color:var(--accent);background:var(--card);border:0;text-overflow:ellipsis;font-weight:550}
+#taskItems{padding:0 16px 14px;overflow:auto;overscroll-behavior:contain;min-height:96px}
+.tc-state{padding:10px 3px 0;color:var(--muted);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.tc-state.warn{color:var(--warn)}
+.tc-group h3{display:flex;align-items:baseline;gap:6px;padding:0 3px;margin:18px 0 6px;color:var(--ink);font-size:15px;font-weight:660}
+.tc-group h3 small,.tc-group h3 em{font-size:12px;font-style:normal;font-weight:450;color:var(--muted)}
+.tc-group h3 em{margin-left:auto}
+.tc-group[data-kind=attention] h3{color:var(--warn)}
+.tc-row{display:flex;flex-direction:column;align-items:stretch}
+.tc-row+.tc-row{border-top:1px solid var(--line)}
+#taskItems .tc-open{background:transparent;border:0;box-shadow:none;border-radius:10px;display:flex;
+  align-items:flex-start;gap:10px;text-align:left;padding:12px 4px;width:100%;min-height:54px;color:var(--ink);white-space:normal}
+@media(hover:hover){#taskItems .tc-open:hover,#taskRefresh:hover,#taskCenterButton:hover,.tc-preview:hover{background:var(--surface-hover)}}
+.tc-symbol{flex:none;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--surface);color:var(--muted)}
+.tc-open[data-tone=warn] .tc-symbol{background:var(--warn-soft);color:var(--warn)}
+.tc-open[data-tone=accent] .tc-symbol{background:var(--accent-soft);color:var(--accent)}
+.tc-open[data-tone=ok] .tc-symbol{background:var(--ok-soft);color:var(--ok)}
+.tc-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;line-height:1.45;font-size:14px;font-weight:450}
+.tc-line{display:flex;align-items:baseline;gap:8px}
+.tc-name,.tc-copy,.tc-goal{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tc-name{flex:1;font-weight:620}
+.tc-label{flex:none;font-size:12px;color:var(--muted);font-weight:560}
+.tc-info{display:flex;gap:6px;align-items:baseline;font-size:12px;color:var(--muted)}
+.tc-context{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+.tc-time{flex:none;font-variant-numeric:tabular-nums}
+.tc-copy,.tc-goal{font-size:13px;color:var(--ink-2);margin-top:2px}
+.tc-goal{color:var(--accent)}
+#taskItems .tc-preview{align-self:flex-start;font-size:12px;color:var(--accent);margin:-10px 0 0 40px}
+#taskItems .tc-preview:disabled{color:var(--muted)}
+#taskItems .tc-excerpt{margin:-4px 4px 12px 46px}
+#activityDialog button:focus-visible,#taskFilter:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(max-width:370px){
+  #taskItems{padding-inline:10px}.tc-symbol{width:26px;height:26px}
+  #taskItems .tc-open{gap:6px}#taskItems .tc-preview,#taskItems .tc-excerpt{margin-left:36px}
+  #activityDialog.show-tasks .activity-dialog-head{padding-inline:8px}
+}
+#taskCenterButton .tc-pending{width:7px;height:7px;border-radius:50%;background:var(--warn);flex:none}
+#taskCenterButton .tc-pending[hidden]{display:none}
     #activityDialog::backdrop{background:var(--backdrop-soft);backdrop-filter:none}
     .activity-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
     #activityDialog h2{margin:0;font-size:16px}
@@ -2275,7 +2336,9 @@ SOFTWARE.
         </div>
       </div>
     </div>
-    <div class="sidebar-bottom"><a class="phone-discussion-entry" href="/meetings"><span>和好友电话讨论</span></a><div class="status" id="connection">正在连接电脑…</div>
+    <div class="sidebar-bottom">
+      <button type="button" id="taskCenterButton" aria-haspopup="dialog" aria-controls="activityDialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m6 9 1.5 1.5L10 8m-4 7 1.5 1.5L10 14m3-5h4m-4 6h4"/></svg>任务中心<span class="tc-pending" id="taskAttention" hidden aria-label="有待审批请求"></span></button>
+      <a class="phone-discussion-entry" href="/meetings"><span>和好友电话讨论</span></a><div class="status" id="connection">正在连接电脑…</div>
 
 
     </div>
@@ -2493,7 +2556,17 @@ SOFTWARE.
   <div class="dialog-actions"><button type="button" class="secondary" id="codexSettingsConnect" hidden>查看接续命令</button><button type="button" class="secondary" id="codexSettingsReload">重新读取</button><button type="button" class="primary" id="codexSettingsSave" disabled>保存设置</button></div>
 </dialog>
 <dialog id="cliResumeDialog" aria-labelledby="cliResumeTitle"><div class="settings-head"><h2 id="cliResumeTitle">在终端继续</h2><button id="cliResumeClose" class="secondary" type="button" aria-label="关闭终端续聊">关闭</button></div><p id="cliResumeMachine"></p><textarea id="cliResumeCommand" readonly rows="4" aria-label="继续当前会话的终端命令" spellcheck="false"></textarea><p class="settings-note">等当前这一轮结束后再切换。终端已打开时，先退出当前 CLI，再运行这条命令加载网页上的最新消息。终端的后续回复会同步回网页。</p><p id="cliResumeStatus" class="settings-note" role="status"></p><div class="dialog-actions"><button id="cliResumeShared" class="secondary" type="button" hidden>使用普通终端</button><button id="cliResumeCopy" class="primary" type="button">复制命令</button></div></dialog>
-<dialog id="activityDialog" tabindex="-1" aria-labelledby="activityTitle"><div class="activity-dialog-head"><h2 id="activityTitle"></h2><button id="activityClose" type="button" aria-label="关闭任务列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="activityItems"></div></dialog>
+<dialog id="activityDialog" tabindex="-1" aria-label="任务中心与近期会话">
+  <div class="activity-dialog-head">
+    <button type="button" id="taskTab" class="activity-tab" aria-controls="taskItems" aria-pressed="false">任务<span id="taskCount" hidden></span></button>
+    <h2 id="activityTitle"><button type="button" id="recentTab" class="activity-tab" aria-pressed="true" aria-controls="activityItems">近期会话</button></h2>
+    <button type="button" id="taskRefresh" hidden aria-label="刷新任务" title="刷新任务"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg></button>
+    <button id="activityClose" type="button" aria-label="关闭任务列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div id="taskTools" hidden><span id="taskStatus" role="status"></span><select id="taskFilter" aria-label="筛选任务设备"></select></div>
+  <div id="taskItems" hidden></div>
+  <div id="activityItems"></div>
+</dialog>
 <dialog id="sproutVerificationDialog" style="width:min(1200px,96vw);max-width:96vw;height:90dvh;max-height:94dvh;padding:0;border:1px solid var(--line,#ccd9cf);border-radius:16px"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px"><strong>Sprout 验证工作台</strong><button id="sproutClose" type="button" aria-label="关闭 Sprout 验证">关闭</button></div><iframe id="sproutVerificationFrame" title="Sprout 方案、验证进展与设备状态" style="display:block;width:100%;height:calc(100% - 58px);border:0"></iframe></dialog>
 <dialog id="newDialog"><h2>新建 Codex 任务</h2><div id="newToolField" class="hidden"><span id="newToolLabel" class="field">工具</span><div id="newTool" class="provider-switch new-tool" role="group" aria-labelledby="newToolLabel"></div></div><div class="project-field-head"><label class="field" for="newProject">项目</label><div id="manageProjects" class="hidden"><button id="createProject" type="button">新建项目</button><button id="addProject" type="button">添加已有项目</button></div></div><select id="newProject"></select><div id="newModelField" class="hidden"><label class="field" for="newModel">模型</label><select id="newModel"></select></div><label class="codex-speed hidden"><span>Fast 加速</span><input id="newSpeed" type="checkbox"><small class="speed-hint">加快输出，会增加额度消耗；从第一条消息生效。</small></label><label class="field" for="newTask">任务内容</label><textarea id="newTask" placeholder="描述要 Codex 完成的任务"></textarea><label class="field hidden" for="newTitle">会话名称</label><input id="newTitle" class="hidden" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="可不填，默认用第一条消息"><div id="newError" class="compose-error hidden" role="alert"></div><div class="dialog-actions"><button id="newClear" class="secondary" type="button">清空</button><button id="newCancel" class="secondary" type="button">取消</button><button id="newReview" class="primary" type="button">核对任务</button></div></dialog>
 <dialog id="projectDialog" aria-labelledby="projectTitle">
@@ -5530,9 +5603,10 @@ SOFTWARE.
     const entries=visibleThreadEntries();
     if($('settingsDialog').open)renderForwardSettings();
     const running=entries.filter(({thread})=>isRunning(thread)),notices=entries.filter(({thread})=>hasThreadNotice(thread.id,thread._machine));
+    $('taskAttention').hidden=!projects.some(p=>p.threads?.some(t=>t.approvals_pending>0));
     // 最近 (top right of a conversation, every workspace): recent sessions to jump between, with how many run and the news.
     $('runningLabel').textContent=running.length?'运行 '+running.length:'';
-    $('runningSummary').setAttribute('aria-label','最近会话'+(running.length?'，'+running.length+' 个任务正在运行':'')+(notices.length?'，'+notices.length+' 个会话有新消息':''));
+    $('runningSummary').setAttribute('aria-label','最近会话和任务中心'+(running.length?'，'+running.length+' 个任务正在运行':'')+(notices.length?'，'+notices.length+' 个会话有新消息':''));
     $('notificationCount').textContent=notices.length>99?'99+':String(notices.length);$('notificationCount').classList.toggle('hidden',!notices.length);$('runningSummary').classList.toggle('has-unread',notices.length>0);
     const {pins,rest}=sidebarSessions(entries),all=[...pins,...rest];
     if(query)renderSearchResults(fragment,query,all);
@@ -6682,13 +6756,13 @@ SOFTWARE.
   }
   let recentTimes='';
   function renderActivityPopup(onlyTimes=false){
+    if($('activityItems').hidden)return;
     const entries=[...new Map(visibleThreadEntries().filter(({project,thread})=>!thread.plain_chat&&!project?.plain_chat).map(entry=>[entry.thread.id,entry])).values()];
     entries.sort((a,b)=>lastMessageTime(b.thread)-lastMessageTime(a.thread));
     const items=entries.filter(({thread},index)=>index<10||isRunning(thread)||hasThreadNotice(thread.id,thread._machine)||awaitsAnswer(thread.id,thread._machine));
     const times=JSON.stringify(items.map(({thread})=>[thread.id,lastMessageTime(thread),thread.approvals_pending,thread.approval_at]));
     if(onlyTimes&&times===recentTimes)return;
     recentTimes=times;
-    $('activityTitle').textContent='近期会话';
     const list=$('activityItems');list.replaceChildren();
     for(const {project,thread} of items){
       const button=threadButton(project,thread,true,lastMessageTime(thread));
@@ -6703,7 +6777,257 @@ SOFTWARE.
     }
     if(!items.length){const empty=document.createElement('div');empty.className='activity-empty';empty.textContent='暂无近期会话';list.append(empty)}
   }
-  function showActivityPopup(){renderActivityPopup();$('activityDialog').showModal();$('activityDialog').focus({preventScroll:true})}
+  // Keep the task catalog out of the project cache. Opening it only reads device summaries.
+  const taskCenter=(()=>{
+    const dialog=$('activityDialog'),list=$('taskItems'),filter=$('taskFilter'),refresh=$('taskRefresh');
+    const connect=typeof connectWorkspace==='undefined'?null:connectWorkspace;
+    const headings={attention:'等你处理',running:'进行中',goals:'其他目标',ended:'最近结束',recent:'最近更新'};
+    const symbols={
+      attention:'M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6zM12 8v4m0 4h.01',
+      running:'M20 12a8 8 0 1 1-8-8m4 1 1 .6M20 9l-.5-1M12 8v4l3 2',
+      goals:'M12 4a8 8 0 1 0 8 8M12 8a4 4 0 1 0 4 4m-4 0 8-8',
+      ended:'M20 12a8 8 0 1 1-8-8 8 8 0 0 1 8 8M8 12l3 3 5-6',
+      recent:'M20 12a8 8 0 1 1-8-8 8 8 0 0 1 8 8M12 8v4l3 2',
+      failed:'M20 12a8 8 0 1 1-8-8 8 8 0 0 1 8 8M9 9l6 6m0-6-6 6'
+    };
+    let epoch=0,timer,devices=[],fetching=false,catalogError=false,painted='';
+    const previews=new Map(),requests=new Set();
+    const active=()=>dialog.open&&!list.hidden;
+    function node(tag,cls,text){
+      const el=document.createElement(tag);el.className=cls;
+      if(text!=null)el.textContent=text;
+      return el;
+    }
+    function reset(){
+      epoch++;painted='';clearTimeout(timer);
+      for(const controller of requests)controller.abort();
+      requests.clear();devices=[];previews.clear();list.replaceChildren();filter.replaceChildren();
+      fetching=false;catalogError=false;$('taskCount').hidden=true;
+    }
+    async function read(path,device){
+      if(!connect)return api(path,{machine:device.id});
+      const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),12000);
+      requests.add(ctrl);
+      try{
+        const prefix=connect.base+(device?'/d/'+device.id:'');
+        const response=await fetch(prefix+path,{signal:ctrl.signal,cache:'no-store'});
+        if(response.status===401)requireLogin();
+        if(!response.ok)throw Object.assign(Error('读取失败'),{status:response.status});
+        return await response.json();
+      }finally{clearTimeout(timeout);requests.delete(ctrl)}
+    }
+    function elapsed(ms){
+      const seconds=Math.max(0,Math.floor(ms/1000)),minutes=Math.floor(seconds/60);
+      return minutes>=60?Math.floor(minutes/60)+' 小时'+(minutes%60?' '+minutes%60+' 分':''):minutes?minutes+' 分钟':seconds+' 秒';
+    }
+    function collect(device,data){
+      if(!Array.isArray(data?.projects)||data.online===false)throw Error('状态未知');
+      const rows=new Map(),cutoff=Date.now()-86400000;
+      for(const p of data.projects){
+        if(p.plain_chat||!Array.isArray(p.threads))continue;
+        for(const t of p.threads){
+          if(!supportedThread(t)||t.plain_chat)continue;
+          const provider=t.provider||p.provider||data.provider||'codex';
+          const key=JSON.stringify([device.id,provider,t.id]);
+          const info=t.task||{},goal=provider==='codex'?t.goal:null,g=goal?.status;
+          const approval=t.approvals_pending>0,delivery=info.delivery||t.codex_local_state;
+          const running=t.runtime_phase==='running'||(!t.runtime_phase&&isRunning(t));
+          const queued=t.runtime_phase==='waiting'||delivery==='queued'||(!running&&t.queued_count>0);
+          const busy=running||queued,started=timeMillis(info.started_at),ended=timeMillis(info.ended_at);
+          const updated=activityTime(t),goalTime=timeMillis(goal?.updated_at);
+          const form=!ended&&(!connect||device.id===connect.id)&&Boolean(formNotices[machineKey('form:'+t.id,connect?'':device.id)]);
+          const goalLabel=GOAL_STATUS_LABELS[g]||'目标待确认';
+          let kind,label,tone='muted',time=updated,detail='',icon;
+          if(approval||form||['blocked','budgetLimited','usageLimited'].includes(g)){
+            kind='attention';tone='warn';
+            label=approval?'待审批':form?'待回答':goalLabel;
+            time=approval?(timeMillis(info.approval_since)||timeMillis(t.approval_at)):form?updated:goalTime;
+            if(approval&&time)detail='已等 '+elapsed(Date.now()-time);
+          }else if(busy){
+            kind='running';tone=queued?'muted':'accent';
+            label=queued?'排队中':({checking:'确认送达中',sending:'发送中'}[delivery]||(t.external_active?'终端运行':'运行中'));
+            time=(queued?timeMillis(info.queued_at):started)||updated;
+            if(queued&&info.queued_at)detail='已等 '+elapsed(Date.now()-time);
+            else if(!queued&&started)detail='已运行 '+elapsed(Date.now()-started);
+            if(!queued&&t.queued_count>0)label+=' · 排队 '+t.queued_count;
+          }else if(g&&g!=='complete'){
+            kind='goals';label=g==='active'?'当前空闲':goalLabel;time=goalTime||updated;
+          }else if(ended>=cutoff&&ended>=updated&&['completed','failed','cancelled'].includes(info.outcome)){
+            kind='ended';time=ended;
+            label={completed:'本轮结束',failed:'执行失败',cancelled:'已停止'}[info.outcome];
+            tone=info.outcome==='completed'?'ok':info.outcome==='failed'?'warn':'muted';
+            if(info.outcome!=='completed')icon=info.outcome==='failed'?'failed':'recent';
+            if(started&&started<=ended)detail='用时 '+elapsed(ended-started);
+          }else if(g==='complete'&&goalTime>=cutoff&&goalTime>=updated){
+            kind='ended';label='目标完成';time=goalTime;tone='ok';
+          }else if(updated>=cutoff&&!t.archived){
+            // Idle, unread or a recently changed title alone do not prove a turn finished.
+            kind='recent';label='无结束记录';
+          }else continue;
+          const title=t.title||'未命名会话',tokens=formatGoalTokens(goal?.tokens_used);
+          const goalText=goal?[label===goalLabel?'目标':goalLabel,goal.objective||'未命名目标',
+            tokens?tokens+' tokens':''].filter(Boolean).join(' · '):'';
+          rows.set(key,{key,device:{id:device.id},id:t.id,kind,tone,label,time,icon:icon||kind,
+            title:approval&&info.approval_title||title,goalText,
+            context:[device.label,providerNames[provider]||provider,p.name].filter(Boolean).join(' · '),
+            stamp:detail||relativeTime(time),copy:approval&&info.approval_title?title:
+              kind==='ended'&&info.outcome==='completed'?info.reply||'':'',
+            previewKey:JSON.stringify([key,time,updated,kind]),canPreview:kind==='recent'||kind==='ended'&&tone==='ok'});
+        }
+      }
+      return [...rows.values()];
+    }
+    function enter(row){
+      if(connect&&row.device.id!==connect.id){
+        if(directBusy){$('taskStatus').textContent='正在发送，请稍后切换设备';return}
+        const url=connect.base+'/d/'+row.device.id+'?thread='+encodeURIComponent(row.id);
+        // A device switch reloads the document. Leave any open drafts in their own tab.
+        if($('reply').value||$('quickReply').value||composerAttachments().length||closedThreadDrafts.size){
+          window.open(url,'_blank','noopener');
+        }else location.assign(url);
+        return;
+      }
+      dialog.close();void openFromNotification(row.id,connect?'':row.device.id);
+    }
+    async function preview(row){
+      const turn=epoch,key=row.previewKey;
+      previews.set(key,{label:'正在读取…',busy:true});paint();
+      try{
+        const data=await read('/api/codex/threads/'+encodeURIComponent(row.id)+'?limit=1&queue=separate',row.device);
+        if(epoch!==turn)return;
+        let text='';
+        for(const m of [...(data.messages||[])].reverse()){
+          if(m.role==='user'||m.phase==='turn_failed'||m.phase==='turn_interrupted')break;
+          if(m.role==='assistant'&&typeof m.text==='string'&&m.text.trim()){
+            text=m.text.trim().slice(0,180);break;
+          }
+        }
+        previews.set(key,{text:text||'最近记录中没有回复，可打开会话查看。'});
+      }catch{
+        if(epoch!==turn)return;
+        previews.set(key,{label:'读取失败，重新预览'});
+      }
+      paint();
+    }
+    function renderRow(row){
+      const box=node('div','tc-row'),button=node('button','tc-open'),icon=node('span','tc-symbol');
+      button.type='button';button.dataset.tone=row.tone;button.dataset.key=row.key;
+      icon.setAttribute('aria-hidden','true');
+      icon.innerHTML='<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="'+symbols[row.icon]+'"/></svg>';
+      const body=node('span','tc-body'),line=node('span','tc-line'),info=node('span','tc-info');
+      const label=node('span','tc-label',row.label);
+      label.style.color='var(--'+row.tone+')';
+      line.append(node('span','tc-name',row.title),label);
+      const context=node('span','tc-context',row.context);context.title=row.context;
+      info.append(context,node('span','tc-time',row.stamp));
+      body.append(line,info);
+      if(row.goalText)body.append(node('span','tc-goal',row.goalText));
+      if(row.copy)body.append(node('span','tc-copy',row.copy));
+      button.append(icon,body);button.onclick=()=>enter(row);box.append(button);
+      if(row.canPreview&&!row.copy){
+        const result=previews.get(row.previewKey);
+        if(result?.text)box.append(node('div','tc-copy tc-excerpt',result.text));
+        else{
+          const more=node('button','tc-preview',result?.label||'预览最后回复');
+          more.type='button';more.disabled=!!result?.busy;more.dataset.key=row.key+'-preview';
+          more.onclick=()=>void preview(row);box.append(more);
+        }
+      }
+      return box;
+    }
+    function paint(){
+      if(!active())return;
+      const all=devices.flatMap(d=>d.rows||[]),chosen=devices.filter(d=>!filter.value||filter.value===d.id);
+      const rows=chosen.flatMap(d=>d.rows||[]),online=devices.filter(d=>d.state==='ready').length;
+      const fragment=document.createDocumentFragment();
+      const waiting=all.filter(r=>r.kind==='attention').length;
+      $('taskCount').hidden=!waiting;$('taskCount').textContent=String(waiting);
+      refresh.disabled=fetching;
+      $('taskStatus').textContent=catalogError?'设备列表读取失败':!devices.length&&fetching?'正在读取设备…':
+        online+' / '+devices.length+' 台已同步'+(fetching?' · 刷新中':'');
+      const signature=JSON.stringify([catalogError,fetching&&!rows.length,chosen.map(d=>[d.id,d.state,d.label,d.seen]),rows,
+        rows.map(row=>previews.get(row.previewKey))]);
+      if(painted===signature)return;
+      painted=signature;
+      for(const d of chosen){
+        if(d.state==='ready')continue;
+        const state=d.state==='loading'?'正在连接…':d.state==='offline'?'离线':'读取失败';
+        const last=d.state==='offline'&&d.seen?' · 最后在线 '+relativeTime(timeMillis(d.seen)):'';
+        fragment.append(node('div','tc-state'+(d.state==='loading'?'':' warn'),d.label+' · '+state+last));
+      }
+      for(const [kind,title] of Object.entries(headings)){
+        const group=rows.filter(r=>r.kind===kind).sort((a,b)=>kind==='attention'?(a.time||Infinity)-(b.time||Infinity):b.time-a.time);
+        if(!group.length)continue;
+        const section=node('section','tc-group'),heading=node('h3','',title);
+        section.dataset.kind=kind;heading.append(node('small','',group.length));
+        if(kind==='ended'||kind==='recent')heading.append(node('em','','近 24 小时'));
+        section.append(heading);
+        for(const row of group)section.append(renderRow(row));
+        fragment.append(section);
+      }
+      if(!rows.length&&!fetching)fragment.append(node('div','activity-empty',catalogError?'请重试刷新':
+        chosen.some(d=>d.state==='ready')?'暂无待处理或近期任务':'暂无可同步的设备'));
+      const focus=list.contains(document.activeElement)?document.activeElement.dataset.key:null;
+      const scroll=list.scrollTop;
+      list.replaceChildren(fragment);list.scrollTop=scroll;
+      if(focus)Array.from(list.querySelectorAll('button')).find(b=>b.dataset.key===focus)?.focus({preventScroll:true});
+    }
+    async function load(){
+      if(!active()||fetching||document.hidden)return;
+      const round=epoch;fetching=true;catalogError=false;clearTimeout(timer);paint();
+      try{
+        const targets=connect?(await read('/api/devices')).devices.filter(d=>/^[0-9a-f]{24}$/.test(d.id)):
+          machines.length?machines.map(m=>({id:m.id,label:machineLabel(m.id)})):[{id:currentMachine,label:connectionLabel('本机')||'本机'}];
+        if(round!==epoch)return;
+        const prior=new Map(devices.map(d=>[d.id,d]));
+        devices=targets.map(d=>{
+          const old=d.online!==false&&prior.get(d.id);
+          return {id:d.id,label:d.label,seen:d.seen,state:d.online===false?'offline':old?.state==='ready'?'ready':'loading',rows:old?.rows};
+        });
+        const selected=filter.value;
+        if(filter.options.length!==devices.length+1||devices.some((d,i)=>filter.options[i+1].value!==d.id||filter.options[i+1].text!==d.label)){
+          filter.replaceChildren(new Option('全部设备',''),...devices.map(d=>new Option(d.label,d.id)));
+        }
+        if(devices.some(d=>d.id===selected)&&filter.value!==selected)filter.value=selected;
+        paint();
+        await Promise.all(devices.filter(d=>d.state!=='offline').map(async d=>{
+          try{
+            const data=await read('/api/codex/projects?tasks=1',d);
+            if(round!==epoch)return;
+            d.rows=collect(d,data);d.state='ready';
+          }catch(e){d.rows=[];d.state=e.data?.online===false?'offline':'failed'}
+          if(round===epoch)paint();
+        }));
+        if(round===epoch&&previews.size){
+          const current=new Set(devices.flatMap(d=>(d.rows||[]).map(r=>r.previewKey)));
+          for(const key of previews.keys())if(!current.has(key))previews.delete(key);
+        }
+      }catch{
+        if(round===epoch){devices=[];catalogError=true;filter.replaceChildren(new Option('全部设备',''))}
+      }finally{
+        if(round===epoch){fetching=false;paint();timer=setTimeout(load,12000)}
+      }
+    }
+    function show(tasks){
+      reset();
+      dialog.classList.toggle('show-tasks',tasks);
+      $('taskTab').setAttribute('aria-pressed',String(tasks));
+      $('recentTab').setAttribute('aria-pressed',String(!tasks));
+      list.hidden=$('taskTools').hidden=refresh.hidden=!tasks;$('activityItems').hidden=tasks;
+      if(!dialog.open)dialog.showModal();
+      dialog.scrollTop=0;
+      if(tasks)void load();else renderActivityPopup();
+      dialog.focus({preventScroll:true});
+    }
+    $('taskCenterButton').onclick=$('taskTab').onclick=()=>show(true);
+    $('recentTab').onclick=()=>show(false);
+    filter.onchange=()=>{list.scrollTop=0;paint()};
+    refresh.onclick=()=>void load();
+    dialog.addEventListener('close',()=>{if(!dialog.open)reset()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&active())void load()});
+    return {show};
+  })();
+  function showActivityPopup(){taskCenter.show(false)}
 
   function persistRenamedThread({id,machine},title){
     // A reload can restore either snapshot before the updated projects response arrives.
@@ -9812,10 +10136,16 @@ SOFTWARE.
   let threadDbLoaded=loadStoredThreads();
   // The reopened session is requested alongside the list instead of after it.
   if(hydratedFromSwr)bootHistory=loadHistory(false,true);
-  const notified=typeof location==='undefined'?new Map():new URLSearchParams(location.search);if(notified.has('thread'))history.replaceState(null,'','/');
+  const notified=typeof location==='undefined'?new Map():new URLSearchParams(location.search);if(notified.has('thread'))history.replaceState(null,'',location.pathname);
   // An embedded chat shares the tab's drafts. Resolve its owner before opening
   // the first thread even when projects arrive before account preferences.
   const initialProjects=loadProjects();
+  if(!paneHost&&location.hash==='#tasks'){
+    history.replaceState(null,'',location.pathname+location.search);
+    // Connect already knows the workspace URL. Other devices needn't wait for this one's catalog.
+    if(typeof connectWorkspace!=='undefined')queueMicrotask(()=>taskCenter.show(true));
+    else initialProjects.then(()=>taskCenter.show(true));
+  }
   // Split pane state is initialized later in this script.
   if(!paneHost&&location.hash==='#settings')queueMicrotask(()=>{
     if(location.hash==='#settings'&&!preferencesPage.open)$('settingsButton').click();

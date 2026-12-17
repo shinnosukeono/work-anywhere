@@ -158,6 +158,13 @@ class MachineRoutingTests(unittest.TestCase):
         self.assertEqual(data['machines'], [{'id': 'default', 'label': 'default'}])
         self.assertEqual(data['machine'], 'default')
 
+    def test_task_catalog_keeps_machine_permissions_and_only_forwards_opt_in(self):
+        status, data = self.call_json('/api/codex/projects?tasks=1&machine=218&extra=1')
+        self.assertEqual((status, data['machine']), (200, '218'))
+        self.assertEqual(self.b218.seen, [('GET', '/projects?tasks=1', 'secret-218')])
+        self.assertEqual(self.call_json('/api/codex/projects?tasks=1&machine=missing')[0], 404)
+        self.assertEqual(self.b217.seen, [])
+
     def test_without_machine_the_first_machine_answers(self):
         status, data = self.call_json('/api/codex/projects')
         self.assertEqual(status, 200)

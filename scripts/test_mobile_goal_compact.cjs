@@ -21,10 +21,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     await page.addInitScript(()=>localStorage.setItem('workanywhere-provider','codex'));
     await page.goto(base);await page.waitForFunction(()=>accountPreferencesUser&&!preferenceBusy);
     await page.locator('#settingsButton').click();await page.click('#tab-appearance');await page.locator('input[name="theme"][value="'+theme+'"]').check();await page.locator('#settingsClose').click();
-    await page.click('.session-list-toggle');
-    await page.locator('.thread').filter({hasText:'hello'}).first().click();await page.locator('#goalCard').waitFor();
+    // Project groups are lazy. Enter via the read-only task catalog through the real relay.
+    const initial=await command({op:'peek'});
+    await page.click('#taskCenterButton');
+    const task=page.locator('#taskItems .tc-open').filter({hasText:'hello'});
+    await task.waitFor();
+    assert.match(await task.innerText(),/目标已暂停/);
+    await task.click();await page.locator('#goalCard').waitFor();
     await page.locator('#primaryPane').evaluate(node=>Promise.all(node.getAnimations().map(a=>a.finished)));
     const before=await command({op:'peek'});
+    assert.equal(before.starts,initial.starts);assert.equal(before.writes,initial.writes);
     assert(await page.locator('#goalCard').evaluate(n=>!!n.closest('#composerWrap')),'Goal belongs immediately above the input');
     async function compact(){
      const geometry=await page.evaluate(()=>{const c=document.getElementById('goalCard').getBoundingClientRect(),input=document.querySelector('#composerWrap .composer').getBoundingClientRect();return {height:c.height,gap:input.top-c.bottom,left:c.left,right:c.right,overflow:document.documentElement.scrollWidth>innerWidth}});

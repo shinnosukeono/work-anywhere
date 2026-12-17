@@ -138,6 +138,42 @@ for line in sys.stdin:
         self.assertEqual(b.STATE['jobs'][queued['job_id']]['status'], 'waiting')
         with self.assertRaises(ValueError): self.submit(accepted['thread_id'], text='/clear', mode='queue')
 
+    def test_read_only_task_catalog(self):
+        b = self.bridge
+        accepted = self.submit()
+        request = self._bridge_server()
+        job = b.STATE['jobs'][accepted['job_id']]
+        item = b.STATE['threads'][accepted['thread_id']]
+
+        def catalog(query='?tasks=1'):
+            code, data = request('/projects' + query)
+            self.assertEqual(code, 200)
+            return next(t for p in data['projects'] for t in p['threads'] if t['id'] == accepted['thread_id'])
+
+        with patch.object(b, 'execute') as execute, patch.object(b.native_sessions, 'history') as history:
+            self.assertNotIn('task', catalog(''))
+            self.assertEqual(catalog()['task'], {'queued_at': job['created_at']})
+            stamp = time.time()
+            job.update(status='running', started_at=stamp, approvals=[
+                {'title': 'Replace file?', 'created_at': stamp, 'status': 'pending', 'detail': 'private'}])
+            row = catalog()
+            self.assertEqual(row['approvals_pending'], 1)
+            self.assertEqual(row['task'], {'started_at': stamp, 'approval_since': stamp, 'approval_title': 'Replace file?'})
+            job.update(status='completed', reply_snapshot={'role': 'assistant', 'text': 'reply  ' + 'x' * 500})
+            self.assertNotIn('task', catalog())
+            item['messages'].append({'id': job['id'] + ':end', 'role': 'system', 'phase': 'turn_completed', 'completed_at': stamp+30})
+            self.assertNotIn('task', catalog(''))
+            result = catalog()['task']
+            self.assertEqual(result['outcome'], 'completed')
+            self.assertEqual(result['ended_at'] - result['started_at'], 30)
+            self.assertEqual(result['reply'], 'reply ' + 'x' * 174)
+            item['messages'][-1]['phase'] = 'turn_failed'
+            self.assertNotIn('reply', catalog()['task'])
+            item['native_last_message_at'] = stamp + 40
+            self.assertNotIn('task', catalog())
+            history.assert_not_called()
+            execute.assert_not_called()
+
     def test_commands_query_avoids_history_and_keeps_project_scope(self):
         b = self.bridge
         accepted = self.submit()

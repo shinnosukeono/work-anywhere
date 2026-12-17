@@ -409,7 +409,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             kept_projects.append(proj)
         return {**data, "projects": kept_projects}
 
-    def _prepare_guest_projects(self, login, machine, code, data):
+    def _prepare_guest_projects(self, login, machine, code, data, *, provision=True):
         share = machine["shared_share"]
         allowed_provs = set(share["providers"])
         sandbox = effective_project_name(share, login)
@@ -430,7 +430,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             }
             can_create = data.get("can_manage_projects") is True
             cached_no_create = (not can_create) and (time.monotonic() - NO_CREATE_PROJECTS.get(host_key, 0.0) < 300)
-            if (ready_allowed0 - sandbox_provs) and not cached_no_create:
+            if provision and (ready_allowed0 - sandbox_provs) and not cached_no_create:
                 c_code, _ = bridge_request(
                     "/projects", {"action": "create", "name": sandbox},
                     base=machine["base"], token_file=machine["token_file"],
@@ -972,14 +972,19 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             return self.send_json(*self.bridge_request("/project-directories?" + urlencode({"path": directory})))
         if path == "/api/codex/projects":
             machine, machines, m_err = self.machine_target()
+            tasks = parse_qs(url.query).get("tasks") == ["1"]
             if m_err:
                 code, data = m_err
             else:
-                code, data = self.bridge_request("/projects", with_machines=True)
+                catalog = "/projects?tasks=1" if tasks else "/projects"
+                code, data = self.bridge_request(catalog, with_machines=True)
+                if tasks and code == 404:
+                    # Older bridges matched the entire path, including the query.
+                    code, data = self.bridge_request("/projects", with_machines=True)
             if isinstance(data, dict) and code != 404:
                 user = self.workspace()[0]
                 if machine and machine.get("shared_share"):
-                    code, data = self._prepare_guest_projects(user, machine, code, data)
+                    code, data = self._prepare_guest_projects(user, machine, code, data, provision=not tasks)
                     data["machines"] = self.machine_list(machines)
                     data["machine"] = machine["id"]
                 elif machine:

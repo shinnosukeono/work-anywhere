@@ -240,6 +240,14 @@ class TeamShareTests(unittest.TestCase):
                         with urllib.request.urlopen(req, timeout=10) as r:
                             return r.status, json.loads(r.read())
 
+                    # The task view also supports old bridges that reject /projects?tasks=1.
+                    # Reading it must not bootstrap a project or expose the host's tasks.
+                    st, tasks = req_json("wanli", f"/api/codex/projects?tasks=1&machine={share['machine_id']}")
+                    self.assertEqual(st, 200)
+                    self.assertNotIn('secret-host-repo', json.dumps(tasks))
+                    self.assertNotIn(host_tid, json.dumps(tasks))
+                    self.assertFalse(api_app.NO_CREATE_PROJECTS)
+
                     # 1. Guest gets a virtual Claude 团队工作区 project without leaking host repos
                     st, g_data = req_json("wanli", f"/api/codex/projects?machine={share['machine_id']}")
                     self.assertEqual(st, 200)
