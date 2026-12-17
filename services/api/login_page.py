@@ -47,11 +47,16 @@ form.addEventListener('submit',async event=>{
   error.textContent='';button.disabled=true;button.textContent='正在登录…';form.setAttribute('aria-busy','true');
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
   try{
-    const username=document.getElementById('username').value.trim(),password=document.getElementById('password').value;
+    const typed=document.getElementById('username').value.trim(),password=document.getElementById('password').value;
+    const username=typed.includes('@')?typed.toLowerCase():typed;
     if(!username||username.includes(':'))throw new Error('请输入有效的账号。');
     const credentials=btoa(String.fromCharCode(...new TextEncoder().encode(username+':'+password)));
-    const unified=username.includes('@');
-    const response=await fetch(unified?'/api/auth/sprout-password':'/api/auth/login',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json',...(unified?{}:{'Authorization':'Basic '+credentials})},body:JSON.stringify({remember:document.getElementById('remember').checked,...(unified?{email:username,password}:{})})});
+    const remember=document.getElementById('remember').checked;
+    const options={method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal};
+    let response=await fetch('/api/auth/login',{...options,headers:{'Content-Type':'application/json',Authorization:'Basic '+credentials},body:JSON.stringify({remember})});
+    if(response.status===403&&username.includes('@')){
+      response=await fetch('/api/auth/sprout-password',{...options,headers:{'Content-Type':'application/json'},body:JSON.stringify({remember,email:username,password})});
+    }
     if(!response.ok)throw new Error([400,403].includes(response.status)?'账号或密码不正确，请重新输入。':response.status===429?'尝试次数较多，请稍后再试。':'暂时无法登录，请稍后再试。');
     document.getElementById('password').value='';
     try{for(const storage of [localStorage,sessionStorage])for(const key of Object.keys(storage))if(/^(workanywhere-|working996-)/.test(key)&&key!=='workanywhere-theme')storage.removeItem(key)}catch{}

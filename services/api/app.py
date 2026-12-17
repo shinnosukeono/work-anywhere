@@ -255,11 +255,21 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
         except (OSError, ValueError):
             return None
 
-    def workspace(self):
+    def workspace(self, *, for_login=False):
         # Nginx overwrites this header after authentication. The API stays loopback-only.
         raw = self.headers.get("X-WorkAnywhere-User", "")
         try:
             user = raw.encode("latin-1").decode("utf-8")
+            if for_login:
+                # Map a verified login name once. Cookies and permissions use the stable key.
+                entries = json.loads(WORKSPACES.read_text(encoding="utf-8"))
+                if not user or not isinstance(entries, dict):
+                    return None
+                matches = [(key, value) for key, value in entries.items()
+                           if isinstance(value, dict) and value.get("login_name", key) == user]
+                if len(matches) != 1 or (user in entries and matches[0][0] != user):
+                    return None
+                return matches[0]
             entry = self.lookup_workspace(user)
             if entry is None:
                 return None

@@ -45,7 +45,9 @@ class WebAuthMixin:
                 self._write_body(204 if user else 401, "text/plain", b"", extra_headers=headers)
             else:
                 user = self.session_user()
-                self.send_json(200, {"remembered": bool(user), "username": user})
+                entry = self.lookup_workspace(user) if user else None
+                name = (entry or {}).get("login_name", user)
+                self.send_json(200, {"remembered": bool(user), "username": name})
         except (OSError, sqlite3.Error):
             self.send_json(503, {"error": "登录服务暂时不可用，请稍后重试"})
         return True
@@ -75,7 +77,7 @@ class WebAuthMixin:
             old_token = cookie_token(self.headers.get("Cookie"))
             if path == "/api/auth/login":
                 # Only the dedicated auth_basic location may mint a session.
-                workspace = self.workspace()
+                workspace = self.workspace(for_login=True)
                 if self.headers.get("X-WorkAnywhere-Login") != "1" or not workspace:
                     self.send_json(403, {"error": "账号或密码不正确"})
                     return True

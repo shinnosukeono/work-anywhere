@@ -84,6 +84,28 @@ class AuthTests(unittest.TestCase):
         self.assertIn("Max-Age=0", headers["Set-Cookie"])
         self.assertEqual(self.request("/api/auth/verify", Cookie=cookie)[0], 401)
 
+    def test_renamed_login_keeps_workspace_and_existing_sessions(self):
+        _, headers, _ = self.login()
+        previous = headers["Set-Cookie"].split(";")[0]
+        name = "alice@example.test"
+        config = Path(self.tmp.name) / "renamed.json"
+        config.write_text(json.dumps({"alice": {"login_name": name}, "bob": {}}))
+        with patch.object(app, "WORKSPACES", config):
+            self.assertEqual(self.login("alice")[0], 403)
+            self.assertEqual(self.login("bob")[0], 200)
+            status, headers, _ = self.login(name)
+            self.assertEqual(status, 200)
+            for cookie in (previous, headers["Set-Cookie"].split(";")[0]):
+                status, headers, _ = self.request("/api/auth/verify", Cookie=cookie)
+                self.assertEqual(status, 204)
+                self.assertEqual(headers["X-WorkAnywhere-User"], "alice")
+                _, _, body = self.request("/api/auth/session", Cookie=cookie)
+                self.assertEqual(json.loads(body)["username"], name)
+            for other in (name, "bob"):
+                config.write_text(json.dumps({"alice": {"login_name": other},
+                                              "bob": {"login_name": name}}))
+                self.assertEqual(self.login(other)[0], 403)
+
     def test_malformed_login_does_not_mint_cookie(self):
         for payload in ({}, [], {"remember": "true"}):
             status, headers, _ = self.request("/api/auth/login", "POST", payload,
