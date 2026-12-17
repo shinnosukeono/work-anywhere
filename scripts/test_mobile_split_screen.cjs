@@ -104,6 +104,38 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.locator('#splitMenu [data-pane-action="'+action+'"]').click();
     }
 
+    // Keep the embedded title out of the phone layout, even in a portrait-shaped pane.
+    async function checkSplitHeadings(page,right){
+      const rows=[];
+      for(const owner of [page,right]){
+        const initial=await owner.locator('#threadTitle').innerText();
+        assert.equal(await owner.locator('#threadTitle').getAttribute('title'),initial);
+        const geometry=await owner.locator('#primaryPane .chat-head').evaluate(head=>{
+          const title=head.querySelector('#threadTitle'),project=head.querySelector('#threadProject');
+          const tools=Array.from(head.querySelectorAll('#cliResumeButton,#renameThread,#pinThread,#forkThread'));
+          const hidden=tools.map(button=>button.hidden),previous=title.textContent;
+          try{
+            tools.forEach(button=>button.hidden=false);
+            title.textContent='检查分屏中很长的会话标题和设备信息'.repeat(12);
+            const box=head.getBoundingClientRect(),name=title.getBoundingClientRect();
+            const items=[title,project,...head.querySelectorAll('button')].filter(el=>el.offsetWidth);
+            const rects=items.map(el=>el.getBoundingClientRect());
+            const fits=rects.every((a,i)=>a.left>=box.left&&a.right<=box.right&&a.top>=box.top&&a.bottom<=box.bottom&&
+              rects.slice(i+1).every(b=>a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom));
+            return {fits,ellipsized:title.scrollWidth>title.clientWidth&&getComputedStyle(title).textOverflow==='ellipsis',
+              width:name.width,lines:name.height/parseFloat(getComputedStyle(title).lineHeight),
+              offsets:[name.top-box.top,project.getBoundingClientRect().top-box.top]};
+          }finally{
+            title.textContent=previous;
+            tools.forEach((button,i)=>button.hidden=hidden[i]);
+          }
+        });
+        assert(geometry.fits&&geometry.ellipsized&&geometry.lines===1&&geometry.width>100,JSON.stringify(geometry));
+        rows.push(geometry.offsets);
+      }
+      assert.deepEqual(rows[0],rows[1],'titles and device labels align across split panes');
+    }
+
     // Collapse stays in the sidebar toolbar. Only the opener uses space at the left edge.
     async function checkList(page, expanded, leftPane=page) {
       const toggle=page.locator('#sidebarToggle'), sidebar=page.locator('.sidebar');
@@ -271,6 +303,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       for(const width of [2860, 1920, 1024, 915]){
         await page.setViewportSize({width,height:768});
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+        await checkSplitHeadings(page,right);
         if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/desktop-'+width+'.png',animations:'disabled'});
         await checkList(page,true);
         for(const owner of [page,right]){
