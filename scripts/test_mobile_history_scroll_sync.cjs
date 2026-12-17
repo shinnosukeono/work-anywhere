@@ -8,7 +8,7 @@ async function check(browser,width,desktop){
  const messages=[],errors=[];
  let older=0;
  for(let i=0;i<95;i++){
-  messages.push({id:'answer'+i,role:'assistant',phase:'commentary',text:'进度 '+i+'\n'+'说明 '.repeat(20+i%5*30)},
+  messages.push({id:'answer'+i,role:'assistant',phase:i%5===0?'final_answer':'commentary',text:'进度 '+i+'\n'+'说明 '.repeat(20+i%5*30)},
     {id:'tool'+i,role:'command',phase:'command',text:'$ step '+i+'\n'+'output\n'.repeat(8)});
  }
  messages.push({id:'final',role:'assistant',phase:'final_answer',text:'## 结论\n\n'+'- 一条要点\n'.repeat(12)});
@@ -36,11 +36,55 @@ async function check(browser,width,desktop){
   const distance=()=>page.locator('#history').evaluate(v=>v.scrollHeight-v.scrollTop-v.clientHeight);
   const spot=page.locator('[data-message-id="answer44"]');
   const offset=()=>spot.evaluate(n=>n.getBoundingClientRect().top-$('history').getBoundingClientRect().top);
+  const checkBottom=async label=>{
+    await frames(page);
+    assert(await page.evaluate(()=>stickToBottom)&&Math.abs(await distance())<=2,label+' left the latest message '+(await distance())+'px below the viewport');
+    assert.equal(older,0,label+' requested older history');
+  };
+  const draft='one\ntwo\nthree\nfour\nfive\nsix';
+  const reply=page.locator('#reply');
+  await reply.fill(draft);
+  await checkBottom('growing the draft');
+  await reply.press('a');
+  await checkBottom('typing in a multiline draft');
+  await reply.fill('');
+  await checkBottom('clearing the draft');
+  if(width===1280&&!desktop){
+    await page.evaluate(()=>{selectSplitLayout(false);applySplitRatio(35,false)});
+    await checkBottom('opening a narrow pane');
+    // The projects poll can run even when neither the thread nor the pane has changed.
+    await page.waitForFunction(()=>!projectBusy);
+    const sameLabel=await page.evaluate(async()=>{
+      const label=$('messages').querySelector('.assistant > .role:not([hidden])'),text=label.firstChild;
+      await loadProjects(true);
+      return text!==null&&label.firstChild===text;
+    });
+    await checkBottom('background projects refresh in split view');
+    assert(sameLabel,'a background poll recreated the unchanged agent label');
+    // Several resizes can be applied before the browser dispatches a single scroll event.
+    await page.evaluate(()=>{selectSplitLayout(true);selectSplitLayout(false)});
+    await checkBottom('changing split direction twice');
+    await page.evaluate(()=>{$('history').scrollTop-=250});
+    await frames(page);
+    const gap=await distance();
+    await page.evaluate(()=>{selectSplitLayout(true);selectSplitLayout(false)});
+    await frames(page);
+    assert(!await page.evaluate(()=>stickToBottom)&&Math.abs(await distance()-gap)<=2,'temporary reflow moved a reader near the end');
+    await page.evaluate(()=>{scrollToBottom();setSplitOpen(false)});
+    await checkBottom('closing the split');
+  }
   // Read an older reply while the bridge fills in a missing tool call near the end.
   await spot.evaluate(n=>{const v=$('history');v.scrollTop+=n.getBoundingClientRect().top-v.getBoundingClientRect().top-8});
   await frames(page);
   const top=await offset();
   assert(Math.abs(top-8)<=2);
+  await reply.fill(draft);
+  await frames(page);
+  await reply.press('b');
+  await frames(page);
+  assert(!await page.evaluate(()=>stickToBottom)&&Math.abs(await offset()-top)<=2,'typing pulled the reader away from history');
+  await reply.fill('');
+  await frames(page);
   messages.splice(-2,0,{id:'late',role:'command',phase:'command',text:'$ late'});
   await sync();
   const shift=(await offset())-top;

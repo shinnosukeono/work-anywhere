@@ -3605,8 +3605,13 @@ SOFTWARE.
   }
   function resizeReply(){
     const el=$('reply');if(!el||!el.style)return;
+    // Measuring a multiline draft at 44px temporarily gives its space to history.
+    // WebKit clamps scrollTop during that read, even if the draft grows straight back.
+    const wrap=$('composerWrap');
+    if(parseFloat(el.style.height)>44)wrap.style.minHeight=wrap.offsetHeight+'px';
     el.style.height='44px';
     el.style.height=Math.min(132,Math.max(44,el.scrollHeight||44))+'px';
+    wrap.style.minHeight='';
     refreshDraftTool();
   }
   function prefersReducedMotion(){return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches}
@@ -3868,6 +3873,14 @@ SOFTWARE.
       if(cancelled)event.preventDefault();
     };
   }
+  // Replacing even identical text temporarily collapses each label in WebKit.
+  // A split layout measured during a poll can clamp history by their combined height.
+  function setRoleLabel(label,text){
+    if(!label)return;
+    const hidden=!text;
+    if(label.hidden!==hidden)label.hidden=hidden;
+    if(label.textContent!==text)label.textContent=text;
+  }
   let messageGroupsPending=false;
   function refreshMessageGroups(){
     messageGroupsPending=false;
@@ -3881,7 +3894,7 @@ SOFTWARE.
         if(role!=='assistant')continue;
         if(first||(phase==='commentary'&&!node.classList.contains('streaming'))){
           const label=node.querySelector('.role');
-          if(label){label.hidden=!first;label.textContent=first?agentName:''}
+          setRoleLabel(label,first?agentName:'');
         }
         first=false;
       }
@@ -3996,8 +4009,9 @@ SOFTWARE.
     }else if(wasUser&&role!=='user')item.querySelector(':scope > .message-avatar')?.remove();
     item.dataset.phase=phase||'';
     const label=item.querySelector('.role'),body=item.querySelector('.message-body');
-    if(label){label.hidden=!streaming&&phase==='commentary';label.textContent=(!streaming&&phase==='commentary')?'':({user:'你',assistant:selectedThread?(providerNames[selectedThread.provider]||'后端身份待确认'):agentName,command:'命令输出',system:'状态',approval:'需要你批准'})[role]||role}
-    if(label&&phase==='question_reply_unrecognized')label.textContent='未确认内部问答的关联或格式，以下保留原文。';
+    const roleName=({user:'你',assistant:selectedThread?(providerNames[selectedThread.provider]||'后端身份待确认'):agentName,command:'命令输出',system:'状态',approval:'需要你批准'})[role]||role;
+    setRoleLabel(label,phase==='question_reply_unrecognized'?'未确认内部问答的关联或格式，以下保留原文。':
+      !streaming&&phase==='commentary'?'':roleName);
     item._rawText=text;
     const shown=displayText===null?text:displayText;
     if(body){
@@ -5166,7 +5180,12 @@ SOFTWARE.
     return icon;
   }
   function renderActivity(){
-    if(selectedThread)for(const label of document.querySelectorAll('#messages .bubble.assistant > .role,#live .bubble.assistant > .role'))label.textContent=providerNames[selectedThread.provider]||'后端身份待确认';
+    if(selectedThread){
+      const name=providerNames[selectedThread.provider]||'后端身份待确认';
+      for(const label of document.querySelectorAll('#messages .bubble.assistant > .role,#live .bubble.assistant > .role')){
+        if(!label.hidden)setRoleLabel(label,name);
+      }
+    }
     // Renaming follows the bridge's capability; older desktop bridges retain their existing controls.
     $('forkThread').hidden=cliBridge()?!(localCodex()&&canContinueCodex()):!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
     $('deleteThread').hidden=cliBridge()||!selectedThread||!['codex','gemini',undefined,null].includes(selectedThread.provider);
@@ -11771,6 +11790,25 @@ SOFTWARE.
     }
     paneTabs.append(toggle);
   }
+  // A wide intermediate layout can clamp scrollTop before the final narrow layout
+  // is painted. If the two sizes cancel out, ResizeObserver sees no change.
+  let pendingPaneRect=null;
+  function preservePaneScroll(previous,rect){
+    if(!rect||(previous?.w===rect.w&&previous.h===rect.h))return;
+    if(pendingPaneRect){pendingPaneRect=rect;return}
+    pendingPaneRect=rect;
+    const top=lastScrollTop;
+    queueMicrotask(()=>{
+      const final=pendingPaneRect,viewport=$('history');
+      pendingPaneRect=null;
+      if(programmaticScroll||!viewport.clientHeight)return;
+      if(stickToBottom){scrollToBottom(false);return}
+      // A reader's old pixel position only applies when the pane returned to the same size.
+      if(previous?.w===final.w&&previous.h===final.h&&lastScrollTop===top&&viewport.scrollTop<top){
+        viewport.scrollTop=top;lastScrollTop=viewport.scrollTop;
+      }
+    });
+  }
   function layoutPanes(){
     if(!paneWorkspace)return;
     const ids=paneLeaves(),desktop=desktopSplit();
@@ -11793,13 +11831,15 @@ SOFTWARE.
     for(const p of paneRecords.values())p.el.hidden=true;
     function place(id,rect){
       const p=paneRecords.get(id);if(!p)return;
+      const previous=p.rect;
       p.rect=rect;p.el.hidden=false;p.el.classList.remove('hidden');
       Object.assign(p.el.style,{left:rect.x+'px',top:rect.y+'px',width:rect.w+'px',height:rect.h+'px'});
       const adjacent=rect.x===0&&rect.y===top&&$('shell').classList.contains('sidebar-collapsed'),compact=rect.h<600;
       p.el.dataset.active=String(splitOpen&&activePane===id);p.el.classList.toggle('sidebar-adjacent',adjacent);
       p.el.classList.toggle('pane-compact',compact);
       const parent=paneParent(id),rows=parent?.axis==='rows';
-      if(id!=='primary')p.client?.placement({adjacent,compact,rows,zoomed:!!paneZoom||autoPaneZoom});
+      if(id!=='primary')p.client?.placement({adjacent,compact,rows,previous,rect,zoomed:!!paneZoom||autoPaneZoom});
+      else preservePaneScroll(previous,rect);
     }
     function visit(node,rect){
       if(!node.a){place(node.id,rect);return}
@@ -12208,10 +12248,11 @@ SOFTWARE.
     paneHost.connect({
       syncAppearance,renderSplitLayout,beginForwardSelection,
       focus:()=>$('reply').focus({preventScroll:true}),
-      placement({adjacent,compact,rows,zoomed}){
+      placement({adjacent,compact,rows,previous,rect,zoomed}){
         document.documentElement.classList.toggle('sidebar-adjacent',adjacent);
         document.documentElement.classList.toggle('pane-compact',compact);
         renderSplitLayout(rows);
+        preservePaneScroll(previous,rect);
       },
       read:()=>({target:selectedThread&&paneTarget(selectedProject,selectedThread),text:$('reply').value,
         sending:directBusy||$('confirmSend').disabled}),
