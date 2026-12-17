@@ -1812,10 +1812,11 @@ html.chat-window #primaryPane .chat-meta{min-height:18px}
 @media(min-width:901px){
   .shell.split-open #primaryPane .chat-head{padding:0 12px;min-height:64px}
   .shell.split-open #primaryPane .chat-heading{flex:1;min-width:0}
-  .shell.split-open #primaryPane .hint{display:none}
-  .shell.split-open #primaryPane .composer-wrap{padding:8px 12px 10px}
-  .shell.split-open #primaryPane .history{padding-inline:12px}
 }
+/* Embedded panes have their own viewport and never inherit the host's .split-open. */
+:is(.shell.split-open,html.chat-window) #primaryPane .hint{display:none}
+:is(.shell.split-open,html.chat-window) #primaryPane :is(.history,.composer-wrap){padding-inline:12px}
+:is(.shell.split-open,html.chat-window) #primaryPane .composer-wrap{padding-bottom:10px}
 /* Collapse belongs to the sidebar toolbar. Only the opener needs space beside a chat title. */
 .shell{position:relative}
 .brand-name{display:flex}

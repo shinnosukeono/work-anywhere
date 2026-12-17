@@ -269,12 +269,22 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       const sReset = (await page.locator('#splitPane').boundingBox()).width;
       assert(Math.abs(pReset - sReset) <= 10, 'dblclick resets split 50/50: ' + pReset + ' vs ' + sReset);
 
-      // Narrow desktop layouts must keep both send buttons and close controls in view.
-      for(const width of [1024, 915]){
+      // A wide embedded chat must use its pane, even when its own viewport hits desktop breakpoints.
+      for(const width of [2860, 1920, 1024, 915]){
         await page.setViewportSize({width,height:768});
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
         if(process.env.SPLIT_SHOT_DIR)await page.screenshot({path:process.env.SPLIT_SHOT_DIR+'/desktop-'+width+'.png',animations:'disabled'});
         await checkList(page,true);
+        for(const owner of [page,right]){
+          const margins=await owner.locator('#primaryPane').evaluate(pane=>{
+            const history=pane.querySelector('#history'), wrap=pane.querySelector('#composerWrap');
+            return {
+              message:history.clientWidth-history.querySelector('.bubble.assistant').offsetWidth,
+              composer:wrap.clientWidth-wrap.querySelector('.composer').offsetWidth
+            };
+          });
+          assert.deepEqual(margins,{message:24,composer:24},'12px split gutters at '+width+'px in '+(owner===page?'main':'embedded')+' chat');
+        }
         for(const control of [page.locator('#send'),right.locator('#send'),right.locator('#splitClose')]){
           const rect=await control.boundingBox();
           assert(rect&&rect.x>=0&&rect.x+rect.width<=width,'control overflows '+width+': '+JSON.stringify(rect));
