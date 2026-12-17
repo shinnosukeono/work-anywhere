@@ -644,13 +644,38 @@ IDE_REQUEST = re.compile(r'^## My request[^\n]*:[ \t]*$', re.M)
 CODEX_CONTEXT_TAGS = ('environment_context', 'recommended_plugins', 'external_codex_apps_open_page', 'user_instructions', 'turn_aborted')
 
 
+_CODEX_IMAGE_OPEN = re.compile(r'<image(?: name=\[Image #\d+\])?(?: path="[^"]*")?>')
+
+
+def _codex_text_parts(content):
+    if isinstance(content, str):
+        return [content]
+    if not isinstance(content, list):
+        return []
+    # The model sees three items per local image. The receipt contains only
+    # local_image. Ignore the two delimiters only around a real image item.
+    wrappers = set()
+    for i, item in enumerate(content):
+        if not isinstance(item, dict) or item.get('type') != 'input_image' or not 0 < i < len(content) - 1:
+            continue
+        start, end = content[i - 1], content[i + 1]
+        if (isinstance(start, dict) and isinstance(end, dict)
+                and start.get('type') == end.get('type') == 'input_text'
+                and _CODEX_IMAGE_OPEN.fullmatch(start.get('text', '').strip())
+                and end.get('text', '').strip() == '</image>'):
+            wrappers.update((i - 1, i + 1))
+    return [p.get('text', '') for i, p in enumerate(content) if i not in wrappers
+            and isinstance(p, dict) and p.get('type') in ('text', 'input_text', 'output_text')]
+
+
+def _codex_has_image(content):
+    return isinstance(content, list) and any(isinstance(p, dict) and p.get('type') == 'input_image' for p in content)
+
+
 def codex_user_text(content, questions=None):
     """What the user typed in a Codex user message, without the context Codex and its IDE plugins add to it."""
-    parts = [content] if isinstance(content, str) else [
-        p.get('text', '') for p in content if isinstance(p, dict) and p.get('type') in ('text', 'input_text', 'output_text')
-    ] if isinstance(content, list) else []
     kept = []
-    for part in parts:
+    for part in _codex_text_parts(content):
         text = part.strip()
         tag = re.match(r'<([a-z_]+)>', text)
         name = tag.group(1) if tag and text.endswith(f'</{tag.group(1)}>') else None
@@ -692,7 +717,7 @@ def _message_row_time(row, provider):
                 return timestamp(row.get('timestamp'))
         if kind == 'response_item' and item in ('message', 'agent_message'):
             content = payload.get('content')
-            if role == 'user' and codex_user_text(content):
+            if role == 'user' and (_codex_has_image(content) or codex_user_text(content)):
                 return timestamp(row.get('timestamp'))
             if role == 'assistant' or item == 'agent_message':
                 text = codex_answer(text_parts(content)).strip()
@@ -2090,10 +2115,13 @@ def _parse_claude_tail_lines(lines):
     return messages
 
 
-def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None):
+def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None, *, state=None):
     commands = commands or _CodexCommands()
     questions = questions if questions is not None else question_replies.QuestionReplies()
-    messages = []
+    # A poll can end between the image prompt and its UserMessage receipt.
+    # Carry just the caption forward, never the embedded image bytes.
+    image_prompt = state.pop('pending_image', None) if state is not None else None
+    messages = [image_prompt] if image_prompt else []
     seen_user_texts = set()
     for line_idx, line in lines:
         try:
@@ -2112,6 +2140,8 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None):
             text = codex_user_text(payload.get('message') or '', questions)[:30000]
             receipt = attachment_message_id(payload.get('client_id'))
             if text or receipt:
+                if messages and messages[-1] is image_prompt and image_prompt['text'] == text:
+                    messages.pop()
                 seen_user_texts.add(text)
                 messages.append({'id': receipt or msg_id, 'role': 'user', 'text': text, 'phase': None})
         elif rtype == 'response_item' and typ in ('message', 'agent_message'):
@@ -2120,9 +2150,15 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None):
             note = codex_subagent_note(text) if typ == 'agent_message' else None
             if note:
                 messages.append({'id': msg_id, 'role': 'system', 'text': note, 'phase': None})
-            elif role == 'user' and text and text not in seen_user_texts:
-                seen_user_texts.add(text)
+            elif role == 'user' and text:
+                image = _codex_has_image(payload.get('content'))
+                if not image and text in seen_user_texts:
+                    continue
                 messages.append({'id': msg_id, 'role': 'user', 'text': text, 'phase': None})
+                if image:
+                    image_prompt = messages[-1]
+                else:
+                    seen_user_texts.add(text)
             elif role == 'assistant' and text:
                 messages.append({'id': msg_id, 'role': 'assistant', 'text': text,
                                  'phase': payload.get('phase')})
@@ -2130,6 +2166,8 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None):
             _codex_compacted(messages, msg_id, payload)
         elif rtype == 'event_msg' and typ == 'item_completed':
             done = payload.get('item') or {}
+            if done.get('type') == 'UserMessage':
+                image_prompt = None
             if codex_completed_user(done, messages, questions):
                 continue
         elif rtype == 'event_msg' and typ == 'task_complete':
@@ -2143,6 +2181,8 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None):
                                      'text': final[:30000], 'phase': 'final_answer'})
             messages.append({'id': msg_id + ':end', 'role': 'system', 'text': '本轮已完成',
                              'phase': 'turn_completed', 'completed_at': payload.get('completed_at')})
+    if state is not None and messages and messages[-1] is image_prompt:
+        state['pending_image'] = messages.pop()
     for message in messages:
         if message['role'] == 'assistant' and not message.get('phase'):
             message['phase'] = 'final_answer'
@@ -2200,7 +2240,7 @@ def tail_native(item, state):
                 if not lines:
                     return [], False
                 commands = state.setdefault('commands', _CodexCommands())
-                return _parse_codex_tail_lines(lines, item.get('native_id') or item['id'], questions, commands), False
+                return _parse_codex_tail_lines(lines, item.get('native_id') or item['id'], questions, commands, state=state), False
         dbpath = HOME / '.codex/thread_history_1.sqlite'
         if not dbpath.is_file():
             return [], False

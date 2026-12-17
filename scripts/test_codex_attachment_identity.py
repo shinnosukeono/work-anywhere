@@ -184,6 +184,66 @@ class CodexAttachmentIdentityTests(unittest.TestCase):
         for messages in (full, tail):
             self.assertEqual([(m['id'], m['text']) for m in messages], expected)
 
+    @staticmethod
+    def image_rows(key, caption, count=1):
+        prompt = [{'type': 'input_text', 'text': caption}] if caption else []
+        original = [{'type': 'text', 'text': caption}] if caption else []
+        for number in range(1, count + 1):
+            path = f'/tmp/My Files/attachments/{key * 32}/data-{number}.png'
+            prompt.extend([{'type': 'input_text', 'text': f'<image name=[Image #{number}] path="{path}">'},
+                           {'type': 'input_image', 'image_url': 'data:image/png;base64,AA=='},
+                           {'type': 'input_text', 'text': '</image>'}])
+            original.append({'type': 'local_image', 'path': path})
+        return [{'type': 'response_item', 'payload': {'type': 'message', 'role': 'user', 'content': prompt}},
+                {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                    'type': 'UserMessage', 'client_id': attachment_client_id(key * 32), 'content': original}}}]
+
+    def test_wrapped_codex_images_keep_one_message_per_receipt(self):
+        rows = self.image_rows('a', '检查截图', 2) + self.image_rows('b', '检查截图') + self.image_rows('c', '')
+        lines = [json.dumps(row) + '\n' for row in rows]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'rollout.jsonl'
+            path.write_text(''.join(lines), encoding='utf-8')
+            full = native.codex_rollout(path, 'test')
+            tail = native._parse_codex_tail_lines(enumerate(lines), 'test')
+        for messages in (full, tail):
+            self.assertEqual([(m['id'], m['text']) for m in messages], [
+                ('a' * 32 + ':user', '检查截图'), ('b' * 32 + ':user', '检查截图'), ('c' * 32 + ':user', '')])
+
+    def test_image_receipt_can_arrive_in_the_next_poll(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'rollout.jsonl'
+            path.touch()
+            item = {'provider': 'codex', 'native_id': 'test', 'native_path': str(path)}
+            state = {}
+            native.tail_native(item, state)
+            prompt, receipt = self.image_rows('a', '检查截图')
+            for row in (prompt, {'type': 'token_usage_record'}, receipt):
+                with path.open('a', encoding='utf-8') as out:
+                    out.write(json.dumps(row) + '\n')
+                messages, reset = native.tail_native(item, state)
+                self.assertFalse(reset)
+                if row is not receipt:
+                    self.assertEqual(messages, [])
+                    self.assertNotIn('base64', repr(state))
+            self.assertEqual([(m['id'], m['text']) for m in messages], [('a' * 32 + ':user', '检查截图')])
+
+    def test_legacy_image_receipt_and_unbound_cli_prompt(self):
+        prompt, _ = self.image_rows('a', '截图')
+        event = {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': '截图',
+                 'client_id': attachment_client_id('a' * 32)}}
+        rows = native._parse_codex_tail_lines(enumerate(map(json.dumps, [prompt, event])), 'test')
+        self.assertEqual([(m['id'], m['text']) for m in rows], [('a' * 32 + ':user', '截图')])
+        # A CLI message with no Work Anywhere receipt still retains its caption.
+        rows = native._parse_codex_tail_lines([(0, json.dumps(prompt))], 'test')
+        self.assertEqual([(m['id'], m['text']) for m in rows], [('test:line:0', '截图')])
+
+    def test_literal_image_markup_is_user_text(self):
+        literal = '<image name=[Image #1] path="/tmp/demo.png">'
+        parts = [{'type': 'input_text', 'text': t} for t in (literal, 'example', '</image>')]
+        self.assertEqual(native.codex_user_text(parts), literal + '\nexample\n</image>')
+        self.assertEqual(native.codex_user_text(literal), literal)
+
     def test_sqlite_full_and_incremental_keep_canonical_identity(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(native, 'HOME', Path(folder)):
             path = Path(folder) / '.codex/thread_history_1.sqlite'
