@@ -163,10 +163,14 @@
     .project-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
     .thread{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:40px;text-align:left;border:0;background:transparent;color:var(--ink);border-radius:20px;padding:9px 14px;line-height:1.4;font-size:14px;margin:1px 0;box-shadow:none;transition:background .15s,color .15s}
     .project .thread{width:calc(100% - 14px);margin:1px 0 1px 14px}
-    .project .thread-item{position:relative;display:flex;align-items:center;width:calc(100% - 20px);margin-left:20px;border-radius:10px}
-    .project .thread-item .thread{width:100%;margin:0;touch-action:pan-y}
-    .project .thread-item.swiping{overflow-x:clip}
-    .project .thread-item.swiping>.thread{position:relative;transition:transform .18s cubic-bezier(.2,.8,.2,1),background .15s}
+    #pinnedTasks{margin:0 0 6px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+    #pinnedTasks .activity-heading{padding:5px 6px 4px;line-height:20px}
+    #pinnedTasks .thread{min-height:44px;padding-block:6px;padding-left:8px;border-radius:11px}
+    .projects .thread-item{position:relative;display:flex;align-items:center;min-width:0;width:100%;border-radius:10px}
+    .project .thread-item{width:calc(100% - 20px);margin-left:20px}
+    .projects .thread-item .thread{width:100%;margin:0;touch-action:pan-y}
+    .projects .thread-item.swiping{overflow-x:clip}
+    .projects .thread-item.swiping>.thread{position:relative;transition:transform .18s cubic-bezier(.2,.8,.2,1),background .15s}
     .thread-swipe{position:absolute;top:0;bottom:0;right:0;width:88px;padding:0 6px;border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600;white-space:nowrap;transform:translateX(calc(88px - var(--swipe,0px)));transition:transform .18s cubic-bezier(.2,.8,.2,1)}
     .thread-pin-badge{display:inline-flex;align-items:center;color:var(--accent);flex:none}
     .thread-pin-badge svg{width:12px;height:12px}
@@ -175,9 +179,9 @@
     .thread-pin-btn svg{width:13px;height:13px}
     .thread-pin-btn[aria-pressed="true"]{color:var(--accent)}
     .thread-pin-btn:focus-visible{right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;clip-path:none}
-    .project .thread-item:has(.thread-pin-btn:focus-visible) .thread-time,.project .thread-item:has(.thread-pin-btn:focus-visible) .thread-pin-badge{display:none}
-    .project .thread-item:has(.thread-pin-btn:focus-visible) .thread{padding-right:42px}
-    @media(hover:hover){.project .thread-item:hover .thread-pin-btn{right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;clip-path:none}.project .thread-item:hover .thread{background:var(--surface-hover);padding-right:42px}.project .thread-item:hover .thread.active{background:var(--accent-soft)}.project .thread-item:hover .thread-time,.project .thread-item:hover .thread-pin-badge{display:none}.thread-pin-btn:hover{background:var(--accent);color:var(--on-accent)}}
+    .projects .thread-item:has(.thread-pin-btn:focus-visible) .thread-time,.projects .thread-item:has(.thread-pin-btn:focus-visible) .thread-pin-badge{display:none}
+    .projects .thread-item:has(.thread-pin-btn:focus-visible) .thread{padding-right:42px}
+    @media(hover:hover){.projects .thread-item:hover .thread-pin-btn{right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;clip-path:none}.projects .thread-item:hover .thread{background:var(--surface-hover);padding-right:42px}.projects .thread-item:hover .thread.active{background:var(--accent-soft)}.projects .thread-item:hover .thread-time,.projects .thread-item:hover .thread-pin-badge{display:none}.thread-pin-btn:hover{background:var(--accent);color:var(--on-accent)}}
     .chat-title-line .pin-thread.pinned{color:var(--accent)}
     .chat-title-line .pin-thread.pinned svg{fill:currentColor}
     @media(hover:hover){.thread:hover{background:var(--surface-hover)}}
@@ -5321,9 +5325,11 @@ SOFTWARE.
     const changed=next.size!==archivedProjects.size||[...next].some(key=>!archivedProjects.has(key));archivedProjects=next;return changed;
   }
   function applyPinned(list){
-    if(!Array.isArray(list))return false;
-    const next=new Set(list.filter(key=>!pendingPin.has(key)));for(const [key,pinned] of pendingPin)if(pinned)next.add(key);
-    const changed=next.size!==pinnedThreads.size||[...next].some(key=>!pinnedThreads.has(key));pinnedThreads=next;
+    // The server appends each new pin. An in-flight write already has a local position.
+    if(!Array.isArray(list)||pendingPin.size)return false;
+    const previous=[...pinnedThreads],next=new Set(list);
+    const changed=next.size!==previous.length||[...next].some((key,i)=>key!==previous[i]);
+    pinnedThreads=next;
     if(changed)syncPinButton();
     return changed;
   }
@@ -5336,9 +5342,8 @@ SOFTWARE.
   }
   // A redraw outside loadProjects() leaves the list fingerprint behind, so the next list redraws as well.
   function redrawArchive(){projectFingerprint='';renderSidebar();syncPinButton()}
-  function projectThreadRow(project,thread){
-    // The project heading identifies this folder and device. Keep the source line in flat lists.
-    const row=document.createElement('div'),button=threadButton(project,thread,false);
+  function sidebarThreadRow(project,thread,showProject=true){
+    const row=document.createElement('div'),button=threadButton(project,thread,showProject);
     const key=threadPinKey(thread,project),pinned=Boolean(key&&pinnedThreads.has(key));
     row.className='thread-item'+(pinned?' pinned':'');row.dataset.threadId=thread.id;if(key)row.dataset.pinKey=key;
     const pinBtn=document.createElement('button');pinBtn.type='button';pinBtn.className='thread-pin-btn';
@@ -5351,8 +5356,9 @@ SOFTWARE.
   function populateProjectGroup(group,project){
     if(group._populated)return;group._populated=true;
     // Resolve the owner for each session in a folder shared by several agents.
-    const card=thread=>projectThreadRow(project.owners?.get(thread.id)||project,thread);
-    const threads=project.threads.slice().sort((a,b)=>{const pa=isThreadPinned(a,project.owners?.get(a.id)||project)?1:0,pb=isThreadPinned(b,project.owners?.get(b.id)||project)?1:0;return pb-pa||byRecent(a,b)});
+    const owner=thread=>project.owners?.get(thread.id)||project;
+    const card=thread=>sidebarThreadRow(owner(thread),thread,false);
+    const threads=project.threads.filter(thread=>!isThreadPinned(thread,owner(thread))).sort(byRecent);
     const limit=expandedProjects.has(project.id)||threads.findIndex(thread=>thread.id===selectedThread?.id)>=groupPreview?threads.length:groupPreview;
     const frag=document.createDocumentFragment();
     if(!project.threads.length&&!$('manageProjects').classList.contains('hidden')){
@@ -5360,6 +5366,12 @@ SOFTWARE.
       start.type='button';start.className='show-more';start.textContent=cliBridge()?'在此新建会话':'在此新建任务';
       start.onclick=()=>{$('newButton').click();newRoot=project.root;fillNewDialog();newField().focus()};
       frag.append(start);
+    }
+    if(!threads.length&&project.threads.length){
+      const jump=document.createElement('button'),first=project.threads[0];
+      jump.type='button';jump.className='show-more';jump.textContent='查看已置顶的会话';
+      jump.onclick=()=>threadRowByPinKey(threadPinKey(first,owner(first)))?.focus();
+      frag.append(jump);
     }
     for(const thread of threads.slice(0,limit))frag.append(card(thread));
     if(threads.length>limit){
@@ -5369,11 +5381,23 @@ SOFTWARE.
     }
     group.append(frag);
   }
-  function renderSearchResults(fragment,query){
+  function sidebarSessions(entries){
+    const pins=[],rest=[];
+    const order=new Map([...pinnedThreads].map((key,index)=>[key,index]));
+    const keyOf=({project,thread})=>threadPinKey(thread,project);
+    for(const entry of uniqueSessions(entries)){
+      if(order.has(keyOf(entry)))pins.push(entry);
+      else rest.push(entry);
+    }
+    pins.sort((a,b)=>order.get(keyOf(b))-order.get(keyOf(a)));
+    rest.sort((a,b)=>byRecent(a.thread,b.thread));
+    return {pins,rest};
+  }
+  function renderSearchResults(fragment,query,entries){
     const key=sessionSearchKey(query);
     const matchesText=text=>(text||'').toLowerCase().includes(query)||Boolean(key&&sessionSearchKey(text).includes(key));
-    const matches=visibleThreadEntries().filter(({project,thread})=>matchesText(thread.title)||matchesText(project.name)||
-      (!cliBridge()&&matchesText(threadMachineLabel(project,thread)))).sort((a,b)=>byRecent(a.thread,b.thread));
+    const matches=entries.filter(({project,thread})=>matchesText(thread.title)||matchesText(project.name)||
+      (!cliBridge()&&matchesText(threadMachineLabel(project,thread))));
     const emptyFolders=$('manageProjects').classList.contains('hidden')?[]:folderProjects(visibleProjects()).filter(p=>!p.threads.length&&matchesText(p.name));
     const section=document.createElement('section'),head=document.createElement('div');section.className='activity-section';section.id='searchResults';head.className='activity-heading';head.textContent='搜索结果 · '+(matches.length+emptyFolders.length);section.append(head);
     for(const {project,thread} of matches)section.append(threadButton(project,thread,true));
@@ -5382,7 +5406,7 @@ SOFTWARE.
     fragment.append(section);
   }
   function projectsByActivity(list){return [...list].sort((a,b)=>latestActivity(b)-latestActivity(a))}
-  // Keep every session in its project, including running and unread sessions.
+  // Project ordering uses the full history, including sessions displayed above the groups.
   function projectArchiveKey(project){return archiveKey(project._rawId||project.id,project._machine??currentMachine)}
   function splitProjects(list){
     const groups=projectsByActivity(list);
@@ -5457,9 +5481,16 @@ SOFTWARE.
     $('runningLabel').textContent=running.length?'运行 '+running.length:'';
     $('runningSummary').setAttribute('aria-label','最近会话'+(running.length?'，'+running.length+' 个任务正在运行':'')+(notices.length?'，'+notices.length+' 个会话有新消息':''));
     $('notificationCount').textContent=notices.length>99?'99+':String(notices.length);$('notificationCount').classList.toggle('hidden',!notices.length);$('runningSummary').classList.toggle('has-unread',notices.length>0);
-    if(query)renderSearchResults(fragment,query);
+    const {pins,rest}=sidebarSessions(entries),all=[...pins,...rest];
+    if(query)renderSearchResults(fragment,query,all);
     else{
-      const all=uniqueSessions(entries).sort((a,b)=>byRecent(a.thread,b.thread));
+      if(pins.length&&!allSessionsOpen){
+        const section=document.createElement('section'),head=document.createElement('div');
+        section.className='activity-section';section.id='pinnedTasks';section.setAttribute('aria-label','置顶会话');
+        head.className='activity-heading';head.textContent='置顶会话 · '+pins.length;section.append(head);
+        for(const {project,thread} of pins)section.append(sidebarThreadRow(project,thread));
+        fragment.append(section);
+      }
       if(allSessionsOpen){
         const section=document.createElement('section'),head=document.createElement('div');
         section.className='activity-section';section.id='allSessions';head.className='activity-heading';head.textContent='全部会话 · '+all.length;
@@ -5467,7 +5498,7 @@ SOFTWARE.
         for(const {project,thread} of all)section.append(threadButton(project,thread,true));
         fragment.append(section);
       }else{
-        const active=all.filter(({thread})=>isRunning(thread));
+        const active=rest.filter(({thread})=>isRunning(thread));
         if(active.length){
           const section=document.createElement('section'),head=document.createElement('div');
           section.className='activity-section';section.id='runningTasks';head.className='activity-heading';head.textContent='运行中 · '+active.length;
@@ -5513,10 +5544,13 @@ SOFTWARE.
   }
   let pinTurn=0;
   async function setPinned(key,pinned){
-    if(!key||pendingPin.has(key))return;
-    const previous=pinnedThreads.has(key),user=accountPreferencesUser;
+    if(!key||pendingPin.has(key)||pinnedThreads.has(key)===pinned)return;
+    const before=pinned?null:[...pinnedThreads],user=accountPreferencesUser;
+    const nav=$('projects'),prevScroll=nav.scrollTop;
     ++pinTurn;pendingPin.set(key,pinned);
     pinnedThreads[pinned?'add':'delete'](key);redrawArchive();
+    const reveal=pinned&&nav.querySelector('.thread')?.dataset.pinKey===key;
+    if(reveal)nav.scrollTop=0;
     let list;
     try{
       const result=await api('/api/codex/pin',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -5528,9 +5562,12 @@ SOFTWARE.
     // Responses for different threads may arrive in reverse order. Confirm only
     // the key this request changed, and let the next fresh project read reconcile.
     if(!Array.isArray(list)||list.includes(key)!==pinned){
-      pinnedThreads[previous?'add':'delete'](key);
+      // Put a failed unpin back in its original position without undoing other pins.
+      if(pinned)pinnedThreads.delete(key);
+      else pinnedThreads=new Set([...before.filter(k=>k===key||pinnedThreads.has(k)),...pinnedThreads]);
       showArchiveFailure(pinned?'置顶失败，请重试':'取消置顶失败，请重试');
       redrawArchive();
+      if(reveal&&!nav.scrollTop)nav.scrollTop=prevScroll;
     }
     persistArchived();
   }
@@ -5612,7 +5649,7 @@ SOFTWARE.
     if(restoreFocus)anchor.focus({preventScroll:true});
   }
   $('projects').addEventListener('contextmenu',event=>{
-    const btn=event.target.closest('.project .thread-item > button.thread');
+    const btn=event.target.closest('.thread-item > button.thread');
     if(btn&&btn.dataset.pinKey){event.preventDefault();openThreadMenu(btn,event)}
   });
   $('projects').addEventListener('keydown',event=>{if(event.key==='ContextMenu'||event.key==='F10'&&event.shiftKey)menuKeyAt=Date.now()});
@@ -5662,7 +5699,7 @@ SOFTWARE.
   }
   $('projects').addEventListener('pointerdown',event=>{
     if(event.pointerType!=='touch'||event.target.closest('.project-swipe,.thread-swipe,.thread-pin-btn'))return;
-    const head=event.target.closest('details.project>summary')||event.target.closest('.project .thread-item');
+    const head=event.target.closest('details.project>summary')||event.target.closest('.thread-item');
     swipe=head?{head,x:event.clientX,y:event.clientY,id:event.pointerId,base:head===swipeOpen?swipeWidth:0,offset:0,active:false}:null;
   });
   $('projects').addEventListener('pointermove',event=>{
@@ -5682,7 +5719,7 @@ SOFTWARE.
   });
   // A slide is not a tap, and a tap on the open row only closes it.
   $('projects').addEventListener('click',event=>{
-    const target=event.target.closest('details.project>summary')||event.target.closest('.project .thread-item');
+    const target=event.target.closest('details.project>summary')||event.target.closest('.thread-item');
     if(!target||event.target.closest('.project-swipe,.thread-swipe,.thread-pin-btn'))return;
     if(target===swipeOpen){event.preventDefault();event.stopPropagation();closeSwipe()}else if(Date.now()-swipeEndedAt<400){event.preventDefault();event.stopPropagation()}
   },true);
@@ -6162,7 +6199,7 @@ SOFTWARE.
         // The set of archived groups is part of the fingerprint: another device can archive a group, and a task can empty one.
         // The CLI workspace lists the picked tool's folders, so the fingerprint splits the same groups the sidebar shows.
         const scopedNext=cliMode()?next.filter(p=>p.provider===activeProvider):next;
-        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length,[...pinnedThreads].sort(),pinnedProjects]);
+        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length,[...pinnedThreads],pinnedProjects]);
         changed=fingerprint!==projectFingerprint;projects=next;projectFingerprint=fingerprint;const machineName=connectionLabel(data.device);setConnection(machineName?machineName+' 已连接':'电脑已连接','online');
       }else{
         let anyOk=false,primaryData=null,lastErr=null;
@@ -6229,7 +6266,7 @@ SOFTWARE.
           projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
           splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>projectArchiveKey(p)).sort(),
           projects.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),
-          [...pinnedThreads].sort(),pinnedProjects
+          [...pinnedThreads],pinnedProjects
         ]);
         changed=fingerprint!==projectFingerprint;projectFingerprint=fingerprint;
         const machineName=connectionLabel(primaryData?.device||'');

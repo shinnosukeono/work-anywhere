@@ -1,7 +1,7 @@
 const fs = require('fs'), assert = require('assert');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
-// Thread pinning: cloud-synced per account, sorted to the top WITHIN each project group only (no separate pinned section).
+// Pins are personal and span every visible project, including collapsed groups.
 const tid = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
 const html = fs.readFileSync('apps/mobile/index.html', 'utf8');
 const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
@@ -45,8 +45,9 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
     });
 
     async function openPage(viewport, hasTouch = false) {
-      const ctx = await browser.newContext({viewport, hasTouch});
+      const ctx = await browser.newContext({viewport, hasTouch, isMobile: hasTouch});
       const page = await ctx.newPage();
+      page.setDefaultTimeout(8000);
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       await page.addInitScript(() => {
@@ -87,141 +88,195 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       return {ctx, page, errors};
     }
 
-    // 1. Desktop: hover pin button, right-click menu, chat-header #pinThread, preview > 8 visibility, reload persistence, rollback on error
+    const row = n => '.thread-item[data-thread-id="' + tid(n) + '"]';
+    const pinnedTitles = page => page.locator('#pinnedTasks .thread-title').allTextContents();
+    const settled = page => page.waitForFunction(() => !pendingPin.size);
+    const project = (page, name) => page.locator('details.project').filter({
+      has: page.locator('.project-name', {hasText: new RegExp('^' + name + '$')}),
+    });
+    const shot = async (page, name) => {
+      if (!process.env.PIN_SHOT_DIR) return;
+      fs.mkdirSync(process.env.PIN_SHOT_DIR, {recursive: true});
+      await page.screenshot({path: process.env.PIN_SHOT_DIR + '/' + name + '.png', animations: 'disabled'});
+    };
+
+    // Pin from an expanded project, the context menu and the conversation header.
     {
-      const {ctx, page, errors} = await openPage({width: 1280, height: 860});
-      const alpha = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^alpha$/})});
-      const beta = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^beta$/})});
-      await alpha.locator('> summary .project-name').click();
-      await beta.locator('> summary .project-name').click();
-
-      // Initially alpha shows 8 of 10 threads (1..8) sorted by recent, beta shows Beta newest then Beta older.
-      let alphaTitles = await alpha.locator('.thread-title').allTextContents();
-      assert.deepEqual(alphaTitles, ['Alpha session 1', 'Alpha session 2', 'Alpha session 3', 'Alpha session 4', 'Alpha session 5', 'Alpha session 6', 'Alpha session 7', 'Alpha session 8']);
-      assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta newest', 'Beta older']);
-
-      // Expand alpha to reach session 10 (beyond preview limit 8) and pin it via hover pin button!
-      await alpha.locator('.show-more').click();
-      const row10 = alpha.locator('.thread-item[data-thread-id="' + tid(10) + '"]');
-      await row10.hover();
-      await row10.locator('.thread-pin-btn').click();
-      await page.waitForFunction(id => document.querySelector('details.project .thread-item')?.dataset.threadId === id, tid(10));
-
-      // A running session can still be pinned within its project.
-      assert.equal(await page.locator('#pinnedTasks,#recentTasks').count(), 0);
-      alphaTitles = await alpha.locator('.thread-title').allTextContents();
-      assert.equal(await page.locator('#runningTasks .thread-title').innerText(),'Alpha session 10');
-      assert.equal(alphaTitles[0], 'Alpha session 10', 'Pinned session 10 moves to top of alpha');
-      assert.equal(alphaTitles[1], 'Alpha session 1', 'Other sessions remain sorted by recent');
-      assert.equal(await alpha.locator('.thread[data-thread-id="' + tid(10) + '"] .thread-pin-badge').count(), 1);
-      // Beta is completely unaffected
-      assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta newest', 'Beta older']);
-
+      const {ctx, page, errors} = await openPage({width: 1280, height: 720});
+      const alpha = project(page, 'alpha'), beta = project(page, 'beta');
+      const pins = page.locator('#projects > #pinnedTasks:first-child');
+      const toggle = page.locator('#projects .session-list-toggle');
+      const search = page.locator('#sessionSearch');
+      const original = Array.from({length: 8}, (_, i) => 'Alpha session ' + (i + 1));
+      const expected = ['Beta older', 'Alpha session 5', 'Alpha session 10'];
       const rightClick = async target => {
         await target.scrollIntoViewIfNeeded();
         await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         await target.click({button: 'right'});
+        await page.locator('#projectMenu:not(.hidden)').waitFor();
       };
-      // Pin session 5 via right-click context menu: both 5 and 10 stay at top of alpha, with 5 (newer) ahead of 10 (older)
-      await rightClick(alpha.locator('.thread[data-thread-id="' + tid(5) + '"]'));
-      await page.locator('#projectMenu:not(.hidden)').waitFor();
+      assert.equal(await pins.count(), 0);
+      await alpha.locator('> summary .project-name').click();
+      await beta.locator('> summary .project-name').click();
+      assert.deepEqual(await alpha.locator('.thread-title').allTextContents(), original);
+      assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta newest', 'Beta older']);
+
+      await alpha.locator('.show-more').click();
+      await alpha.locator(row(10)).hover();
+      await alpha.locator(row(10) + ' .thread-pin-btn').click();
+      await pins.waitFor();
+      await settled(page);
+      assert.equal(await page.locator('#projects').evaluate(nav => nav.scrollTop), 0);
+      assert.deepEqual(await pinnedTitles(page), ['Alpha session 10']);
+      assert.equal(await pins.locator('.thread.executing .thread-pin-badge').count(), 1);
+      assert.equal(await pins.locator('.thread-project-name').innerText(), 'alpha');
+      assert.equal(await page.locator('#projects ' + row(10)).count(), 1);
+      assert.equal(await page.locator('#runningTasks .thread').count(), 0);
+      assert.equal(await page.locator('#runningLabel').textContent(), '运行 1');
+      assert.deepEqual((await alpha.locator('.thread-title').allTextContents()).slice(0, 8), original);
+
+      await rightClick(alpha.locator(row(5) + ' .thread'));
       assert.equal(await page.locator('#projectMenuItem').innerText(), '置顶会话');
       await page.locator('#projectMenuItem').click();
-      await page.waitForFunction(id => document.querySelector('details.project .thread-item')?.dataset.threadId === id, tid(5));
-      alphaTitles = await alpha.locator('.thread-title').allTextContents();
-      assert.deepEqual(alphaTitles.slice(0, 3), ['Alpha session 5', 'Alpha session 10', 'Alpha session 1']);
-
-      // Open Beta older and pin it from the chat header #pinThread button!
-      await beta.locator('.thread[data-thread-id="' + tid(22) + '"]').click();
+      await settled(page);
+      assert.deepEqual(await pinnedTitles(page), expected.slice(1));
+      await beta.locator(row(22) + ' .thread').click();
       await page.waitForSelector('[data-message-id="m2"]');
-      assert.equal(await page.locator('#pinThread').isVisible(), true);
       assert.equal(await page.locator('#pinThread').getAttribute('aria-pressed'), 'false');
       await page.locator('#pinThread').click();
-      await page.waitForFunction(() => document.getElementById('pinThread')?.getAttribute('aria-pressed') === 'true');
-      assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta older', 'Beta newest']);
+      await settled(page);
+      assert.equal(await page.locator('#pinThread').getAttribute('aria-pressed'), 'true');
+      assert.deepEqual(await pinnedTitles(page), expected);
+      assert.deepEqual(await pins.locator('.thread-project-name').allTextContents(), ['beta', 'alpha', 'alpha']);
+      assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta newest']);
+      await shot(page, 'pin-desktop');
 
-      if (process.env.PIN_SHOT_DIR) {
-        fs.mkdirSync(process.env.PIN_SHOT_DIR, {recursive: true});
-        await page.screenshot({path: process.env.PIN_SHOT_DIR + '/pin-desktop.png', animations: 'disabled'});
-      }
-
-      // Reload page: cloud-synced pinned_threads keeps session 10 visible in alpha's initial 8 preview slots (collapsed expand state reset!)
+      // All sessions and filtered search stay flat. Membership and counts include pins once.
+      await toggle.click();
+      const all = await page.locator('#allSessions .thread-title').allTextContents();
+      assert.equal(all.length, 12);
+      assert.equal(new Set(all).size, 12);
+      assert.deepEqual(all.slice(0, 4), [...expected, 'Alpha session 1']);
+      assert.equal(await pins.count(), 0);
+      await toggle.click();
+      await page.click('#sessionSearchToggle');
+      await search.fill('alpha');
+      const matches = await page.locator('#searchResults .thread-title').allTextContents();
+      assert.equal(matches.length, 10);
+      assert.deepEqual(matches.slice(0, 3), ['Alpha session 5', 'Alpha session 10', 'Alpha session 1']);
+      assert.equal(await pins.count(), 0);
+      await search.fill('');
       await page.reload();
-      await page.waitForSelector('details.project');
-      const alphaReloaded = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^alpha$/})});
-      const betaReloaded = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^beta$/})});
-      await alphaReloaded.locator('> summary .project-name').click();
-      await betaReloaded.locator('> summary .project-name').click();
-      const reloadedAlpha = await alphaReloaded.locator('.thread-title').allTextContents();
-      assert.equal(reloadedAlpha.length, 8, 'Preview stays at 8 items');
-      assert.deepEqual(reloadedAlpha.slice(0, 3), ['Alpha session 5', 'Alpha session 10', 'Alpha session 1']);
-      assert.deepEqual(await betaReloaded.locator('.thread-title').allTextContents(), ['Beta older', 'Beta newest']);
+      await pins.waitFor();
+      assert.deepEqual(await pinnedTitles(page), expected);
+      assert.equal(await page.locator('details.project[open]').count(), 0);
+      await alpha.locator('> summary .project-name').click();
+      assert.equal(await alpha.locator('.thread').count(), 8);
+      assert.equal(await alpha.locator('.thread.pinned').count(), 0);
 
-      // Failure rollback: unpinning Beta older when server returns 503 reverts UI and shows error banner
+      // A failed unpin must restore the middle row at the same position.
       mock.failNext = true;
-      await rightClick(betaReloaded.locator('.thread[data-thread-id="' + tid(22) + '"]'));
+      await rightClick(pins.locator(row(5) + ' .thread'));
       assert.equal(await page.locator('#projectMenuItem').innerText(), '取消置顶');
       await page.locator('#projectMenuItem').click();
       await page.locator('#archiveFailure:not(.hidden)').waitFor();
       assert.match(await page.locator('#archiveFailure').innerText(), /取消置顶失败/);
-      assert.deepEqual(await betaReloaded.locator('.thread-title').allTextContents(), ['Beta older', 'Beta newest']);
-
-      // Clean unpin via #pinThread works
-      await betaReloaded.locator('.thread[data-thread-id="' + tid(22) + '"]').click();
+      assert.deepEqual(await pinnedTitles(page), expected);
+      await pins.locator(row(22) + ' .thread').click();
       await page.waitForFunction(() => document.getElementById('pinThread')?.getAttribute('aria-pressed') === 'true');
       await page.locator('#pinThread').click();
-      await page.waitForFunction(() => document.getElementById('pinThread')?.getAttribute('aria-pressed') === 'false');
-      assert.deepEqual(await betaReloaded.locator('.thread-title').allTextContents(), ['Beta newest', 'Beta older']);
-
+      await settled(page);
+      assert.equal(await page.locator('#pinThread').getAttribute('aria-pressed'), 'false');
+      await beta.locator('> summary .project-name').click();
+      assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta newest', 'Beta older']);
+      await pins.locator(row(10)).hover();
+      await pins.locator(row(10) + ' .thread-pin-btn').click();
+      await settled(page);
+      assert.deepEqual(await pinnedTitles(page), ['Alpha session 5']);
+      assert.equal(await page.locator('#runningTasks .thread-title').innerText(), 'Alpha session 10');
       assert.deepEqual(errors, [], 'zero pageerrors on desktop');
       await ctx.close();
     }
 
-    // 2. Mobile (390x844, touch): swipe left on thread row -> tap 置顶, and verify #pinThread inside open chat
+    // A sync can reorder the same keys. Ignore missing and other-device pins.
     {
+      mock.pinned = [tid(21), tid(22), tid(99), '218:' + tid(5)];
+      const {ctx, page, errors} = await openPage({width: 1280, height: 800});
+      const beta = project(page, 'beta');
+      assert.deepEqual(await pinnedTitles(page), ['Beta older', 'Beta newest']);
+      await beta.locator('> summary .project-name').click();
+      assert.equal(await beta.locator('.thread').count(), 0);
+      await beta.getByRole('button', {name: '查看已置顶的会话'}).click();
+      assert.equal(await page.locator('#pinnedTasks .thread:focus').count(), 1);
+      await page.waitForFunction(() => !projectBusy);
+      mock.pinned.reverse();
+      await page.evaluate(() => loadProjects(true));
+      assert.deepEqual(await pinnedTitles(page), ['Beta newest', 'Beta older']);
+      mock.pinned = [];
+      await page.evaluate(() => loadProjects(true));
+      assert.equal(await page.locator('#pinnedTasks').count(), 0);
+      assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta newest', 'Beta older']);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+
+    // Touch gestures work in both directions, even when the project is closed.
+    {
+      mock.pinned = [tid(5)];
       const {ctx, page, errors} = await openPage({width: 390, height: 844}, true);
-      const beta = page.locator('details.project').filter({has: page.locator('.project-name', {hasText: /^beta$/})});
+      const beta = project(page, 'beta'), pins = page.locator('#projects > #pinnedTasks:first-child');
+      const cdp = await ctx.newCDPSession(page);
+      const touch = (type,x,y) => cdp.send('Input.dispatchTouchEvent', {
+        type, touchPoints: type === 'touchEnd' ? [] : [{x,y}],
+      });
+      const swipe = async (container, label) => {
+        const item = container.locator(row(22));
+        await item.scrollIntoViewIfNeeded();
+        // A pending scroll event closes swipe actions, so let the list settle first.
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const rect = await item.boundingBox(), x = rect.x + rect.width - 25, y = rect.y + rect.height / 2;
+        await touch('touchStart', x, y);
+        for (let i = 1; i <= 6; i++) {
+          await touch('touchMove', x - i * 16, y);
+          await page.waitForTimeout(18);
+        }
+        await touch('touchEnd');
+        const action = item.locator('.thread-swipe');
+        assert.equal(await action.innerText(), label);
+        // Chromium can suppress a tap immediately following a fling.
+        await page.waitForTimeout(600);
+        await Promise.all([
+          page.waitForResponse(r => new URL(r.url()).pathname === '/api/codex/pin'),
+          action.tap(),
+        ]);
+        await settled(page);
+      };
+      await beta.locator('> summary .project-name').click();
+      await swipe(beta, '置顶');
+      assert.deepEqual(await pinnedTitles(page), ['Beta older', 'Alpha session 5']);
+      assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta newest']);
+      await shot(page, 'pin-mobile-list');
+      await beta.locator('> summary .project-name').click();
+      await swipe(pins, '取消置顶');
+      assert.deepEqual(await pinnedTitles(page), ['Alpha session 5']);
       await beta.locator('> summary .project-name').click();
       assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta newest', 'Beta older']);
-
-      // Simulate touch swipe left on Beta older
-      await page.evaluate(id => {
-        const el = document.querySelector(`.project .thread-item[data-thread-id="${id}"] .thread`);
-        const rect = el.getBoundingClientRect();
-        const y = rect.top + rect.height / 2;
-        el.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, pointerId: 1, pointerType: 'touch', clientX: rect.right - 20, clientY: y}));
-        el.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, pointerId: 1, pointerType: 'touch', clientX: rect.right - 100, clientY: y}));
-        el.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, pointerId: 1, pointerType: 'touch', clientX: rect.right - 100, clientY: y}));
-      }, tid(22));
-      const swipeBtn = beta.locator('.thread-swipe');
-      await swipeBtn.waitFor({state: 'visible'});
-      assert.equal(await swipeBtn.innerText(), '置顶');
-      await swipeBtn.click();
-      await page.waitForFunction(id => {
-        const items = [...document.querySelectorAll('details.project')].find(d => d.querySelector('.project-name')?.textContent === 'beta')?.querySelectorAll('.thread-item');
-        return items?.[0]?.dataset.threadId === id;
-      }, tid(22));
-      assert.deepEqual(await beta.locator('.thread-title').allTextContents(), ['Beta older', 'Beta newest']);
-
-      if (process.env.PIN_SHOT_DIR) {
-        await page.screenshot({path: process.env.PIN_SHOT_DIR + '/pin-mobile-list.png', animations: 'disabled'});
-      }
-
-      // Open pinned thread on mobile and verify #pinThread in chat header
-      await beta.locator('.thread[data-thread-id="' + tid(22) + '"]').click();
+      await swipe(beta, '置顶');
+      await page.setViewportSize({width: 320, height: 568});
+      assert(await pins.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await shot(page, 'pin-narrow');
+      await pins.locator(row(22) + ' .thread').click();
       await page.waitForSelector('[data-message-id="m2"]');
       assert.equal(await page.locator('#pinThread').isVisible(), true);
       assert.equal(await page.locator('#pinThread').getAttribute('aria-pressed'), 'true');
-      if (process.env.PIN_SHOT_DIR) {
-        await page.screenshot({path: process.env.PIN_SHOT_DIR + '/pin-mobile-chat.png', animations: 'disabled'});
-      }
-
+      await shot(page, 'pin-mobile-chat');
       assert.deepEqual(errors, [], 'zero pageerrors on mobile');
       await ctx.close();
     }
 
     // Simulate a slow first response arriving after a second thread's pin.
     {
+      mock.pinned = [];
       const {page,ctx,errors}=await openPage({width:1280,height:840});
       let release,started;
       const waiting = new Promise(r=>{release=r}),ready = new Promise(r=>{started=r});
@@ -234,12 +289,14 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.evaluate(id=>{void setPinned(id,true)},tid(3));
       await ready;
       await page.evaluate(id=>setPinned(id,true),tid(4));
-      release();await page.waitForFunction(()=>!pendingPin.size);
+      assert.deepEqual((await pinnedTitles(page)).slice(0,2), ['Alpha session 4','Alpha session 3']);
+      release();await settled(page);
+      assert.deepEqual((await pinnedTitles(page)).slice(0,2), ['Alpha session 4','Alpha session 3']);
       assert(await page.evaluate(ids=>ids.every(id=>pinnedThreads.has(id)),[tid(3),tid(4)]));
       assert.deepEqual(errors,[]);
       await ctx.close();
     }
-    console.log('PASS: thread pinning (cloud sync, per-project top sorting, hover/context-menu/header/mobile-swipe, reload persistence, rollback on failure)');
+    console.log('PASS: thread pinning (cloud sync, global order across projects, search and all sessions, hover/context-menu/header/mobile-swipe, reload persistence, rollback on failure)');
   } finally {
     await browser.close();
   }
