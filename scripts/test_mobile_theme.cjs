@@ -19,14 +19,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  const token=name=>page.evaluate(name=>getComputedStyle(document.documentElement).getPropertyValue(name).trim(),name);
  const metaColor=()=>page.locator('meta[name="theme-color"]').getAttribute('content');
  const pick=value=>page.locator(`#settingsDialog input[name="theme"][value="${value}"]`).check();
- const choose=async value=>{await page.click('#settingsButton');await pick(value);await page.click('#settingsClose');};
+ const choose=async value=>{await page.click('#settingsButton');await page.click('#tab-appearance');await pick(value);await page.click('#settingsClose');};
 
  await page.goto('http://workanywhere.test/');await page.waitForSelector('.project summary');
  assert.equal(await theme(),'gemini-light','Gemini light is the default');
  assert.equal(await metaColor(),'#eaf1fb');
  assert.equal(await token('--accent'),'#0b57d0');
 
- await page.click('#settingsButton');await pick('gemini-dark');
+ await page.click('#settingsButton');await page.click('#tab-appearance');await pick('gemini-dark');
  assert.equal(await page.locator('#settingsDialog').evaluate(e=>e.open),true,'the dialog stays open after a pick');
  assert.equal(await theme(),'gemini-dark','a choice applies at once');
  assert.equal(await metaColor(),'#0b0d14');
@@ -34,7 +34,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  await page.click('#settingsClose');
  await page.reload();await page.waitForSelector('.project summary');
  assert.equal(await theme(),'gemini-dark','the choice survives a reload');
- await page.click('#settingsButton');
+ await page.click('#settingsButton');await page.click('#tab-appearance');
  assert.equal(await page.locator('#settingsDialog input[value="gemini-dark"]').isChecked(),true);
  await page.click('#settingsClose');
 

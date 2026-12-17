@@ -26,7 +26,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    await page.goto(base);await saved(page);return {context,page};
   }
   async function saved(page){await page.waitForFunction(()=>!!accountPreferencesUser&&!preferenceBusy&&!Object.keys(pendingPreferences).length)}
-  async function pick(page,name,value){if(!await page.locator('#settingsDialog').evaluate(n=>n.open))await page.locator('#settingsButton').click();await page.locator(`input[name="${name}"][value="${value}"]`).check();await saved(page)}
+  async function pick(page,name,value){if(!await page.locator('#settingsDialog').evaluate(n=>n.open))await page.locator('#settingsButton').click();await page.click(name==='theme'?'#tab-appearance':'#tab-general');await page.locator(`input[name="${name}"][value="${value}"]`).check();await saved(page)}
   async function values(page){return page.evaluate(()=>({...accountPreferences}))}
   async function sync(page,expected){await page.waitForFunction(expected=>Object.entries(expected).every(([k,v])=>accountPreferences[k]===v),expected,{timeout:14000})}
   const desktop=await device(1280,{'workanywhere-machine':'218','workanywhere-theme':'classic','workanywhere-send-mode':'confirm','workanywhere-running-send':'steer'});
@@ -55,6 +55,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const anonymous=await browser.newContext();contexts.push(anonymous);assert.equal((await anonymous.request.get(base+'/api/preferences')).status(),401);
   // The same account syncs the preference without changing the other machine.
   assert(await phone.page.locator('#settingsDialog[open]').isVisible(),'reloading #settings keeps preferences open');
+  await phone.page.click('#tab-models');
   await phone.page.selectOption('#modelDefaults select[data-tool="claude"]','claude-test');
   await saved(phone.page);
   await desktop.page.evaluate(()=>syncAccountPreferences());

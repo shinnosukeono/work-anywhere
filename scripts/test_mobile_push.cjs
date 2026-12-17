@@ -42,7 +42,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.goto('http://workanywhere.test'+url);await page.waitForFunction(()=>projects.length>0);
   return page;
  };
- const settings=async page=>{if(await page.locator('#back').isVisible())await page.click('#back');await page.click('#settingsButton');await page.waitForFunction(()=>document.querySelector('#pushStatus').textContent!=='');};
+ const settings=async page=>{if(await page.locator('#back').isVisible())await page.click('#back');await page.click('#settingsButton');await page.click('#tab-devices');await page.waitForFunction(()=>document.querySelector('#pushStatus').textContent!=='');};
  const state=page=>page.evaluate(()=>({status:document.querySelector('#pushStatus').textContent,button:document.querySelector('#pushToggle').hidden?null:document.querySelector('#pushToggle').textContent}));
 
  let page=await openPage();
@@ -82,7 +82,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // The desktop workspace has no such setting.
  listing=windows;page=await openPage();
- await page.click('#settingsButton');
+ await page.click('#settingsButton');if(await page.locator('#tab-devices').isVisible())await page.click('#tab-devices');
  assert.equal(await page.locator('#pushSettings').isVisible(),false);
  await page.context().close();
 

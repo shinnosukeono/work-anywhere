@@ -31,9 +31,10 @@ const tid='11111111-1111-4111-8111-111111111111',jid='a'.repeat(32);
    const openReview=async()=>{
     if(!await page.getByRole('button',{name:'设置',exact:true}).isVisible())await page.getByRole('button',{name:/返回会话列表/}).click();
     await page.getByRole('button',{name:'设置',exact:true}).click();
+    await page.click('#moreSettings summary');
     await page.getByRole('button',{name:'核对保留队列',exact:true}).click();
    };
-   await page.goto('http://workanywhere.test');await page.locator('button.thread').filter({hasText:'Recovery test'}).first().click();
+   await page.goto('http://workanywhere.test');await page.click('.session-list-toggle');await page.locator('button.thread').filter({hasText:'Recovery test'}).first().click();
    await page.getByText('History stays visible',{exact:true}).waitFor();await page.locator('#reply').fill('keep draft');
    await openReview();
    const dialog=page.getByRole('dialog',{name:'核对保留的排队消息'});

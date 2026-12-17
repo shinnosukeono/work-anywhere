@@ -20,9 +20,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    try{
     await page.addInitScript(()=>localStorage.setItem('workanywhere-provider','codex'));
     await page.goto(base);await page.waitForFunction(()=>accountPreferencesUser&&!preferenceBusy);
-    await page.locator('#settingsButton').click();await page.locator('input[name="theme"][value="'+theme+'"]').check();await page.locator('#settingsClose').click();
+    await page.locator('#settingsButton').click();await page.click('#tab-appearance');await page.locator('input[name="theme"][value="'+theme+'"]').check();await page.locator('#settingsClose').click();
+    await page.click('.session-list-toggle');
     await page.locator('.thread').filter({hasText:'hello'}).first().click();await page.locator('#goalCard').waitFor();
-    await page.locator('.chat').evaluate(node=>Promise.all(node.getAnimations().map(a=>a.finished)));
+    await page.locator('#primaryPane').evaluate(node=>Promise.all(node.getAnimations().map(a=>a.finished)));
     const before=await command({op:'peek'});
     assert(await page.locator('#goalCard').evaluate(n=>!!n.closest('#composerWrap')),'Goal belongs immediately above the input');
     async function compact(){

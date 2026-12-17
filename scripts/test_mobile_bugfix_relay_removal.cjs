@@ -41,10 +41,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const snap=()=>page.evaluate(()=>({current:currentMachine,pressed:document.querySelector('#machineSwitch [aria-pressed="true"]')?.dataset.machine,projects:projects.map(p=>p.name),
   sidebar:[...document.querySelectorAll('#projects .thread')].map(b=>b.dataset.threadId.slice(-1)),saved217:JSON.parse(localStorage.getItem('workanywhere-swr-projects')||'null')?.projects?.map(p=>p.name)}));
  await page.evaluate(()=>switchMachine('217/130'));await page.waitForFunction(()=>projects[0]?.name==='proj-on-130');await frames();
+ await page.click('.session-list-toggle');
  assert.deepEqual(await snap(),{current:'217/130',pressed:'217/130',projects:['proj-on-130'],sidebar:['3'],saved217:['proj-on-217']});
 
  // Removing the device on screen: switch to its host at once, no burst of 404s.
- await page.click('#settingsButton');await page.waitForSelector('#relayList li button');
+ await page.click('#settingsButton');await page.click('#tab-devices');await page.click('#relayTitle');await page.waitForSelector('#relayList li button');
  log.length=0;
  await page.click('#relayList li button');
  await page.waitForFunction(()=>currentMachine==='217'&&projects[0]?.name==='proj-on-217');await sleep(2500);

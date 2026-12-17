@@ -35,7 +35,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  });
  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>projects.length>0);
  const state=()=>page.evaluate(async()=>({status:document.querySelector('#pushStatus').textContent,button:document.querySelector('#pushToggle').textContent,browser:await window.__browserSubscribed()}));
- await page.click('#settingsButton');await page.waitForFunction(()=>document.querySelector('#pushStatus').textContent!=='');
+ await page.click('#settingsButton');await page.click('#tab-devices');await page.waitForFunction(()=>document.querySelector('#pushStatus').textContent!=='');
  assert.deepEqual(await state(),{status:'未开启',button:'开启通知',browser:false});
 
  // The cloud refuses: the browser unsubscribes again, the button still offers 开启通知 and the reason is shown.

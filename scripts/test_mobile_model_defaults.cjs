@@ -40,7 +40,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
     assert.equal(await page.inputValue('#newModel'),'codex-b');
     await page.click('#newCancel');
    }
-   await page.click('#settingsButton');
+   await page.click('#settingsButton');await page.click('#tab-models');
    const picker=page.locator('#modelDefaults select[data-tool="'+tool+'"]');
    assert.deepEqual(await picker.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),['',tool+'-a',tool+'-b']);
    await picker.selectOption(tool+'-b');
@@ -148,7 +148,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
    });
    await mPage.goto('http://workanywhere.test/');
    await mPage.waitForFunction(()=>!!accountPreferencesUser&&modelList?.some(m=>m.id==='m1-a'));
-   await mPage.click('#settingsButton');
+   await mPage.click('#settingsButton');await mPage.click('#tab-models');
    await mPage.waitForSelector('#modelDefaultMachine');
    await mPage.selectOption('#modelDefaultMachine','m2');
    await mPage.waitForFunction(()=>!!document.querySelector('#modelDefaults select[data-tool="codex"] option[value="m2-b"]'));

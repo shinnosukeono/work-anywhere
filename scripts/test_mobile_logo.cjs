@@ -18,7 +18,7 @@ const GEMINI='rgb(66, 133, 244)',MOONLIGHT='rgb(248, 228, 168)',CLASSIC={'.brand
  const mark=selector=>page.evaluate(selector=>{const s=getComputedStyle(document.querySelector(selector),'::before');return {content:s.content,image:s.backgroundImage,colour:s.backgroundColor,shadow:s.boxShadow,mask:s.maskImage||s.webkitMaskImage,width:s.width,height:s.height}},selector);
  const token=name=>page.evaluate(name=>getComputedStyle(document.documentElement).getPropertyValue(name).trim(),name);
  const favicon=()=>page.evaluate(()=>document.getElementById('favicon')?.href||'');
- const choose=async value=>{await page.click('#settingsButton');await page.locator(`#settingsDialog input[name="theme"][value="${value}"]`).check();await page.click('#settingsClose');};
+ const choose=async value=>{await page.click('#settingsButton');await page.click('#tab-appearance');await page.locator(`#settingsDialog input[name="theme"][value="${value}"]`).check();await page.click('#settingsClose');};
  const expectLogo=async(colour,label)=>{
   for(const selector of ['.brand','#empty']){
    const m=await mark(selector),start=typeof colour==='string'?colour:colour[selector];

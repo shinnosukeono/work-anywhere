@@ -45,21 +45,39 @@ async function check(browser, width) {
   assert.equal(await selected(),'coder');
   assert.equal(await page.locator('.avatar-swatch').count(),6);
   assert(await page.isDisabled('#resetAvatar'));
-  for(const button of await page.locator('.settings-nav button:visible').all()){
+  const tabs=page.locator('.settings-nav [role=tab]:visible');
+  assert.equal(await page.locator('.settings-nav [aria-selected=true]').getAttribute('id'),'tab-general');
+  assert(await page.locator('#accountSettings').isVisible());
+  assert(!await page.locator('#avatarPresets').isVisible());
+  assert(!await page.locator('#moreSettings').evaluate(el=>el.open));
+  assert(await page.locator('.settings-nav').evaluate(nav=>nav.scrollWidth<=nav.clientWidth));
+  await tabs.first().focus();
+  await page.keyboard.press(width<=720?'ArrowRight':'ArrowDown');
+  assert(await page.locator('#prefs-models').isVisible());
+  assert(await page.locator('#tab-models').evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('End');
+  assert.equal(await tabs.last().getAttribute('aria-selected'),'true');
+  await page.keyboard.press('Home');
+  assert.equal(await tabs.first().getAttribute('aria-selected'),'true');
+  for(const button of await tabs.all()){
     await button.click();
     const target=await button.getAttribute('aria-controls');
+    assert.equal(await button.getAttribute('aria-selected'),'true');
+    assert.equal(await page.locator('#settingsDialog [role=tabpanel]:visible').count(),1);
+    assert(await page.locator('#'+target).isVisible());
     assert(await page.locator('#'+target).evaluate(el=>{
       const top=el.getBoundingClientRect().top-el.parentNode.getBoundingClientRect().top;
       return top>=-1&&top<=36;
     }),target+' scroll position');
   }
-  await page.click('[aria-controls="prefs-profile"]');
+  await page.click('#tab-appearance');
   assert(await page.locator('.settings-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await page.click('[data-choice="tabby"]');
   const tabby=await cssImage(profile);
   assert.match(tabby,/data:image\/svg/);
   assert.equal(await cssImage(page.locator('.avatar-preview .my-avatar')),tabby);
   await page.reload();await ready();
+  assert(await page.locator('#prefs-appearance').isVisible());
   assert.equal(await selected(),'tabby');
   await page.keyboard.press('Escape');
   await page.waitForURL(site);
@@ -84,6 +102,7 @@ async function check(browser, width) {
 
   await page.fill('#reply','draft');
   await page.click('#live .message-avatar');
+  assert(await page.locator('#prefs-appearance').isVisible());
   await page.waitForURL(site+'#settings');
   const upload=page.locator('#avatarPhoto');
   await upload.setInputFiles({name:'invalid.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg/>')});

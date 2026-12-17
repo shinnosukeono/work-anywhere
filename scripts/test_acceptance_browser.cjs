@@ -14,7 +14,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const provider=page.locator('#providerSwitch [data-provider="claude"]');if(await provider.isVisible())await provider.click();
   return page;
  }
- async function pick(page,name,value){if(!await page.locator('#settingsDialog').evaluate(e=>e.open))await page.click('#settingsButton');await page.locator(`input[name="${name}"][value="${value}"]`).check();await page.waitForFunction(()=>!preferenceBusy&&!Object.keys(pendingPreferences).length)}
+ async function pick(page,name,value){if(!await page.locator('#settingsDialog').evaluate(e=>e.open))await page.click('#settingsButton');await page.click(name==='theme'?'#tab-appearance':'#tab-general');await page.locator(`input[name="${name}"][value="${value}"]`).check();await page.waitForFunction(()=>!preferenceBusy&&!Object.keys(pendingPreferences).length)}
  try{
   const desktop=await open(1280,'lab-a');
   await desktop.getByText('验收会话 lab-machine-a · 可改名/取消队列',{exact:true}).first().click();

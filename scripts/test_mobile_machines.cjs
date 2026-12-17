@@ -105,7 +105,7 @@ const lists={
  assert.ok(keys.includes('workanywhere-swr-projects')&&keys.includes('workanywhere-swr-projects:218'),keys.join());
 
  // Change a display name, then open the same machine's task dialog and reload with the stable ID.
- await page.locator('#settingsButton').click();
+ await page.locator('#settingsButton').click();await page.click('#tab-devices');
  assert.equal(await page.inputValue('#machineNameTarget'),'218');
  await page.fill('#machineNameInput','训练服务器');
  await page.click('#machineNameSave');
@@ -116,7 +116,7 @@ const lists={
  await page.click('#newButton');assert.equal(await page.innerText('#newDialog h2'),'新建会话 · 训练服务器');await page.click('#newCancel');
  await page.reload();await page.waitForSelector('.project summary');
  assert.equal(await switchText(page,'218'),'训练服务器');
- await page.click('#settingsButton');await page.click('#machineNameReset');
+ await page.click('#settingsButton');await page.click('#tab-devices');await page.click('#machineNameReset');
  await page.waitForFunction(()=>document.getElementById('machineNameStatus').textContent==='已恢复默认名称。');
  await page.click('#settingsClose');assert.equal(await switchText(page,'218'),'218');
  // The choice survives a reload.

@@ -41,7 +41,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  let page=await openPage();
  assert.deepEqual(await page.locator('#machineSwitch button').allInnerTexts(),['217','218','130'],'a relayed device sits in the machine switch');
- await page.click('#settingsButton');
+ await page.click('#settingsButton');await page.click('#tab-devices');await page.click('#relayTitle');
  await page.waitForFunction(()=>document.querySelectorAll('#relayList li').length>0);
  assert.equal(await page.locator('#relaySettings').isVisible(),true);
  assert.deepEqual(await rows(page),['130 jianguo@10.96.184.130 · 经 217 删除']);
@@ -85,7 +85,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // The Windows desktop workspace has no such section.
  listing=windows;page=await openPage();
- await page.click('#settingsButton');await frames(page);
+ await page.click('#settingsButton');if(await page.locator('#tab-devices').isVisible())await page.click('#tab-devices');await frames(page);
  assert.equal(await page.locator('#relaySettings').isVisible(),false);
  await page.close();
 

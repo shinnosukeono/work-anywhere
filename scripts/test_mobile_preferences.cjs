@@ -36,7 +36,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await page.goto('http://workanywhere.test/');await saved(d);return d;
  }
  async function saved(d){await d.page.waitForFunction(()=>!!accountPreferencesUser&&!preferenceBusy&&!Object.keys(pendingPreferences).length)}
- async function pick(d,name,value){if(!await d.page.locator('#settingsDialog').evaluate(e=>e.open))await d.page.click('#settingsButton');await d.page.locator(`input[name="${name}"][value="${value}"]`).check()}
+ async function pick(d,name,value){if(!await d.page.locator('#settingsDialog').evaluate(e=>e.open))await d.page.click('#settingsButton');await d.page.click(name==='theme'?'#tab-appearance':'#tab-general');await d.page.locator(`input[name="${name}"][value="${value}"]`).check()}
  async function refresh(d){await d.page.evaluate(()=>window.dispatchEvent(new Event('focus')));await saved(d)}
  async function values(d){return d.page.evaluate(()=>({...accountPreferences}))}
  function gate(){let release,started;return {wait:new Promise(r=>release=r),began:new Promise(r=>started=r),release:()=>release(),started:()=>started()}}
@@ -48,7 +48,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   // Feishu lives in Settings; shortcuts are opt-in and scoped to account + browser.
   for(const d of [desktop,phone]){assert(!await d.page.locator('#feishuButton').isVisible());assert.equal(d.feishuReads,0,'hidden extension does not fetch status on startup')}
   await desktop.page.click('#settingsButton');
-  await desktop.page.click('#feishuSettingsOpen');
+  await desktop.page.click('#moreSettings summary');await desktop.page.click('#feishuSettingsOpen');
   await desktop.page.locator('#feishuDialog[open]').waitFor();
   assert(await desktop.page.locator('#settingsDialog').evaluate(e=>e.open));
   await desktop.page.locator('#feishuStatusPill').filter({hasText:'未配置'}).waitFor();
@@ -64,10 +64,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert(!await desktop.page.locator('#feishuButton').isVisible(),'another account starts hidden');
   desktop.user='alice';await desktop.page.reload();await saved(desktop);
   assert(await desktop.page.locator('#feishuButton').isVisible());
-  assert(await desktop.page.locator('#settingsDialog[open]').isVisible(),'reloading #settings keeps preferences open');await desktop.page.locator('#feishuShortcutToggle').uncheck();
+  assert(await desktop.page.locator('#settingsDialog[open]').isVisible(),'reloading #settings keeps preferences open');await desktop.page.click('#moreSettings summary');await desktop.page.locator('#feishuShortcutToggle').uncheck();
   await desktop.page.reload();await saved(desktop);
   assert(!await desktop.page.locator('#feishuButton').isVisible());
-  await phone.page.click('#settingsButton');await phone.page.locator('#feishuSettingsOpen').click();
+  await phone.page.click('#settingsButton');await phone.page.click('#moreSettings summary');await phone.page.locator('#feishuSettingsOpen').click();
   await phone.page.locator('#feishuDialog[open]').waitFor();await phone.page.click('#feishuClose');
   assert.equal(await phone.page.evaluate(()=>document.activeElement.id),'feishuSettingsOpen');
   await pick(desktop,'theme','gemini-dark');await saved(desktop);
@@ -96,7 +96,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   await pick(phone,'theme','classic');await saved(phone);assert.equal(state('alice').settings.theme,'orange');
   phone.user='alice';await phone.page.reload();await saved(phone);assert.deepEqual(await values(phone),state('alice').settings);
   if(process.env.TEST_SCREENSHOTS){fs.mkdirSync(process.env.TEST_SCREENSHOTS,{recursive:true});for(const [name,d] of [['desktop',desktop],['mobile',phone]]){if(!await d.page.locator('#settingsDialog').evaluate(e=>e.open))await d.page.click('#settingsButton');await d.page.screenshot({path:process.env.TEST_SCREENSHOTS+'/settings-'+name+'.png',fullPage:true,animations:'disabled'})}}
-  assert.deepEqual(errors,[]);if(!await phone.page.locator('#settingsDialog').evaluate(e=>e.open))await phone.page.click('#settingsButton');await phone.page.click('#signOut');await phone.page.waitForURL('**/login');
+  assert.deepEqual(errors,[]);if(!await phone.page.locator('#settingsDialog').evaluate(e=>e.open))await phone.page.click('#settingsButton');await phone.page.click('#tab-general');await phone.page.click('#signOut');await phone.page.waitForURL('**/login');
   assert.equal(await phone.page.evaluate(()=>localStorage.getItem('workanywhere-theme')),null,'account local mirror cleared on logout');
   assert.equal(state('alice').settings.theme,'orange','logout preserves server settings');
   assert.deepEqual(errors,[]);console.log('PASS: independent desktop/mobile account migration, automatic poll/focus, all four fields, reload, delayed GET/POST, offline merge/retry, user isolation and logout (mock API)');

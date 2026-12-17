@@ -133,8 +133,10 @@ async function checkSelection(browser,width,desktop=false){
   state.failSend=false;await page.locator('#forwardSend').click();
   await page.waitForFunction(()=>!document.getElementById('forwardDialog').open);
   assert.equal(state.sent.length,2);assert.equal(state.sent[1].to,'wanli');assert.equal(state.sent[0].request_id,state.sent[1].request_id,'an uncertain retry retains its operation ID');
-  assert.equal(state.sent[1].draft_id,state.prepared.id);assert(!Object.hasOwn(state.sent[1],'text'));
-  assert.deepEqual(state.prepared.package.messages.map(item=>item.id),['earlier','answer']);
+  // The current forward dialog sends the ordered text directly, even if the server supports packages.
+  assert.equal(state.prepared,undefined);
+  assert(!Object.hasOwn(state.sent[1],'draft_id'));
+  assert.equal(state.sent[1].text,'[消息 1 · 用户]\n继续分析\n\n[消息 2 · 助手]\n上一轮完成');
   assert.equal(await page.locator('.forward-select').count(),0);
   await startForwarding(page);await page.locator('[data-message-id="answer"] .forward-select').check();
   await page.locator('[data-message-id="answer"] .forward-select').uncheck();

@@ -688,6 +688,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       for(const owner of [page,right,thirdFrame]){
         assert.equal(await owner.locator('#messages .message-avatar').first().evaluate(el=>getComputedStyle(el).backgroundImage),avatar);
       }
+      await page.click('#tab-general');
       await page.click('#forwardSettings');
       await thirdFrame.locator('[data-message-id="t2"] .forward-select').check();
       assert(await thirdFrame.locator('#forwardSelectionNext').isEnabled());
