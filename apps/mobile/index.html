@@ -374,7 +374,24 @@
     .markdown blockquote{margin:.8em 0;padding:8px 16px;border-left:3px solid var(--quote-line);border-radius:0 12px 12px 0;background:var(--quote-bg);color:var(--ink-2)}
     .markdown blockquote>:last-child{margin-bottom:0}
     .markdown hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
-    .markdown code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.87em;background:var(--code-bg);color:var(--code-ink);border-radius:6px;padding:2px 6px}
+    .markdown pre,.markdown code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono","Noto Sans Mono",monospace}
+    .markdown .md-task{list-style:none}
+    .markdown ul:has(>li.md-task):not(:has(>li:not(.md-task))){padding-left:0}
+    .markdown .md-task input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;box-sizing:border-box;width:1em;height:1em;margin:0 .5em 0 0;padding:0;vertical-align:-.12em;opacity:1;border:1.5px solid var(--muted);border-radius:4px;background:transparent;font-size:inherit}
+    .markdown .md-task input:checked{background:var(--accent);border-color:var(--accent)}
+    .markdown .md-task input:checked::after{content:"";width:.48em;height:.24em;border:solid var(--on-accent);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+    @media(forced-colors:active){.markdown .md-task input[type=checkbox]{appearance:auto}.markdown .md-task input:checked::after{content:none}}
+    .md-document{margin:.8em 0;max-width:100%;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg);color:var(--ink)}
+    .md-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--surface);border-bottom:1px solid var(--line);padding:4px 8px 4px 16px;font-size:13px;font-weight:600;color:var(--ink-2)}
+    .md-toggle{min-height:32px;padding:4px 9px;border:0;border-radius:8px;background:transparent;color:var(--accent);font-size:13px;font-weight:500;line-height:1.4}
+    .md-toggle:hover{background:var(--accent-soft);color:var(--on-accent-soft)}
+    .md-toggle:focus-visible{outline-offset:-2px}
+    .md-user-toggle{display:block;margin:4px 0 0 auto;color:inherit;text-decoration:underline;text-underline-offset:3px}
+    .bubble.user>.message-body.markdown{background:var(--bg);color:var(--ink);border-radius:12px;padding:12px}
+    .md-page{min-width:0;padding:clamp(12px,3vw,20px);overflow-wrap:anywhere}
+    .message-body .md-document>pre{margin:0;border:0;border-radius:0}
+    @media(pointer:coarse){.md-toggle{min-height:42px}}
+    .markdown code{font-size:.87em;background:var(--code-bg);color:var(--code-ink);border-radius:6px;padding:2px 6px}
     .markdown pre{max-width:100%;overflow-x:auto;white-space:pre;overflow-wrap:normal;background:var(--pre-bg);color:var(--pre-ink);border:1px solid var(--pre-line);border-radius:16px;padding:14px 18px;margin:.8em 0;line-height:1.55;scrollbar-color:var(--scrollbar) transparent}
     .markdown pre code{background:none;color:inherit;padding:0;border-radius:0}
     .markdown img{max-width:100%;height:auto}
@@ -2799,10 +2816,41 @@ SOFTWARE.
     removeItem:k=>sessionStorage.removeItem('workanywhere-pane:'+paneHost.id+':'+k)
   }:sessionStorage;
   const navStorage=paneHost?paneSession:localStorage;
-  const markdown=window.markdownit?.({html:false,breaks:true,linkify:false});
+  function createMarkdown(){
+    const parser=window.markdownit?.({html:false,breaks:true,linkify:false});
+    if(!parser)return null;
+    parser.renderer.rules.table_open=()=>'<div class="table-scroll" tabindex="0" role="region" aria-label="表格，可左右滑动"><table>\n';
+    parser.renderer.rules.table_close=()=>'</table></div>\n';
+    // Only interpret a task marker at the start of a list item, never inside code.
+    parser.core.ruler.after('inline','task-list',state=>{
+      const tokens=state.tokens;
+      for(let i=2;i<tokens.length;i++){
+        if(tokens[i-2].type!=='list_item_open'||tokens[i-1].type!=='paragraph_open'||tokens[i].type!=='inline')continue;
+        const first=tokens[i].children[0];
+        const match=first?.type==='text'&&first.content.match(/^\[([ xX])\][ \t]+/);
+        if(!match)continue;
+        tokens[i-2].attrJoin('class','md-task');
+        first.content=first.content.slice(match[0].length);
+        const mark=new state.Token('task_check','input',0);
+        mark.meta=match[1]!==' ';
+        tokens[i].children.unshift(mark);
+      }
+    });
+    parser.renderer.rules.task_check=(tokens,i)=>'<input type="checkbox" disabled aria-label="任务状态"'+(tokens[i].meta?' checked':'')+'>';
+    return parser;
+  }
+  // Files, pasted documents and code examples must not fetch URLs or open local files.
+  const documentMarkdown=createMarkdown();
+  if(documentMarkdown){
+    documentMarkdown.renderer.rules.link_open=()=>'<span>';
+    documentMarkdown.renderer.rules.link_close=()=>'</span>';
+    documentMarkdown.renderer.rules.image=(tokens,i)=>documentMarkdown.utils.escapeHtml(tokens[i].content);
+  }
+  function isMarkdownFile(name,mime){
+    return /\.(?:md|markdown)$/i.test(name||'')||/^text\/(?:x-)?markdown(?:\s*;|$)/i.test(mime||'');
+  }
+  const markdown=createMarkdown();
   if(markdown){
-    markdown.renderer.rules.table_open=()=>'<div class="table-scroll" tabindex="0" role="region" aria-label="表格，可左右滑动"><table>\n';
-    markdown.renderer.rules.table_close=()=>'</table></div>\n';
     const linkOpen=markdown.renderer.rules.link_open||((tokens,index,options,env,self)=>self.renderToken(tokens,index,options));
     const imageRender=markdown.renderer.rules.image;
     markdown.renderer.rules.image=(tokens,index,options,env,self)=>{
@@ -2894,11 +2942,10 @@ SOFTWARE.
   function renderFilePreviewText(){
     if(!filePreviewData)return;
     const body=$('filePreviewBody'),data=filePreviewData;body.replaceChildren();
-    $('filePreviewMode').hidden=!data.markdown;$('filePreviewMode').textContent=filePreviewSourceMode?'渲染 Markdown':'查看源码';
-    if(data.markdown&&!filePreviewSourceMode&&window.markdownit){
-      const parser=window.markdownit({html:false,breaks:true});parser.renderer.rules.image=()=>'';
-      // External and relative resources stay inert; a document never expands its authorization scope.
-      parser.renderer.rules.link_open=()=>'<span>';parser.renderer.rules.link_close=()=>'</span>';body.innerHTML=parser.render(data.text);
+    const canRender=documentMarkdown&&(data.markdown||isMarkdownFile(data.name||filePreviewContext?.name,data.mime_type));
+    $('filePreviewMode').hidden=!canRender;$('filePreviewMode').textContent=filePreviewSourceMode?'渲染 Markdown':'查看源码';
+    if(canRender&&!filePreviewSourceMode){
+      body.innerHTML=documentMarkdown.render(data.text);
     }else{const pre=document.createElement('pre');pre.textContent=data.text;body.append(pre)}
   }
   async function loadFilePreview(context){
@@ -2945,7 +2992,8 @@ SOFTWARE.
     const {asset,name,downloadUrl}=context,body=$('filePreviewBody');
     const current=()=>version===filePreviewVersion&&filePreviewCurrent(context);
     const pdf=/\.pdf$/i.test(name)||asset.mime_type==='application/pdf';
-    const text=asset.size<=1024*1024&&/\.(txt|md|markdown|json|csv|tsv|log|py|js|ts|css|html|yaml|yml|rst|toml|sh)$/i.test(name);
+    const md=isMarkdownFile(name,asset.mime_type);
+    const text=asset.size<=1024*1024&&(md||/\.(txt|json|csv|tsv|log|py|js|ts|css|html|yaml|yml|rst|toml|sh)$/i.test(name));
     const fallback='此格式暂不支持可靠的只读预览，请使用“下载原文件”。';
     if(!pdf&&!text){body.textContent=fallback;return}
     try{
@@ -2968,7 +3016,7 @@ SOFTWARE.
       let value;
       try{value=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{body.textContent=fallback;return}
       if(value.includes('\0')){body.textContent=fallback;return}
-      filePreviewData={text:value,markdown:/\.(md|markdown)$/i.test(name)};renderFilePreviewText();
+      filePreviewData={text:value,markdown:md};renderFilePreviewText();
     }catch(error){if(current())body.textContent=error.message||'暂时无法预览附件。'}
   }
   for(const event of ['wheel','touchmove','keydown'])$('history').addEventListener(event,()=>{if(filePreviewOpen())filePreviewScroll=null},{passive:true});
@@ -3702,12 +3750,49 @@ SOFTWARE.
       if(filePreviewContext===ctx&&!filePreviewCurrent(ctx))invalidateFilePreview();
     }
   }
+  // Only explicitly labelled Markdown fences become previews. Keep the original
+  // pre node for source view; an inner example is ordinary, non-recursive code.
+  function previewMarkdownFences(root){
+    for(const code of root.querySelectorAll('pre > code[class^="language-"]')){
+      if(!/^language-(?:md|markdown|text\/markdown)$/i.test(code.className))continue;
+      const source=code.parentElement,panel=document.createElement('section');
+      panel.className='md-document';
+      panel.innerHTML='<div class="md-toolbar"><span>Markdown</span><button type="button" class="md-toggle">查看源码</button></div>';
+      const preview=document.createElement('div');
+      preview.className='md-page markdown';
+      preview.innerHTML=documentMarkdown.render(code.textContent);
+      source.replaceWith(panel);
+      panel.append(preview);
+      const toggle=panel.querySelector('button');
+      toggle.onclick=()=>{
+        const showSource=preview.parentElement===panel;
+        panel.lastElementChild.replaceWith(showSource?source:preview);
+        toggle.textContent=showSource?'查看预览':'查看源码';
+      };
+    }
+  }
+  function renderUserText(body,text){
+    body.classList.remove('markdown');
+    body.textContent=text;
+    // Keep typed prompts literal. Offer a preview only for Markdown-like inputs.
+    if(!documentMarkdown||!/(?:^|\n) {0,3}(?:#{1,6}\s|>\s|[-+*]\s|\d+[.)]\s|`{3}|~{3}|\|.+\|)|\*\*[^*\n]+\*\*|\[[^\[\]\n]+\]\([^)\n]+\)/.test(text))return;
+    const toggle=document.createElement('button');
+    toggle.type='button';toggle.className='md-toggle md-user-toggle';toggle.textContent='预览 Markdown';
+    toggle.onclick=()=>{
+      const preview=body.classList.toggle('markdown');
+      if(preview){body.innerHTML=documentMarkdown.render(text);previewMarkdownFences(body)}
+      else body.textContent=text;
+      toggle.textContent=preview?'查看原文':'预览 Markdown';
+    };
+    body.after(toggle);
+  }
   function renderMarkdownBody(body,text,streaming){
     if(!markdown){body.textContent=text;return}
     body.classList.add('markdown');
     if(!streaming){
       body._stableText=null;body._tailText=null;
       body.innerHTML=markdown.render(text||'');
+      previewMarkdownFences(body);
       return;
     }
     let stableBox=body.querySelector(':scope > .md-stable'),tailBox=body.querySelector(':scope > .md-tail');
@@ -3723,9 +3808,11 @@ SOFTWARE.
       if(body._stableText&&stable.startsWith(body._stableText)){
         const tpl=document.createElement('template');
         tpl.innerHTML=markdown.render(stable.slice(body._stableText.length));
+        previewMarkdownFences(tpl.content);
         stableBox.append(tpl.content);
       }else{
         stableBox.innerHTML=stable?markdown.render(stable):'';
+        previewMarkdownFences(stableBox);
       }
       body._stableText=stable;
     }
@@ -3889,7 +3976,12 @@ SOFTWARE.
     if(label&&phase==='question_reply_unrecognized')label.textContent='未确认内部问答的关联或格式，以下保留原文。';
     item._rawText=text;
     const shown=displayText===null?text:displayText;
-    if(body){if(role==='assistant'&&markdown)renderMarkdownBody(body,shown,streaming);else body.textContent=shown}
+    if(body){
+      if(body.nextElementSibling?.classList.contains('md-user-toggle'))body.nextElementSibling.remove();
+      if(role==='assistant'&&markdown)renderMarkdownBody(body,shown,streaming);
+      else if(role==='user')renderUserText(body,shown);
+      else body.textContent=shown;
+    }
     hydrateLocalImages(item);
     if(role==='command'){if(streaming)item.scrollTop=item.scrollHeight;scheduleFoldCommands()}
     scheduleMessageGroups();
