@@ -259,8 +259,25 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     // The new session is idle (nothing runs until its first message), and since 7aed174 an idle session's stream is drawn as
     // finished, so a delta must not race the session's first history read, which redraws the conversation.
     await page.waitForFunction(id => selectedThread?.id === id && !historyBusy, createdThreadId);
+    // Live stage status (startup -> thinking) shows in #live and clears once real deltas arrive.
+    pushSSE(createdThreadId, 'stream', { op: 'status', thread_id: createdThreadId, id: 'j:status', role: 'system', phase: 'live_status', text: '正在启动 Gemini…' });
+    await page.waitForFunction(() => document.querySelector('#live [data-live-status="1"]')?.textContent.includes('正在启动 Gemini…'));
+    pushSSE(createdThreadId, 'stream', { op: 'status', thread_id: createdThreadId, id: 'j:status', role: 'system', phase: 'live_status', text: 'Gemini 思考中…' });
+    await page.waitForFunction(() => document.querySelector('#live [data-live-status="1"]')?.textContent.includes('Gemini 思考中…'));
     pushSSE(createdThreadId, 'stream', { op: 'delta', thread_id: createdThreadId, id: 'new-msg-1', role: 'assistant', phase: '', delta: '首屏即时流式输出' });
     await page.waitForFunction(() => document.querySelector('[data-message-id="new-msg-1"]')?.textContent.includes('首屏即时流式输出'));
+    assert.equal(await page.locator('#live [data-live-status="1"]').count(), 0, 'live stage status should clear on first delta');
+
+    // Routine "服务重启，后台任务已停止" without any prior background task is hidden; real alert after a background task stays visible.
+    await page.evaluate(() => {
+      const box = $('messages');
+      bubble('system', '服务重启，后台任务已停止', box, 'routine-restart-1', '');
+      bubble('command', '▶ 派出子代理 · Helper · run tests', box, 'bg-cmd-1', 'command');
+      bubble('system', '服务重启，后台任务已停止', box, 'real-restart-2', '');
+      refreshMessageGroups();
+    });
+    assert.equal(await page.evaluate(() => document.querySelector('[data-message-id="routine-restart-1"]').hidden), true, 'routine restart notice without background tasks should be hidden');
+    assert.equal(await page.evaluate(() => document.querySelector('[data-message-id="real-restart-2"]').hidden), false, 'restart notice after real background task/subagent must stay visible');
 
     assert.deepEqual(errors, []);
     console.log('PASS: paced streaming, split-tail markdown stability, scroll lock & jump button, no redundant DOM rebuilds, zero-duplicate reconciliation, reconnect snapshot, shortcuts');

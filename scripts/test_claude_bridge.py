@@ -4396,5 +4396,42 @@ for line in sys.stdin:
         self.assertEqual(len(refreshed), 1)
         self.assertEqual(b.STATE['jobs'][res['job_id']]['model'], 'fresh-codex')
 
+    def test_gemini_emits_live_stage_status_and_bypasses_locked_dbus_keyring(self):
+        b = self.bridge
+        b.GEMINI = True
+        b.CONFIG['gemini'] = 'agy'
+        token = Path(self.tmp.name) / '.gemini' / 'antigravity-cli' / 'antigravity-oauth-token'
+        token.parent.mkdir(parents=True, exist_ok=True)
+        token.write_text('{}')
+        with b.LOCK:
+            new = b.submit(None, {'text': 'hello', 'confirmed': True}, {'provider': 'gemini', 'root': str(b.ROOT)})
+        tid = new['thread_id']
+        sub = b.subscribe_events(tid)
+        def process(*args, **kwargs):
+            class Process:
+                stdin = io.StringIO()
+                stdout = io.StringIO('\n'.join(json.dumps(e) for e in [
+                    {'event': 'init', 'conversation_id': 'gem-status-1'},
+                    {'event': 'step_update', 'step_update': {'step_index': 0, 'state': 'DONE', 'step_type': 'user_input'}},
+                    {'event': 'step_update', 'step_update': {'step_index': 2, 'state': 'ACTIVE', 'step_type': 'agent_response', 'text_delta': 'Hi'}},
+                    {'event': 'step_update', 'step_update': {'step_index': 2, 'state': 'DONE', 'step_type': 'agent_response', 'text_delta': '!'}},
+                    {'event': 'result', 'result': {'status': 'SUCCESS', 'response': 'Hi!'}},
+                ]))
+                def wait(self, timeout=None): return 0
+            return Process()
+        try:
+            with patch.object(b.native_sessions, 'HOME', Path(self.tmp.name)), \
+                 patch('claude_account.sys.platform', 'linux'), \
+                 patch.object(b.subprocess, 'Popen', side_effect=process) as run:
+                b.execute(b.STATE['jobs'][new['job_id']])
+                self.assertEqual(run.call_args.kwargs['env']['DBUS_SESSION_BUS_ADDRESS'], 'disabled:')
+            statuses = [p['text'] for k, p in sub.drain(0.1) if k == 'stream' and p.get('op') == 'status']
+            self.assertIn('正在启动 Gemini…', statuses)
+            self.assertIn('Gemini 思考中…', statuses)
+            self.assertEqual(statuses[-1], '')
+            self.assertFalse(any(m.get('phase') == 'live_status' for m in b.STATE['threads'][tid]['messages']))
+        finally:
+            b.unsubscribe_events(sub)
+
 if __name__ == '__main__':
     unittest.main()

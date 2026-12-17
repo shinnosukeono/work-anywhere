@@ -3882,14 +3882,22 @@ SOFTWARE.
     if(label.textContent!==text)label.textContent=text;
   }
   let messageGroupsPending=false;
+  const backgroundActivityPattern=/后台任务仍在运行|派出子代理|定时检查|▶ 后台任务|▶ 子代理|invoke_subagent|manage_task|manage_subagents|schedule/;
   function refreshMessageGroups(){
     messageGroupsPending=false;
     for(const containerId of ['messages','live']){
       const box=$(containerId);if(!box)continue;
       // Commands between progress updates do not start a new group.
-      let first=true;
+      let first=true,hasActiveBackground=false;
       for(const node of box.querySelectorAll('.bubble')){
-        const role=node.dataset.role,phase=node.dataset.phase||'';
+        const role=node.dataset.role,phase=node.dataset.phase||'',rawText=(node._rawText||'').trim();
+        if(containerId==='messages'&&role==='system'&&!phase&&rawText==='服务重启，后台任务已停止'){
+          if(!hasActiveBackground){node.hidden=true;node.dataset.routineHidden='1';continue}
+          node.hidden=false;delete node.dataset.routineHidden;hasActiveBackground=false;continue;
+        }
+        if(containerId==='messages'&&(role==='command'||role==='system')&&backgroundActivityPattern.test(rawText)){
+          hasActiveBackground=true;
+        }
         if(role==='user'||phase.startsWith('turn_')||phase==='final_answer'){first=true;continue}
         if(role!=='assistant')continue;
         if(first||(phase==='commentary'&&!node.classList.contains('streaming'))){
@@ -4116,7 +4124,7 @@ SOFTWARE.
     const touch=()=>{if(!changed){changed=true;anchor=stickToBottom||!viewport?null:firstVisibleMessage(box,viewport)}};
     const runs=commandRuns(box),keep=new Set(),running=!!selectedThread&&isRunning(selectedThread);
     // Only the very last message node of an actively running thread may show "输出中"; clear stale streaming flags on all earlier bubbles.
-    const msgNodes=[...box.children].filter(node=>node.classList.contains('bubble'));
+    const msgNodes=[...box.children].filter(node=>node.classList.contains('bubble')&&!node.hidden);
     const lastMsgNode=msgNodes[msgNodes.length-1]||null;
     for(const node of msgNodes){
       if(!node.classList.contains('assistant'))continue;
@@ -4182,6 +4190,19 @@ SOFTWARE.
     event.preventDefault();toggleCommand(event.target);
   });
   function clearLiveStatus(){for(const node of [...$('live').children])if(node.dataset.liveStatus==='1')node.remove()}
+  function setLiveStatus(text,id=''){
+    const cleaned=String(text||'').trim();
+    if(!cleaned){clearLiveStatus();return}
+    const live=$('live');if(!live)return;
+    let node=[...live.children].find(child=>child.dataset.liveStatus==='1');
+    if(node){
+      if(id)node.dataset.messageId=id;
+      if(node._rawText!==cleaned)updateBubble(node,'system',cleaned,'live_status',false);
+      return;
+    }
+    node=bubble('system',cleaned,live,id||null,'live_status',false,true);
+    node.dataset.liveStatus='1';
+  }
   const dirtyStreamNodes=new Set();let streamRafId=null;
   function advanceStreamLength(current,target,text,role='assistant'){
     const backlog=target-current;
@@ -4231,6 +4252,10 @@ SOFTWARE.
     const activeThreadId=selectedThread?.id||pendingNewThreadId;
     if(!data||!activeThreadId||data.thread_id!==activeThreadId||!$('shell').classList.contains('chat-open'))return;
     const box=$('messages');
+    if(data.op==='status'){
+      setLiveStatus(data.text||'',data.id||'');
+      return;
+    }
     if(data.op==='delta'){
       if(!data.delta)return;
       clearLiveStatus();
@@ -4247,8 +4272,11 @@ SOFTWARE.
     if(data.op==='snapshot'){
       const incoming=Array.isArray(data.messages)?data.messages:[];
       if(!incoming.length)return;
+      const statusMsg=incoming.find(msg=>msg.phase==='live_status'&&msg.text);
+      const regular=incoming.filter(msg=>msg.phase!=='live_status');
+      if(statusMsg&&!regular.length){setLiveStatus(statusMsg.text,statusMsg.id||'');return}
       clearLiveStatus();
-      for(const msg of incoming){
+      for(const msg of regular){
         if(!msg.text)continue;
         const role=bubbleRole(msg.role||'assistant');
         let node=[...box.children].find(child=>child.dataset.messageId===msg.id);
@@ -4298,6 +4326,7 @@ SOFTWARE.
       return;
     }
     if(data.op==='clear'){
+      clearLiveStatus();
       for(const node of [...box.children]){
         if(node.dataset.streaming!=='1')continue;
         dirtyStreamNodes.delete(node);
@@ -6781,7 +6810,13 @@ SOFTWARE.
         const cached=cachedThreadEntry(id);if(cached)cached.messages=cached.messages.filter(item=>!unconfirmed.has(item.id));
       }
       const runningNow=!older&&Boolean(selectedThread&&isRunning(selectedThread));
+      let liveStatusItem=null;
       if(Array.isArray(data.messages)){
+        if(!older){
+          const statuses=data.messages.filter(item=>item.phase==='live_status'&&item.text);
+          if(statuses.length)liveStatusItem=statuses[statuses.length-1];
+        }
+        data.messages=data.messages.filter(item=>item.phase!=='live_status');
         const lastIdx=data.messages.length-1;
         for(let i=0;i<data.messages.length;i++){
           if(data.messages[i].streaming&&(!runningNow||i<lastIdx))data.messages[i]={...data.messages[i],streaming:false};
@@ -6795,7 +6830,8 @@ SOFTWARE.
       // incremental update must retire its placeholder, too.
       box.querySelector('.skeleton-list')?.remove();
       const cachedIds=new Set((cachedThreadEntry(id)?.messages||[]).map(item=>item.id));
-      if(automatic&&data.messages.some(item=>item.role==='assistant'||item.phase?.startsWith('turn_')))clearLiveStatus();
+      if(liveStatusItem)setLiveStatus(liveStatusItem.text,liveStatusItem.id||'');
+      else if(automatic&&data.messages.some(item=>item.role==='assistant'||item.phase?.startsWith('turn_')))clearLiveStatus();
       if(automatic&&!cliBridge()){
         const entry=cachedThreadEntry(id);
         if(entry){

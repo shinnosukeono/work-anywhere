@@ -36,7 +36,7 @@ import claude_plugins
 import claude_commands
 import gemini_links
 import session_policy
-from claude_account import ClaudeAccount, CodexAccount, GeminiAccount, gemini_signed_out
+from claude_account import ClaudeAccount, CodexAccount, GeminiAccount, gemini_signed_out, gemini_subprocess_env
 import relays
 from cli_login import LoginManager
 from account_details import AccountDetails, read_codex, read_claude, read_gemini
@@ -250,6 +250,24 @@ def emit_stream_message(thread_id, message):
                    'role': role, 'phase': phase, 'text': text}
     if message.get('attachments'):
         payload['attachments'] = message['attachments']
+    for subscriber in subscribers:
+        subscriber.push('stream', payload)
+
+
+def emit_stream_status(thread_id, message_id, text):
+    """Push a transient stage status (e.g. startup/thinking) into LIVE_STREAMS without saving to history."""
+    with STREAM_LOCK:
+        if text:
+            bucket = LIVE_STREAMS.setdefault(thread_id, {})
+            bucket[message_id] = {'id': message_id, 'role': 'system', 'phase': 'live_status', 'text': text[:200], 'streaming': True}
+        else:
+            bucket = LIVE_STREAMS.get(thread_id)
+            if bucket:
+                bucket.pop(message_id, None)
+                if not bucket:
+                    LIVE_STREAMS.pop(thread_id, None)
+        subscribers = [s for s in EVENT_SUBSCRIBERS if s.thread_id == thread_id]
+    payload = {'op': 'status', 'thread_id': thread_id, 'id': message_id, 'role': 'system', 'phase': 'live_status', 'text': (text or '')[:200]}
     for subscriber in subscribers:
         subscriber.push('stream', payload)
 
@@ -1559,10 +1577,12 @@ def execute(job):
                        *permission_args, '--resume' if resume else '--session-id', native_id]
             if job['model'] != 'default':
                 command += ['--model', job['model']]
+        popen_env = gemini_subprocess_env(native_sessions.HOME) if provider == 'gemini' else None
         process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True, encoding='utf-8', bufsize=1,
                                    start_new_session=os.name != 'nt',
-                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+                                   **({'env': popen_env} if popen_env is not None else {}))
         handle = {'process': process, 'interrupt': None, 'steer': None, 'answers': {}, 'turn_id': None if provider == 'codex' else job['id']}
         if provider != 'codex':
             job['current_turn_id'] = job['id']
@@ -2064,6 +2084,7 @@ def execute(job):
                         pass
             if provider == 'gemini':
                 # agy would run a second message as a turn of its own, so it gets one and nothing goes into its turn.
+                emit_stream_status(thread_id, job['id'] + ':status', '正在启动 Gemini…')
                 process.stdin.write(json.dumps({'event': 'user', 'message': {'role': 'user', 'content': job['input_text']}},
                                                ensure_ascii=False) + '\n')
                 end_input()
@@ -2123,6 +2144,13 @@ def execute(job):
             gemini_cmd_steps = {}
             gemini_cmd_streamed = set()
             gemini_saved = set()
+            gemini_status_id = job['id'] + ':status'
+            gemini_status_active = provider == 'gemini'
+            def clear_gemini_status():
+                nonlocal gemini_status_active
+                if gemini_status_active:
+                    gemini_status_active = False
+                    emit_stream_status(thread_id, gemini_status_id, '')
             claude_stream_seq = 0
             claude_stream_id = None
             claude_has_text = False
@@ -2142,11 +2170,16 @@ def execute(job):
                             item['native_store'] = 'cli'
                             item['resumable'] = True
                             save({})
+                        if gemini_status_active:
+                            emit_stream_status(thread_id, gemini_status_id, 'Gemini 思考中…')
                     elif event.get('event') == 'step_update':
                         su = event.get('step_update') or {}
                         step_type = su.get('step_type') or ''
                         step_index = su.get('step_index', 0)
+                        if step_type == 'user_input' and su.get('state') == 'DONE' and gemini_status_active:
+                            emit_stream_status(thread_id, gemini_status_id, 'Gemini 思考中…')
                         if step_type == 'agent_response':
+                            clear_gemini_status()
                             msg_id = f"{job['id']}:step:{step_index}"
                             delta = su.get('text_delta') or ''
                             if delta:
@@ -2174,6 +2207,7 @@ def execute(job):
                                 except Exception:  # showing the question must never fail the turn
                                     found = None
                             if found:
+                                clear_gemini_status()
                                 gemini_saved.add(msg_id)
                                 with LOCK:
                                     item['messages'].append({**found, 'id': msg_id})
@@ -2192,6 +2226,7 @@ def execute(job):
                         # and Gemini's own progress bookkeeping is hidden as it is in the history.
                         elif (step_type and step_type not in ('user_input', 'system_message')
                               and su.get('tool_name') not in native_sessions.GEMINI_HIDDEN_TOOLS):
+                            clear_gemini_status()
                             msg_id = f"{job['id']}:cmd:{step_index}"
                             chunk = ANSI_ESCAPE.sub('', su.get('output_delta') or su.get('text_delta') or '')
                             tool_info = su.get('tool_info') or {}
@@ -2219,6 +2254,7 @@ def execute(job):
                                         item['updated_at'] = time.time()
                                 emit_stream_done(thread_id, msg_id, final_text=final_cmd, phase='command', role='command')
                     elif event.get('event') == 'result':
+                        clear_gemini_status()
                         value = event.get('result', {})
                         result = {'is_error': value.get('status') != 'SUCCESS',
                                   'result': value.get('response', '').strip(),

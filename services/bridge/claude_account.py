@@ -1,9 +1,11 @@
 """Read Claude Code's supported models and subscription usage on the device."""
 import json
+import os
 from pathlib import Path
 import queue
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -117,6 +119,23 @@ def gemini_signed_out(text):
     return bool(GEMINI_SIGNED_OUT.search(str(text or '')))
 
 
+def gemini_subprocess_env(home=None):
+    """Bypass locked Linux DBus GNOME keyring when agy already has a file-based OAuth token.
+
+    On headless Linux hosts where org.gnome.keyring runs locked, agy blocks waiting for a GUI unlock
+    every hour before falling back to ~/.gemini/antigravity-cli/antigravity-oauth-token. Disabling
+    DBus only when the file token already exists avoids that stall without breaking desktop keyrings.
+    """
+    if not sys.platform.startswith('linux'):
+        return None
+    base = Path(home) if home is not None else Path.home()
+    if not (base / '.gemini' / 'antigravity-cli' / 'antigravity-oauth-token').is_file():
+        return None
+    env = os.environ.copy()
+    env['DBUS_SESSION_BUS_ADDRESS'] = 'disabled:'
+    return env
+
+
 GEMINI_MODEL_ROW = re.compile(r'^([A-Za-z0-9][\w.:-]*)\t+(\S.*?)\s*$')
 # agy names the model a session uses in its own log; for `agy models` (no --model) that is the default.
 GEMINI_DEFAULT_LOG = re.compile(r'Propagating selected model override to backend: label="([^"]+)"')
@@ -159,8 +178,9 @@ class GeminiAccount:
                 raise ValueError('agy is signed out')  # it cannot list models; skip the seconds-long call
             with tempfile.TemporaryDirectory() as folder:
                 log = Path(folder) / 'agy.log'
+                env = gemini_subprocess_env()
                 run = subprocess.run([self.binary, '--log-file', str(log), 'models'], capture_output=True, text=True,
-                                     encoding='utf-8', cwd=self.cwd, timeout=60)
+                                     encoding='utf-8', cwd=self.cwd, timeout=60, **({'env': env} if env is not None else {}))
                 models = parse_gemini_models(run.stdout) if run.returncode == 0 else []
                 if not models:
                     raise ValueError('agy models listed nothing')
@@ -178,8 +198,10 @@ class GeminiAccount:
         try:
             # Without --log-file each run leaves a log under ~/.gemini, and this read comes every five minutes.
             with tempfile.TemporaryDirectory() as folder:
+                env = gemini_subprocess_env()
                 run = subprocess.run([self.binary, '--log-file', str(Path(folder) / 'agy.log'), 'usage', '--json'],
-                                     capture_output=True, text=True, encoding='utf-8', cwd=self.cwd, timeout=20)
+                                     capture_output=True, text=True, encoding='utf-8', cwd=self.cwd, timeout=20,
+                                     **({'env': env} if env is not None else {}))
             if run.returncode != 0:
                 # agy explains itself on stderr (e.g. "Please sign in…"); its first line is the reason.
                 raise ValueError(next((line.strip() for line in run.stderr.splitlines() if line.strip()),

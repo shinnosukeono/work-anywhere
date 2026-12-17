@@ -525,6 +525,21 @@ class AccountTests(unittest.TestCase):
         third['buckets'] = [bucket('weekly', 0.9, '1970-01-01T00:00:00Z'), bucket('5h', 0.6, '1970-01-01T00:00:00Z')]
         self.assertEqual(list(normalize_gemini_usage(payload)['rateLimitsByLimitId']), ['gemini-models'])
 
+    def test_gemini_subprocess_env_disables_dbus_only_when_file_token_exists(self):
+        import tempfile
+        from claude_account import gemini_subprocess_env
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            with patch('claude_account.sys.platform', 'linux'):
+                self.assertIsNone(gemini_subprocess_env(home))
+                token = home / '.gemini' / 'antigravity-cli' / 'antigravity-oauth-token'
+                token.parent.mkdir(parents=True)
+                token.write_text('{}')
+                env = gemini_subprocess_env(home)
+                self.assertEqual(env['DBUS_SESSION_BUS_ADDRESS'], 'disabled:')
+            with patch('claude_account.sys.platform', 'darwin'):
+                self.assertIsNone(gemini_subprocess_env(home))
+
 
 if __name__ == '__main__':
     unittest.main()
