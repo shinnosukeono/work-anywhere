@@ -1,11 +1,13 @@
-"""Apply a staged, hash-checked bridge patch after its web tasks become idle.
+"""Hot-swap compatible Linux bridge patches. Restart only for idle-only releases.
 
 Run outside the bridge cgroup (systemd-run --user). The stage contains manifest.json
 with release, files, expected (live dependency hashes), and the files to install.
 Only the named bridge modules are replaced; tokens, configuration and state are
 never restored from a backup. A failed health check rolls back code.
 """
+import argparse
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -13,25 +15,117 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
+import socket
+import tempfile
 import time
 import urllib.request
 
 
-def main(stage):
+def _send(stream, value):
+    stream.write(json.dumps(value).encode() + b'\n')
+
+
+def _receive(stream):
+    line = stream.readline(8193)
+    if not line.endswith(b'\n'):
+        raise RuntimeError('Missing bridge update acknowledgement')
+    reply = json.loads(line)
+    if reply.get('state') == 'rejected':
+        raise RuntimeError('Bridge rejected update: ' + reply['error'])
+    return reply
+
+
+def hot_update(destination, changes, backup, health):
+    path = destination / '.bridge-update.sock'
+    if not path.is_socket():
+        return None
+    if path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
+        raise RuntimeError('Unsafe bridge update socket')
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(100)
+        conn.connect(str(path))
+        with conn.makefile('rwb', buffering=0) as stream:
+            running = _receive(stream)
+            if running.get('protocol') != 1 or running['root'] != str(destination.resolve()):
+                raise RuntimeError('Wrong update service')
+            if not changes.keys() <= running['files'].keys():
+                _send(stream, 'status')
+                return None
+            digests = {name: hashlib.sha256(data).hexdigest() for name, data in changes.items()}
+            staged = []
+            try:
+                for name, data in changes.items():
+                    target = destination / (name + '.hot-next')
+                    with tempfile.NamedTemporaryFile(dir=destination, delete=False) as f:
+                        staged.append(Path(f.name))
+                        f.write(data)
+                    os.replace(f.name, target)
+                    staged.append(target)
+                _send(stream, digests)
+                ready = _receive(stream)
+                if ready.get('state') == 'restart':
+                    return None
+                if ready.get('state') != 'ready':
+                    raise RuntimeError('Bridge did not prepare the patch')
+                saved = backup()
+                _send(stream, 'activate')
+                if _receive(stream).get('state') != 'active':
+                    raise RuntimeError('Bridge did not activate the patch')
+                try:
+                    details = health()
+                    for name, data in changes.items():
+                        if (destination / name).read_bytes() != data:
+                            raise RuntimeError('Update readback failed: ' + name)
+                except Exception:
+                    _send(stream, 'abort')
+                    stream.readline(8193)  # wait for the bridge to restore its prior code
+                    raise
+                _send(stream, 'commit')
+                result = _receive(stream)
+                if (result.get('state') != 'committed' or result['pid'] != running['pid']
+                        or result['files'] != {**running['files'], **digests}):
+                    raise RuntimeError('Unexpected bridge update receipt')
+                return dict(backup=str(saved), mode='hot', pid=result['pid'], sha256=digests, **details)
+            finally:
+                for path in staged:
+                    path.unlink(missing_ok=True)
+
+
+def main(stage, mode='auto'):
+    # Serialize both paths, including operators deploying from separate shells.
+    directory = Path.home() / '.local/share/workanywhere'
+    with (directory / '.deploy-bridge.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _deploy(stage, mode, lock)
+
+
+def _deploy(stage, mode, lock):
     os.umask(0o077)
     destination = Path.home() / '.local/share/workanywhere'
     config = json.loads((Path.home() / '.config/workanywhere/config.json').read_text())
     state_path = Path(config['state_file'])
     manifest = json.loads((stage / 'manifest.json').read_text())
+    if 'machine' in manifest and manifest['machine'] != str(config['device_name']):
+        raise RuntimeError('Wrong device')
+    restart = manifest.get('restart', 'systemd')
+    if restart not in ('systemd', 'script'):
+        raise ValueError('Unsupported bridge supervisor')
     label = manifest.get('label', 'cli-controls')
     if not re.fullmatch(r'[a-z0-9-]+', label):
         raise ValueError('Invalid release label')
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', manifest['release']):
+        raise ValueError('Invalid release')
     names = manifest['files']
     if not names or any(Path(name).name != name or not name.endswith('.py') for name in names):
         raise ValueError('Only staged Python modules may be installed')
+    if set(names) - manifest['expected'].keys() or len(set(names)) != len(names):
+        raise ValueError('Every updated module needs one expected digest')
+    changes = {}
     for name in names:
-        compile((stage / name).read_text(), name, 'exec')
+        data = changes[name] = (stage / name).read_bytes()
+        if 'sha256' in manifest and hashlib.sha256(data).hexdigest() != manifest['sha256'][name]:
+            raise RuntimeError('Staged code changed: ' + name)
+        compile(data, name, 'exec')
 
     def verify_base():
         for name, expected in manifest['expected'].items():
@@ -41,6 +135,11 @@ def main(stage):
             actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
             if actual != expected:
                 raise RuntimeError('Live code changed; refusing to overwrite: ' + name)
+
+    def restart_bridge():
+        command = (['/bin/bash', str(destination / 'restart-bridge.sh')] if restart == 'script'
+                   else ['systemctl', '--user', 'restart', 'workanywhere-claude.service'])
+        subprocess.run(command, check=True, timeout=30)
 
     def pending_jobs():
         return sum(job.get('status') in ('running', 'waiting')
@@ -78,7 +177,33 @@ def main(stage):
             details['account_states'] = {p: accounts[p]['state'] for p in expected}
         return details
 
+    def make_backup():
+        verify_base()
+        stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        backup = destination / ('backup-' + stamp + '-' + label + '-' + manifest['release'][:8])
+        backup.mkdir(mode=0o700)
+        for name in names:
+            if (destination / name).exists():
+                shutil.copy2(destination / name, backup / name)
+        shutil.copy2(state_path, backup / 'state.json')
+        (backup / 'state.json').chmod(0o600)
+        return backup
+
+    def record(details):
+        result = {'result': 'deployed', 'release': manifest['release'], **details}
+        (stage / 'result.json').write_text(json.dumps(result, indent=2))
+        print(json.dumps(result), flush=True)
+
     verify_base()
+    if mode != 'idle':
+        result = hot_update(destination, changes, make_backup, health)
+        if result is not None:
+            return record(result)
+        if mode == 'hot':
+            raise RuntimeError('Incompatible with hot update; no live files changed')
+        print('No compatible hot update; waiting for an idle restart.', flush=True)
+    # A deferred restart must not hold up a later, compatible hot fix.
+    fcntl.flock(lock, fcntl.LOCK_UN)
     idle = 0
     for attempt in range(2160):
         pending = pending_jobs()
@@ -86,22 +211,17 @@ def main(stage):
         if attempt % 60 == 0:
             print('Waiting for idle; pending web jobs:', pending, flush=True)
         if idle >= 2:
+            fcntl.flock(lock, fcntl.LOCK_EX)
             verify_base()
             if not pending_jobs():
                 break
+            fcntl.flock(lock, fcntl.LOCK_UN)
             idle = 0
         time.sleep(5)
     else:
         raise RuntimeError('Still busy after three hours; no live files changed')
 
-    stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
-    backup = destination / ('backup-' + stamp + '-' + label + '-' + manifest['release'][:8])
-    backup.mkdir(mode=0o700)
-    for name in names:
-        if (destination / name).exists():
-            shutil.copy2(destination / name, backup / name)
-    shutil.copy2(state_path, backup / 'state.json')
-    (backup / 'state.json').chmod(0o600)
+    backup = make_backup()
     # A last check after copying the backup avoids restarting over a newly queued request.
     if pending_jobs():
         raise RuntimeError('A new task arrived during staging; no live files changed; retry when idle')
@@ -109,8 +229,10 @@ def main(stage):
     print('Backup:', backup, flush=True)
     try:
         for name in names:
+            if (stage / name).read_bytes() != changes[name]:
+                raise RuntimeError('Staged code changed: ' + name)
             install(stage / name, destination / name)
-        subprocess.run(['systemctl', '--user', 'restart', 'workanywhere-claude.service'], check=True, timeout=30)
+        restart_bridge()
         for attempt in range(30):
             try:
                 details = health()
@@ -125,13 +247,15 @@ def main(stage):
                 install(backup / name, destination / name)
             else:
                 (destination / name).unlink(missing_ok=True)
-        subprocess.run(['systemctl', '--user', 'restart', 'workanywhere-claude.service'], check=True, timeout=30)
+        restart_bridge()
         print('Restored original code; current state retained.', flush=True)
         raise
-    result = {'result': 'deployed', 'release': manifest['release'], 'backup': str(backup), **details}
-    (stage / 'result.json').write_text(json.dumps(result, indent=2))
-    print(json.dumps(result), flush=True)
+    record(dict(mode='idle', backup=str(backup), **details))
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('stage', type=Path)
+    parser.add_argument('--mode', choices=('auto', 'hot', 'idle'), default='auto')
+    args = parser.parse_args()
+    main(args.stage.resolve(), args.mode)

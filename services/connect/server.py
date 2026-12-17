@@ -1,5 +1,6 @@
 """Run one VPS process behind a TLS reverse proxy. See docs/CONNECT.md."""
 import argparse
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -58,10 +59,10 @@ def create(origin, state, demo=False, base_path=''):
     auth = Auth(db, origin, state/'test-mail.txt' if demo else None, base_path=base_path,
                 require_email_code=require_email_code)
     relay = Relay(auth)
-    workspace = (STATIC/'workspace.html').read_text().replace('__WA_BASE__', base_path)
-    index = (STATIC/'index.html').read_text().replace('href="/', f'href="{base_path}/').replace(
-        'src="/', f'src="{base_path}/')
-    installer = (STATIC/'install.sh').read_bytes()
+    # Releases replace these files atomically. Read them on demand so updating
+    # the UI or client installer never requires dropping live device sockets.
+    for name in ('workspace.html', 'index.html', 'install.sh'):
+        (STATIC/name).stat()
 
     @web.middleware
     async def guard(req, handler):
@@ -109,8 +110,12 @@ def create(origin, state, demo=False, base_path=''):
         if req.match_info.get('device'):
             device = req.match_info['device']
             db.owned(user['id'], device)
-            return web.Response(text=workspace.replace('__WA_DEVICE_ID__', device), content_type='text/html')
-        return web.Response(text=index, content_type='text/html')
+            workspace = await asyncio.to_thread((STATIC/'workspace.html').read_text, encoding='utf-8')
+            return web.Response(text=workspace.replace('__WA_BASE__', base_path).replace(
+                '__WA_DEVICE_ID__', device), content_type='text/html')
+        index = await asyncio.to_thread((STATIC/'index.html').read_text, encoding='utf-8')
+        return web.Response(text=index.replace('href="/', f'href="{base_path}/').replace(
+            'src="/', f'src="{base_path}/'), content_type='text/html')
 
     async def session(req):
         user = db.browser(auth.token(req))
@@ -166,6 +171,7 @@ def create(origin, state, demo=False, base_path=''):
 
     async def download(req):
         auth.limit(('download', req.remote), 60)
+        installer = await asyncio.to_thread((STATIC/'install.sh').read_bytes)
         return web.Response(body=installer, content_type='text/plain')
 
     async def asset(req):

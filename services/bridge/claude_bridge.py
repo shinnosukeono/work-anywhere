@@ -15,6 +15,7 @@ import stat
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import queue_recovery
+import bridge_updates
 import queue_edit
 import current_turn
 import goal_control
@@ -104,6 +105,7 @@ STEER_ANSWER_WAIT = 3  # seconds a Codex task whose turn is over still waits for
 # job id -> {'process': Popen, 'interrupt': callable or None, 'steer': callable or None}, for stopping a task and
 # for putting a message into its turn
 RUNNING = {}
+LIVE = bridge_updates.Runtime(globals())
 MAX_FINISHED_JOBS = 200
 NATIVE_MESSAGE_TAIL = 200  # a Claude or Codex session whose history is read from its file
 MAX_THREAD_MESSAGES = 2000  # one whose history is (or merges) the bridge's own copy
@@ -816,7 +818,7 @@ def active_thread_monitor():
         STREAM_WAKE.wait(ACTIVE_POLL_INTERVAL)
         STREAM_WAKE.clear()
         try:
-            poll_watched_threads(watch_states)
+            LIVE.current['poll_watched_threads'](watch_states)
         except Exception as exc:
             print('Active thread tail failed:', type(exc).__name__, flush=True)
 
@@ -828,22 +830,22 @@ def native_monitor():
         try:
             if MULTI:
                 with LOCK:
-                    paths = managed_project_paths()
+                    paths = LIVE.current['managed_project_paths']()
                 if known_paths is not None and paths != known_paths:
                     publish_changes({'projects': True})
                 known_paths = paths
-            refresh_native()
+            LIVE.current['refresh_native']()
         except Exception as exc:
             print('Native history refresh failed:', type(exc).__name__, flush=True)
         try:
             recheck = time.monotonic() >= recheck_after
-            poll_codex_local_jobs(recheck_uncertain=recheck)
+            LIVE.current['poll_codex_local_jobs'](recheck_uncertain=recheck)
             if recheck:
                 recheck_after = time.monotonic() + 60
         except Exception as exc:
             print('Codex local queue refresh failed:', type(exc).__name__, flush=True)
         try:
-            queue_preread()
+            LIVE.current['queue_preread']()
         except Exception as exc:
             print('Session pre-read scheduling failed:', type(exc).__name__, flush=True)
         time.sleep(4)
@@ -903,8 +905,9 @@ def preread_next(block=True):
             PREREAD_WAKE.wait()
         item = PREREAD_QUEUE.popleft()
     try:
-        signature = file_signature(item['native_path'])
-        native_sessions.history(item)
+        version = LIVE.current
+        signature = version['file_signature'](item['native_path'])
+        version['native_sessions'].history(item)
         PREREAD_DONE[item['id']] = signature
     except Exception as exc:
         print('Session pre-read failed:', type(exc).__name__, flush=True)
@@ -931,7 +934,7 @@ def account_monitor():
                 print('Usage refresh failed:', type(exc).__name__, flush=True)
         if CODEX_ACCOUNT is not None:
             try:
-                native_sessions.refresh_codex_models()
+                LIVE.current['native_sessions'].refresh_codex_models()
             except Exception as exc:
                 print('Codex model refresh failed:', type(exc).__name__, flush=True)
         time.sleep(10)
@@ -2718,7 +2721,7 @@ def codex_name_worker():
     while True:
         CODEX_NAME_WAKE.clear()  # also scan persisted pending names once at startup
         try:
-            retry = sync_codex_names()
+            retry = LIVE.current['sync_codex_names']()
         except Exception as exc:
             print('Codex name sync failed:', type(exc).__name__, flush=True)
             retry = True
@@ -2926,11 +2929,16 @@ def worker():
         job = None
         try:
             with LOCK:
+                # Version selection and queue claiming share the activation lock.
+                if LIVE.checking:
+                    LOCK.wait(1)
+                    continue
+                version = LIVE.current
                 job = claim_job()
                 if not job:
                     LOCK.wait(5)
                     continue
-            execute(job)
+            version['execute'](job)
         except Exception as exc:
             # An error outside the task's own handling (saving the state on a full disk, say) must not end this
             # worker for good, nor leave its task running forever.
@@ -3581,6 +3589,11 @@ def start_workers():
 
 if __name__ == '__main__':
     os.umask(0o077)
+    server = BridgeHTTPServer(('127.0.0.1', CONFIG.get('port', 18998)), LIVE.handle)
     start_workers()
+    try:
+        LIVE.start()
+    except (OSError, ValueError) as exc:
+        print('Hot updates unavailable:', type(exc).__name__, flush=True)
     RELAYS.start()
-    BridgeHTTPServer(('127.0.0.1', CONFIG.get('port', 18998)), Handler).serve_forever()
+    server.serve_forever()

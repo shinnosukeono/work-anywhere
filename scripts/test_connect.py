@@ -364,6 +364,9 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
             except AssertionError:
                 self.fail(str(cli('status').stdout.decode())+' '+(data/'service.log').read_text()[-400:])
         wait_online()
+        self.check_static_update('workspace.html', '/d/'+device)
+        self.assertTrue(online())
+        self.assertNotIn(b'__WA_DEVICE_ID__', self.req('/d/'+device))
         live_device = self.req('/api/devices')['devices'][0]
         self.assertEqual(live_device['platform'], 'Linux')
         self.assertRegex(live_device['version'], r'^\d{4}\.\d+\.\d+\.\d+$')
@@ -429,7 +432,25 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         self.req('/link/approval',status=401,user=None,Authorization='Bearer '+key)
         self.assertEqual(self.req('/api/devices')['devices'],[])
 
+    def check_static_update(self, name, route):
+        path = self.bundle/'static'/name
+        original = path.read_bytes()
+        before = self.req(route)
+        marker = b'\n# updated fixture'
+        pending = path.with_suffix('.next')
+        try:
+            pending.write_bytes(original + marker)
+            pending.replace(path)
+            self.assertEqual(self.req(route), before + marker)
+        finally:
+            pending.write_bytes(original)
+            pending.replace(path)
+        self.assertEqual(self.req(route), before)
+        self.assertIsNone(self.server.poll())
+
     def test_paths_and_cookies_shared(self):
+        self.check_static_update('index.html', '/connect/login')
+        self.check_static_update('install.sh', '/connect/install.sh')
         self.req('/api/auth/session',status=404)
         self.req('/api/devices',status=404)
         self.req('/register',status=404)
