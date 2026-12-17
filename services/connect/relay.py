@@ -3,6 +3,7 @@ import asyncio
 from contextlib import suppress
 import json
 import secrets
+import re
 from urllib.parse import urlsplit, parse_qs
 
 from aiohttp import web, WSMsgType
@@ -75,6 +76,10 @@ class Relay:
             await ws.close(code=4003)
             return ws
         old, peer = self.peers.get(device), Peer(ws)
+        platform = req.headers.get('X-WA-Platform')
+        version = req.headers.get('X-WA-Version', '')
+        peer.platform = platform if platform in ('Linux', 'macOS') else ''
+        peer.version = version if re.fullmatch(r'[0-9]{4}(?:[.][0-9]{1,3}){3}', version) else ''
         self.peers[device] = peer
         self.auth.db.touch(device, agents)
         try:

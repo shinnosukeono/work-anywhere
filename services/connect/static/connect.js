@@ -146,7 +146,8 @@ function card(device){
   node.classList.toggle('online',device.online);
   node.querySelector('h2').textContent=device.label;
   node.querySelector('.name span').textContent=device.online?'在线':waiting?'正在连接':'离线';
-  node.querySelector('p').textContent=tools(device.agents);
+  const client=device.version?'v'+device.version:'';
+  node.querySelector('p').textContent=[device.platform,tools(device.agents),client].filter(Boolean).join(' · ');
   const hint=node.querySelector('small');
   hint.hidden=device.online;
   hint.textContent=waiting?'请保持安装终端打开，设备上线后即可使用。':'在设备上运行 ~/.local/bin/workanywhere-connect start';
@@ -178,7 +179,7 @@ async function refresh(){
     const claimed=!!pending.device;
     $('installStep').hidden=claimed;
     $('approve').hidden=!claimed;
-    $('pairTitle').textContent=claimed?'核对设备，完成绑定':'连接 Linux 设备';
+    $('pairTitle').textContent=claimed?'核对设备，完成绑定':'连接电脑或服务器';
     $('command').textContent=pending.command;
     $('pendingState').textContent=claimed?'等待确认':'等待设备安装';
     const remaining=Math.max(0,pending.expires-data.now);

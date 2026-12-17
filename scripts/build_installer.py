@@ -1,4 +1,4 @@
-"""Build the self-contained Linux installer. Do not package a working tree or any host configuration."""
+"""Build the self-contained installer. Do not package a working tree or any host configuration."""
 import argparse
 import ast
 import base64
@@ -97,11 +97,20 @@ def build(extra=None):
     header = src[:src.index('# Source checkout only.')]
     footer = src.split('# End of source checkout block.\n', 1)[1]
     payload = archive(extra)
-    # Only invoke the installer after the whole payload has arrived and passed verification.
-    return (header.encode() + b'base64 --decode > "$tmp/workanywhere.pyz" <<\'WA_PAYLOAD\'\n'
-            + base64.encodebytes(payload) + b'WA_PAYLOAD\n'
-            + b'echo "' + hashlib.sha256(payload).hexdigest().encode()
-            + b'  $tmp/workanywhere.pyz" | sha256sum --check --status\n' + footer.encode())
+    if extra:
+        header = header.replace('connect_build=0', 'connect_build=1')
+    # Verify before invoking Python on the archive. No GNU-only base64 or sha256sum.
+    decoder = '''"$python" -I -c '
+import base64, hashlib, sys
+from pathlib import Path
+data = base64.b64decode(b"".join(sys.stdin.buffer.read().split()), validate=True)
+if hashlib.sha256(data).hexdigest() != sys.argv[2]:
+    sys.exit("安装包校验失败，请重新下载安装。")
+Path(sys.argv[1]).write_bytes(data)
+' "$tmp/workanywhere.pyz" '''
+    digest = hashlib.sha256(payload).hexdigest()
+    return ((header + decoder + digest + " <<'WA_PAYLOAD'\n").encode()
+            + base64.encodebytes(payload) + b'WA_PAYLOAD\n' + footer.encode())
 
 
 if __name__ == '__main__':

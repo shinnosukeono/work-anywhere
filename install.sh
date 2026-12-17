@@ -2,22 +2,27 @@
 set -eu
 umask 077
 
-if [[ $(uname -s) != Linux ]]; then
+# Only the Connect bundle enables the macOS client.
+connect_build=0
+platform=$(uname -s)
+if [[ "$platform" == Darwin && "$connect_build" == 1 ]]; then
+    export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.npm-global/bin"
+elif [[ "$platform" != Linux ]]; then
     echo '请在运行 Agent 的 Linux 机器上安装 Work Anywhere。' >&2
     exit 1
 fi
 python=""
 for candidate in python3 python3.14 python3.13 python3.12 python3.11 python3.10; do
-    if "$candidate" -I -c 'import sqlite3, sys, zlib; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+    if "$candidate" -I -c 'import sqlite3, ssl, sys, zlib; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
         python=$candidate
         break
     fi
 done
 if [[ -z "$python" ]]; then
-    echo '需要 Python 3.10 或更高版本，包含 sqlite3 和 zlib。装好后请重试。' >&2
+    echo '需要 Python 3.10 或更高版本，包含 sqlite3、ssl 和 zlib。装好后请重试。' >&2
     exit 1
 fi
-tmp=$(mktemp -d)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/workanywhere.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 
 # Source checkout only. The release builder replaces this block with an embedded archive.

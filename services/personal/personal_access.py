@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import hmac
 import os
 import secrets
+import sys
 import threading
 import time
 
@@ -12,6 +13,11 @@ SESSION_SECONDS = 7 * 86400
 @contextmanager
 def unix_address(path):
     """Linux limits sockaddr_un to 107 bytes, even for private home directories."""
+    if sys.platform == 'darwin':
+        if len(os.fsencode(path)) >= 104:
+            raise ValueError('用户主目录路径过长，无法创建 macOS 本机通信套接字。')
+        yield str(path)
+        return
     if len(os.fsencode(path)) <= 107:
         yield str(path)
         return

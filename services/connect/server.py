@@ -124,7 +124,10 @@ def create(origin, state, demo=False, base_path=''):
         user = auth.require(req)
         rows, pending = db.state(user['id'])
         for row in rows:
-            row['online'] = row['id'] in relay.peers
+            peer = relay.peers.get(row['id'])
+            row['online'] = peer is not None
+            if peer:
+                row.update(platform=peer.platform, version=peer.version)
         if pending:
             pending['command'] = (f"curl -fsS {public_url}/install.sh | bash -s -- --server {public_url} "
                                   f"--pair={pending['ticket']} --autostart")

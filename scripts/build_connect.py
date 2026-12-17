@@ -18,7 +18,7 @@ def client():
     ws = distribution('websockets')
     if ws.version != '15.0.1':
         raise ValueError('请使用 services/connect/requirements.txt 创建构建环境')
-    extra = {n: (SOURCE/n).read_bytes() for n in ('wa_link.py', 'wire.py')}
+    extra = {n: (SOURCE/n).read_bytes() for n in ('wa_link.py', 'wire.py', 'mac_launch.py')}
     for entry in ws.files:
         if str(entry).startswith('websockets/') and entry.suffix == '.py':
             extra[str(entry)] = entry.read_binary()

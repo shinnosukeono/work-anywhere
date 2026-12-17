@@ -1,4 +1,4 @@
-"""Outbound Linux connector. No network listener or customer SSH credentials."""
+"""Outbound Connect client. No network listener or customer SSH credentials."""
 import http.client
 import json
 import os
@@ -9,6 +9,7 @@ import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 from urllib.parse import urlsplit
@@ -16,7 +17,7 @@ from urllib.parse import urlsplit
 from websockets.sync.client import connect
 from websockets.exceptions import InvalidStatus, WebSocketException
 from personal_access import unix_address
-from wire import MAX_FRAME, MAX_BODY, EVENTS, allowed, pack, unpack
+from wire import CLIENT_VERSION, MAX_FRAME, MAX_BODY, EVENTS, allowed, pack, unpack
 
 UNIT = 'workanywhere-connect.service'
 UNIT_FILE = Path.home() / '.config/systemd/user' / UNIT
@@ -89,6 +90,9 @@ def systemctl(*args):
 
 
 def service(enable, program):
+    if sys.platform == 'darwin':
+        import mac_launch
+        return mac_launch.start(enable, program)
     exists = UNIT_FILE.is_file() and not UNIT_FILE.is_symlink() and UNIT_FILE.read_text().startswith(MARKER)
     if not enable and not exists:
         return False
@@ -116,7 +120,10 @@ def service(enable, program):
 
 
 def uninstall(directory):
-    if UNIT_FILE.is_file() and not UNIT_FILE.is_symlink() and UNIT_FILE.read_text().startswith(MARKER):
+    if sys.platform == 'darwin':
+        import mac_launch
+        mac_launch.remove()
+    elif UNIT_FILE.is_file() and not UNIT_FILE.is_symlink() and UNIT_FILE.read_text().startswith(MARKER):
         systemctl('disable', UNIT)
         UNIT_FILE.unlink()
         systemctl('daemon-reload')
@@ -145,6 +152,8 @@ class Link:
         endpoint(credentials['server'])
         self.url = credentials['server'].replace('http', 'ws', 1) + '/link/socket'
         self.headers = {'Authorization': 'Bearer ' + credentials['key'], 'X-Agents': ','.join(agents)}
+        self.headers['X-WA-Platform'] = 'macOS' if sys.platform == 'darwin' else 'Linux'
+        self.headers['X-WA-Version'] = CLIENT_VERSION
         self.status = '正在连接'
         self.stopped = threading.Event()
         self.ws = None

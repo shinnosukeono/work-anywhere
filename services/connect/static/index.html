@@ -56,11 +56,11 @@
 <main id="home" hidden>
   <section class="heading"><div><h1>我的设备</h1><p id="summary">正在读取设备…</p></div><button class="primary" id="add">＋ 添加设备</button></section>
   <section class="panel" id="pairing" hidden>
-    <div class="row"><h2 id="pairTitle">连接 Linux 设备</h2><button class="quiet" id="cancel">取消绑定</button></div>
+    <div class="row"><h2 id="pairTitle">连接电脑或服务器</h2><button class="quiet" id="cancel">取消绑定</button></div>
     <div id="installStep">
       <p>用平时运行 Agent 的普通账号，进入项目目录并执行下方命令。</p>
       <div class="command"><code id="command"></code><button id="copy">复制命令</button></div>
-      <small>支持 Linux 和 WSL，需要 Python 3.10+ 和已登录的 codex、claude 或 agy。默认尝试启用 systemd 用户服务，去掉 --autostart 可跳过。</small>
+      <small>支持 Linux、WSL 和 macOS（试用），命令自动识别系统。需要 Python 3.10+ 和已登录的 Claude Code 或 Codex，Linux 还支持 agy。默认尝试登录自启，去掉 --autostart 可跳过。</small>
     </div>
     <form id="approve" hidden>
       <p id="identity"></p>

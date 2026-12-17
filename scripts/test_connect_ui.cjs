@@ -86,6 +86,7 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
     await page.waitForSelector('#copy');
     await shot('install');
     const command=await page.textContent('#command');
+    assert((await page.locator('#installStep').textContent()).includes('macOS'));
     assert(command.startsWith('curl -fsS '+origin+'/install.sh | bash -s -- --server '+origin+' --pair='));
     assert.match(command,/ --pair=[\w-]{43} --autostart$/);
     fs.mkdirSync(home+'/bin');

@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -519,7 +520,8 @@ def _is_codex_terminal(pid, shared_socket):
 
 def codex_terminal_writers(thread_ids, shared_socket):
     """Identify the current Linux lock holder, independently of who created the history."""
-    if os.name != 'posix':
+    if os.name != 'posix' or sys.platform == 'darwin':
+        # Do not try to enqueue into a terminal without Linux lock-owner proof.
         return set()
     targets = {}
     for tid in thread_ids:
@@ -813,6 +815,10 @@ def local_claude_sessions():
     """Sessions open on this computer, from Claude Code's own registry (~/.claude/sessions/<pid>.json): session id ->
     whether it says it is busy. Only live processes count, and not this bridge's own `claude -p` runs (its children).
     None when this Claude Code keeps no registry."""
+    if sys.platform == 'darwin':
+        import macos_sessions
+        active, uncertain = macos_sessions.claude_sessions(HOME)
+        return None if uncertain else active
     registry = HOME / '.claude/sessions'
     if not registry.is_dir():
         return None

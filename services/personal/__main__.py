@@ -1,4 +1,4 @@
-"""Work Anywhere personal edition. Single-user Linux launcher, packaged as a zipapp."""
+"""Work Anywhere personal edition. Single-user launcher, packaged as a zipapp."""
 import argparse
 import fcntl
 import json
@@ -17,8 +17,14 @@ from personal_access import unix_address
 
 with zipfile.ZipFile(sys.argv[0]) as bundle:
     CONNECT = 'WORKANYWHERE_CONNECT' in bundle.namelist()
+MAC = sys.platform == 'darwin'
 if CONNECT:
     import wa_link
+    if MAC:
+        # The launchd environment is much smaller than an interactive shell.
+        paths = [*os.get_exec_path(), '/opt/homebrew/bin', '/usr/local/bin',
+                 str(Path.home()/'.local/bin'), str(Path.home()/'.npm-global/bin')]
+        os.environ['PATH'] = os.pathsep.join(dict.fromkeys(p for p in paths if os.path.isabs(p)))
 HOME = Path.home()
 DATA = HOME / '.local/share' / ('workanywhere-connect' if CONNECT else 'workanywhere-personal')
 PROGRAM = HOME / '.local/bin' / ('workanywhere-connect' if CONNECT else 'workanywhere')
@@ -37,6 +43,8 @@ def agents():
     except RuntimeError:
         pass
     for name, tool, extra in [('claude', 'claude', []), ('gemini', 'agy', [HOME / '.gemini/bin'])]:
+        if MAC and name == 'gemini':
+            continue
         paths = [p for p in os.get_exec_path() if os.path.isabs(p)] + [HOME / '.local/bin', *extra]
         binary = shutil.which(tool, path=os.pathsep.join(map(str, paths)))
         if binary:
@@ -46,10 +54,13 @@ def agents():
 
 def check():
     binaries = agents()
-    print(f'Work Anywhere  ·  Linux  ·  Python {sys.version.split()[0]}')
+    system = 'macOS 试用版' if MAC else 'Linux'
+    print(f'Work Anywhere  ·  {system}  ·  Python {sys.version.split()[0]}')
     for name in binaries:
         print(f'  {NAMES[name]}  {binaries[name]}')
     if not binaries:
+        if MAC:
+            raise ValueError('未发现可用的 CLI。请先在当前账户安装并登录 claude 或 codex。')
         raise ValueError('没有找到可用的 CLI。请用平时运行 Agent 的账号安装并登录 codex、claude 或 agy，确认命令在 PATH 中后重试。')
     print('已检测到程序。请先在终端确认登录，网页沿用此账号的 CLI 配置。')
     print('登录者能查看本账号的 CLI 会话并操作文件。请只在个人设备上登录。')
@@ -220,7 +231,7 @@ def start(args):
 
 def main():
     os.umask(0o077)
-    parser = argparse.ArgumentParser(prog=PROGRAM.name, description='Work Anywhere · 在你自己的 Linux 机器上接续 Agent 会话')
+    parser = argparse.ArgumentParser(prog=PROGRAM.name, description='Work Anywhere · 在你自己的设备上接续 Agent 会话')
     parser.add_argument('command', nargs='?', default='start',
                         metavar='操作', help='start 启动，login 生成链接，status 查看状态，doctor 检查环境，stop 停止，uninstall 卸载',
                         choices=['install', 'start', 'login', 'status', 'doctor', 'stop', 'uninstall', '_serve'])
@@ -229,7 +240,7 @@ def main():
         parser.set_defaults(port=None, origin=None)
         parser.add_argument('--server', help='Work Anywhere 网站地址')
         parser.add_argument('--pair', help='网站生成的短期绑定请求编号')
-        parser.add_argument('--autostart', action='store_true', help='尝试配置 systemd 用户服务')
+        parser.add_argument('--autostart', action='store_true', help='尝试配置登录自启服务')
     else:
         parser.add_argument('--port', type=int, help='本机回环端口，默认为 19686')
         parser.add_argument('--origin', help='已配置的私有 HTTPS 反向代理地址，传空字符串可恢复本机访问')

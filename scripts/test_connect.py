@@ -364,6 +364,9 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
             except AssertionError:
                 self.fail(str(cli('status').stdout.decode())+' '+(data/'service.log').read_text()[-400:])
         wait_online()
+        live_device = self.req('/api/devices')['devices'][0]
+        self.assertEqual(live_device['platform'], 'Linux')
+        self.assertRegex(live_device['version'], r'^\d{4}\.\d+\.\d+\.\d+$')
         root = '/d/'+device+'/api/codex/'
         self.req(root+'projects',status=404,user='second')
         sidebar = '/d/'+device+'/api/sidebar'

@@ -961,6 +961,9 @@ def submit(thread_id, payload, project=None, *, delivery=None):
     elif provider == 'codex' and thread_id and (any(j.get('codex_local') for j in jobs)
             or (not busy and native_sessions.codex_thread_open(item.get('native_id')))):
         raise RuntimeError(CODEX_OPEN_ELSEWHERE)
+    if sys.platform == 'darwin' and thread_id and provider == 'claude':
+        import macos_sessions
+        macos_sessions.check_claude(native_sessions.HOME, item.get('native_id') or thread_id)
     if busy and mode == 'immediate':
         raise RuntimeError('这条会话正在执行，请选择排队执行')
     if provider != 'codex' and payload.get('mentions'):
@@ -1423,6 +1426,13 @@ def execute(job):
     last_assistant_id = None
     steer_calls = {}  # Codex turn/steer request id -> (message id, Event set once Codex has answered)
     try:
+        # A local terminal may have opened after the last scan or while queued.
+        if sys.platform == 'darwin' and resume:
+            if provider == 'claude':
+                import macos_sessions
+                macos_sessions.check_claude(native_sessions.HOME, native_id)
+            elif provider == 'codex' and native_sessions.codex_thread_open(native_id):
+                raise RuntimeError(CODEX_OPEN_ELSEWHERE)
         if compact_id and (not resume or compact_id != codex_session_id(item) or item.get('archived')
                            or item.get('external_active') or native_sessions.codex_thread_open(compact_id)):
             raise RuntimeError('会话状态已变化，未压缩，请刷新后重试')
@@ -2513,7 +2523,9 @@ def interrupt_job(handle, *, strict=False, force_after=True):
                 except OSError: pass
                 return
             # agy runs each command in a session of its own, out of reach of the group kill: kill everything below it first.
-            for pid in descendants(process.pid):
+            # macOS runs Claude and Codex in a dedicated process group. The
+            # Linux agy workaround uses /proc, which does not exist on macOS.
+            for pid in ([] if sys.platform == 'darwin' else descendants(process.pid)):
                 try:
                     os.kill(pid, signal.SIGKILL)
                 except OSError:
