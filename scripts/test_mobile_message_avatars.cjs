@@ -43,7 +43,7 @@ async function check(browser, width) {
   await page.goto(site+'#settings');
   await ready();
   assert.equal(await selected(),'coder');
-  assert.equal(await page.locator('.avatar-swatch').count(),6);
+  assert.equal(await page.locator('.avatar-swatch').count(),8);
   assert(await page.isDisabled('#resetAvatar'));
   const tabs=page.locator('.settings-nav [role=tab]:visible');
   assert.equal(await page.locator('.settings-nav [aria-selected=true]').getAttribute('id'),'tab-general');
