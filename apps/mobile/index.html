@@ -402,6 +402,9 @@
     .markdown tr:last-child td{border-bottom:0}
     .markdown th:last-child,.markdown td:last-child{border-right:0}
     .markdown tbody tr:nth-child(even){background:var(--table-stripe)}
+    .markdown .math-block{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;margin:.8em 0;padding:8px 12px;text-align:center;font-size:1.06em;line-height:1.6}
+    .markdown .math-inline{font-size:1.02em}
+    .markdown math{font-family:"Cambria Math","STIX Two Math","Latin Modern Math","Apple Symbols","Noto Sans Math",serif}
     #activityDialog{position:fixed;inset:84px 0 auto 0;margin:0 auto;width:min(380px,calc(100vw - 24px));max-height:70dvh;padding:16px;overflow:auto;border-radius:24px}
 /* Task list shares the recent-session dialog and theme. */
 #taskCenterButton,.activity-tab,#taskRefresh,.tc-preview{
@@ -2838,9 +2841,244 @@ SOFTWARE.
     removeItem:k=>sessionStorage.removeItem('workanywhere-pane:'+paneHost.id+':'+k)
   }:sessionStorage;
   const navStorage=paneHost?paneSession:localStorage;
+  const mathEscape=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const mathGreek={alpha:'α',beta:'β',gamma:'γ',delta:'δ',epsilon:'ϵ',varepsilon:'ε',zeta:'ζ',eta:'η',theta:'θ',vartheta:'ϑ',iota:'ι',kappa:'κ',lambda:'λ',mu:'μ',nu:'ν',xi:'ξ',pi:'π',varpi:'ϖ',rho:'ρ',varrho:'ϱ',sigma:'σ',varsigma:'ς',tau:'τ',upsilon:'υ',phi:'ϕ',varphi:'φ',chi:'χ',psi:'ψ',omega:'ω',Gamma:'Γ',Delta:'Δ',Theta:'Θ',Lambda:'Λ',Xi:'Ξ',Pi:'Π',Sigma:'Σ',Upsilon:'Υ',Phi:'Φ',Psi:'Ψ',Omega:'Ω'};
+  const mathOps={times:'×',cdot:'·',cdots:'⋯',ldots:'…',dots:'…',vdots:'⋮',ddots:'⋱',div:'÷',pm:'±',mp:'∓',le:'≤',leq:'≤',ge:'≥',geq:'≥',ne:'≠',neq:'≠',approx:'≈',equiv:'≡',sim:'∼',simeq:'≃',cong:'≅',propto:'∝',to:'→',rightarrow:'→',leftarrow:'←',leftrightarrow:'↔',Rightarrow:'⇒',Leftarrow:'⇐',Leftrightarrow:'⇔',mapsto:'↦',in:'∈',notin:'∉',ni:'∋',subset:'⊂',subseteq:'⊆',supset:'⊃',supseteq:'⊇',cup:'∪',cap:'∩',setminus:'∖',emptyset:'∅',varnothing:'∅',forall:'∀',exists:'∃',neg:'¬',lnot:'¬',land:'∧',wedge:'∧',lor:'∨',vee:'∨',infty:'∞',partial:'∂',nabla:'∇',sum:'∑',prod:'∏',int:'∫',iint:'∬',iiint:'∭',oint:'∮',bigcup:'⋃',bigcap:'⋂',bigoplus:'⨁',bigotimes:'⨂',star:'⋆',circ:'∘',bullet:'•',oplus:'⊕',otimes:'⊗',perp:'⊥',parallel:'∥',angle:'∠',triangle:'△',langle:'⟨',rangle:'⟩',lfloor:'⌊',rfloor:'⌋',lceil:'⌈',rceil:'⌉',mid:'∣',ell:'ℓ',hbar:'ℏ',Re:'ℜ',Im:'ℑ',aleph:'ℵ'};
+  const mathFuncs=new Set(['sin','cos','tan','cot','sec','csc','arcsin','arccos','arctan','sinh','cosh','tanh','log','ln','lg','exp','lim','limsup','liminf','max','min','sup','inf','arg','argmax','argmin','det','dim','ker','deg','gcd','lcm','Pr','mod','bmod','pmod']);
+  const mathBigLimits=new Set(['∑','∏','⋃','⋂','⨁','⨂','lim','limsup','liminf','max','min','sup','inf','argmax','argmin']);
+  const mathBlackboard={A:'𝔸',B:'𝔹',C:'ℂ',D:'𝔻',E:'𝔼',F:'𝔽',G:'𝔾',H:'ℍ',I:'𝕀',J:'𝕁',K:'𝕂',L:'𝕃',M:'𝕄',N:'ℕ',O:'𝕆',P:'ℙ',Q:'ℚ',R:'ℝ',S:'𝕊',T:'𝕋',U:'𝕌',V:'𝕍',W:'𝕎',X:'𝕏',Y:'𝕐',Z:'ℤ'};
+  const mathAccents={hat:'^',widehat:'^',bar:'¯',overline:'¯',tilde:'~',widetilde:'~',vec:'→',dot:'˙',ddot:'¨',check:'ˇ',breve:'˘',acute:'´',grave:'`'};
+  const mathSpaces={',':'0.167em',':':'0.222em',';':'0.278em','!':'-0.167em',' ':'0.25em',quad:'1em',qquad:'2em'};
+  const mathEnvDelims={pmatrix:['(',')'],bmatrix:['[',']'],Bmatrix:['{','}'],vmatrix:['|','|'],Vmatrix:['‖','‖'],cases:['{','']};
+  function renderLatexMath(tex,display=false){
+    const src=String(tex||'');let pos=0;const len=src.length;
+    const skipWs=()=>{while(pos<len&&/\s/.test(src[pos]))pos++};
+    const readTextGroup=()=>{
+      skipWs();
+      if(pos>=len)return '';
+      if(src[pos]!=='{'){const ch=src[pos++];return ch}
+      pos++;let depth=1,out='';
+      while(pos<len&&depth>0){
+        const ch=src[pos++];
+        if(ch==='\\'&&pos<len){const nxt=src[pos++];if(nxt==='{'||nxt==='}'||nxt==='%'||nxt==='_'||nxt==='&'||nxt==='#'||nxt==='$')out+=nxt;else out+='\\'+nxt}
+        else if(ch==='{'){depth++;out+=ch}
+        else if(ch==='}'){depth--;if(depth>0)out+=ch}
+        else out+=ch;
+      }
+      return out;
+    };
+    const readBracketArg=()=>{
+      skipWs();if(src[pos]!=='[')return null;
+      pos++;let depth=1,out='';
+      while(pos<len&&depth>0){const ch=src[pos++];if(ch==='[')depth++;else if(ch===']'){depth--;if(depth===0)break}out+=ch}
+      return out;
+    };
+    const readCommand=()=>{
+      pos++;
+      if(pos>=len)return '';
+      if(!/[A-Za-z]/.test(src[pos]))return src[pos++];
+      const start=pos;while(pos<len&&/[A-Za-z]/.test(src[pos]))pos++;
+      return src.slice(start,pos);
+    };
+    const readDelim=()=>{
+      skipWs();if(pos>=len)return '';
+      if(src[pos]==='.'){pos++;return ''}
+      if(src[pos]==='\\'){
+        const cmd=readCommand();
+        if(cmd==='{'||cmd==='}')return cmd;
+        if(cmd==='|')return '‖';
+        return mathOps[cmd]||cmd;
+      }
+      return src[pos++];
+    };
+    const parseArg=()=>{
+      skipWs();if(pos>=len)return '<mrow></mrow>';
+      if(src[pos]==='{'){pos++;const inner=parseSeq(['}']);if(src[pos]==='}')pos++;return '<mrow>'+inner+'</mrow>'}
+      return parseAtom();
+    };
+    const parseAtom=()=>{
+      skipWs();if(pos>=len)return '';
+      const ch=src[pos];
+      if(ch==='{'){pos++;const inner=parseSeq(['}']);if(src[pos]==='}')pos++;return '<mrow>'+inner+'</mrow>'}
+      if(ch==='\\'){
+        const cmd=readCommand();
+        if(cmd==='frac'||cmd==='dfrac'||cmd==='tfrac'||cmd==='cfrac'){const n=parseArg(),d=parseArg();return '<mfrac>'+n+d+'</mfrac>'}
+        if(cmd==='binom'||cmd==='dbinom'||cmd==='tbinom'){const n=parseArg(),d=parseArg();return '<mrow><mo>(</mo><mfrac linethickness="0">'+n+d+'</mfrac><mo>)</mo></mrow>'}
+        if(cmd==='sqrt'){const opt=readBracketArg(),body=parseArg();return opt!==null?'<mroot>'+body+'<mrow>'+renderLatexMathInner(opt)+'</mrow></mroot>':'<msqrt>'+body+'</msqrt>'}
+        if(cmd==='text'||cmd==='textrm'||cmd==='mbox'||cmd==='hbox'||cmd==='texttt'||cmd==='mathsf'){return '<mtext>'+mathEscape(readTextGroup())+'</mtext>'}
+        if(cmd==='mathrm'||cmd==='operatorname'){return '<mi mathvariant="normal">'+mathEscape(readTextGroup())+'</mi>'}
+        if(cmd==='mathbf'||cmd==='boldsymbol'||cmd==='bm'){return '<mstyle mathvariant="bold">'+parseArg()+'</mstyle>'}
+        if(cmd==='mathit'){return '<mstyle mathvariant="italic">'+parseArg()+'</mstyle>'}
+        if(cmd==='mathbb'){const t=readTextGroup();return '<mi>'+mathEscape([...t].map(c=>mathBlackboard[c]||c).join(''))+'</mi>'}
+        if(cmd==='mathcal'||cmd==='mathscr'||cmd==='mathfrak'){return '<mi>'+mathEscape(readTextGroup())+'</mi>'}
+        if(cmd==='overset'){const top=parseArg(),base=parseArg();return '<mover>'+base+top+'</mover>'}
+        if(cmd==='underset'){const bot=parseArg(),base=parseArg();return '<munder>'+base+bot+'</munder>'}
+        if(cmd==='underline'){return '<munder>'+parseArg()+'<mo>_</mo></munder>'}
+        if(mathAccents[cmd]){return '<mover accent="true">'+parseArg()+'<mo>'+mathEscape(mathAccents[cmd])+'</mo></mover>'}
+        if(cmd==='left'){
+          const open=readDelim(),body=parseSeq(['\\right']);
+          let close='';if(src.slice(pos,pos+6)==='\\right'){pos+=6;close=readDelim()}
+          return '<mrow>'+(open?'<mo stretchy="true">'+mathEscape(open)+'</mo>':'')+body+(close?'<mo stretchy="true">'+mathEscape(close)+'</mo>':'')+'</mrow>';
+        }
+        if(cmd==='big'||cmd==='Big'||cmd==='bigg'||cmd==='Bigg'||cmd==='bigl'||cmd==='bigr'||cmd==='Bigl'||cmd==='Bigr'||cmd==='biggl'||cmd==='biggr'||cmd==='Biggl'||cmd==='Biggr'){const d=readDelim();return d?'<mo stretchy="true">'+mathEscape(d)+'</mo>':''}
+        if(cmd==='begin'){
+          const env=readTextGroup().trim();
+          if(env==='array')readTextGroup();
+          const endTag='\\end{'+env+'}';
+          const endIdx=src.indexOf(endTag,pos);
+          const raw=endIdx>=0?src.slice(pos,endIdx):src.slice(pos);
+          pos=endIdx>=0?endIdx+endTag.length:len;
+          const rows=raw.split(/\\\\(?:\[[^\]]*\])?/).filter((r,i,a)=>!(i===a.length-1&&!r.trim()));
+          const table='<mtable>'+rows.map(r=>'<mtr>'+r.split('&').map(c=>'<mtd>'+renderLatexMathInner(c)+'</mtd>').join('')+'</mtr>').join('')+'</mtable>';
+          const delim=mathEnvDelims[env];
+          return delim?'<mrow>'+(delim[0]?'<mo stretchy="true">'+mathEscape(delim[0])+'</mo>':'')+table+(delim[1]?'<mo stretchy="true">'+mathEscape(delim[1])+'</mo>':'')+'</mrow>':table;
+        }
+        if(cmd==='limits'||cmd==='nolimits'||cmd==='displaystyle'||cmd==='textstyle'||cmd==='scriptstyle'||cmd==='notag'||cmd==='nonumber')return '';
+        if(cmd in mathSpaces)return '<mspace width="'+mathSpaces[cmd]+'"></mspace>';
+        if(cmd in mathGreek)return '<mi>'+mathGreek[cmd]+'</mi>';
+        if(cmd in mathOps)return '<mo>'+mathEscape(mathOps[cmd])+'</mo>';
+        if(mathFuncs.has(cmd))return '<mi mathvariant="normal">'+mathEscape(cmd)+'</mi>';
+        if(cmd==='{'||cmd==='}'||cmd==='%'||cmd==='_'||cmd==='&'||cmd==='#'||cmd==='$')return '<mo>'+mathEscape(cmd)+'</mo>';
+        if(cmd==='|')return '<mo>‖</mo>';
+        if(cmd==='\\')return '<mspace linebreak="newline"></mspace>';
+        return '<mi>'+mathEscape(cmd)+'</mi>';
+      }
+      if(/[0-9]/.test(ch)){const start=pos;while(pos<len&&/[0-9.]/.test(src[pos]))pos++;return '<mn>'+mathEscape(src.slice(start,pos))+'</mn>'}
+      if(/[A-Za-z]/.test(ch)){
+        const start=pos;while(pos<len&&/[A-Za-z]/.test(src[pos]))pos++;
+        const word=src.slice(start,pos);
+        if(word.length>1&&src[pos]==='(')return '<mi mathvariant="italic">'+mathEscape(word)+'</mi>';
+        pos=start+1;
+        return '<mi>'+mathEscape(ch)+'</mi>';
+      }
+      if(ch.charCodeAt(0)>127){
+        const start=pos;while(pos<len&&src.charCodeAt(pos)>127&&!/\s/.test(src[pos]))pos++;
+        return '<mtext>'+mathEscape(src.slice(start,pos))+'</mtext>';
+      }
+      pos++;
+      if(ch==='-')return '<mo>−</mo>';
+      if(ch==="'")return '<mo>′</mo>';
+      return '<mo>'+mathEscape(ch)+'</mo>';
+    };
+    const parseSeq=(stops=[])=>{
+      let out='';
+      while(pos<len){
+        skipWs();if(pos>=len)break;
+        if(stops.some(s=>src.startsWith(s,pos)))break;
+        if(src[pos]==='}')break;
+        let base=parseAtom();
+        if(!base)continue;
+        let sub=null,sup=null;
+        while(pos<len){
+          skipWs();
+          if(src[pos]==='_'&&sub===null){pos++;sub=parseArg()}
+          else if(src[pos]==='^'&&sup===null){pos++;sup=parseArg()}
+          else break;
+        }
+        if(sub!==null||sup!==null){
+          const symMatch=base.match(/^<(?:mo|mi)(?:[^>]*)>([^<]+)<\/(?:mo|mi)>$/);
+          const underover=display&&symMatch&&mathBigLimits.has(symMatch[1]);
+          if(sub!==null&&sup!==null)base=underover?'<munderover>'+base+sub+sup+'</munderover>':'<msubsup>'+base+sub+sup+'</msubsup>';
+          else if(sub!==null)base=underover?'<munder>'+base+sub+'</munder>':'<msub>'+base+sub+'</msub>';
+          else base=underover?'<mover>'+base+sup+'</mover>':'<msup>'+base+sup+'</msup>';
+        }
+        out+=base;
+      }
+      return out;
+    };
+    const body=parseSeq();
+    return display?'<div class="math-block"><math display="block" xmlns="http://www.w3.org/1998/Math/MathML">'+body+'</math></div>\n':'<span class="math-inline"><math xmlns="http://www.w3.org/1998/Math/MathML">'+body+'</math></span>';
+  }
+  function renderLatexMathInner(tex){
+    const html=renderLatexMath(tex,false);
+    const m=html.match(/<math[^>]*>([\s\S]*)<\/math>/);
+    return m?m[1]:mathEscape(tex);
+  }
+  function installMathPlugin(parser){
+    parser.block.ruler.before('fence','math_block',(state,startLine,endLine,silent)=>{
+      const start=state.bMarks[startLine]+state.tShift[startLine],max=state.eMarks[startLine];
+      const first=state.src.slice(start,max).trim();
+      let open='',close='';
+      if(first.startsWith('$$')){open='$$';close='$$'}
+      else if(first.startsWith('\\[')){open='\\[';close='\\]'}
+      else return false;
+      const afterOpen=first.slice(open.length);
+      if(afterOpen.endsWith(close)&&afterOpen.length>=close.length&&(open!=='$$'||afterOpen.length>2)){
+        if(silent)return true;
+        const token=state.push('math_block','math',0);
+        token.block=true;token.content=afterOpen.slice(0,afterOpen.length-close.length).trim();
+        token.map=[startLine,startLine+1];state.line=startLine+1;return true;
+      }
+      let nextLine=startLine+1,found=false;
+      for(;nextLine<endLine;nextLine++){
+        const s=state.bMarks[nextLine]+state.tShift[nextLine],m=state.eMarks[nextLine];
+        const line=state.src.slice(s,m).trim();
+        if(line===close||line.endsWith(close)){found=true;break}
+      }
+      if(!found)return false;
+      if(silent)return true;
+      const lines=[];
+      if(afterOpen.trim())lines.push(afterOpen);
+      for(let l=startLine+1;l<nextLine;l++)lines.push(state.src.slice(state.bMarks[l]+state.tShift[l],state.eMarks[l]));
+      const lastLine=state.src.slice(state.bMarks[nextLine]+state.tShift[nextLine],state.eMarks[nextLine]).trim();
+      if(lastLine.length>close.length)lines.push(lastLine.slice(0,lastLine.length-close.length));
+      const token=state.push('math_block','math',0);
+      token.block=true;token.content=lines.join('\n').trim();
+      token.map=[startLine,nextLine+1];state.line=nextLine+1;return true;
+    },{alt:['paragraph','reference','blockquote','list']});
+    parser.inline.ruler.before('escape','math_inline',(state,silent)=>{
+      const src=state.src,pos=state.pos,max=state.posMax;
+      if(src.startsWith('\\(',pos)){
+        let end=pos+2;
+        while(end<max){if(src.startsWith('\\)',end)&&src[end-1]!=='\\')break;end++}
+        if(end>=max)return false;
+        const content=src.slice(pos+2,end).trim();
+        if(!content)return false;
+        if(!silent){const token=state.push('math_inline','math',0);token.content=content}
+        state.pos=end+2;return true;
+      }
+      if(src.startsWith('\\[',pos)){
+        let end=pos+2;
+        while(end<max){if(src.startsWith('\\]',end)&&src[end-1]!=='\\')break;end++}
+        if(end>=max)return false;
+        const content=src.slice(pos+2,end).trim();
+        if(!content)return false;
+        if(!silent){const token=state.push('math_block','math',0);token.content=content}
+        state.pos=end+2;return true;
+      }
+      if(src[pos]==='$'){
+        if(pos>0&&src[pos-1]==='\\')return false;
+        if(src.startsWith('$$',pos)){
+          let end=pos+2;
+          while(end<max){if(src.startsWith('$$',end)&&src[end-1]!=='\\')break;end++}
+          if(end>=max)return false;
+          const content=src.slice(pos+2,end).trim();
+          if(!content)return false;
+          if(!silent){const token=state.push('math_block','math',0);token.content=content}
+          state.pos=end+2;return true;
+        }
+        if(pos+1>=max||/\s/.test(src[pos+1]))return false;
+        let end=pos+1;
+        while(end<max){
+          if(src[end]==='`'||(src[end]==='\n'&&src[end+1]==='\n'))return false;
+          if(src[end]==='$'&&src[end-1]!=='\\')break;
+          end++;
+        }
+        if(end>=max||end===pos+1||/\s/.test(src[end-1])||(end+1<max&&/[0-9]/.test(src[end+1])))return false;
+        const content=src.slice(pos+1,end).trim();
+        if(!content)return false;
+        if(!silent){const token=state.push('math_inline','math',0);token.content=content}
+        state.pos=end+1;return true;
+      }
+      return false;
+    });
+    parser.renderer.rules.math_block=(tokens,i)=>renderLatexMath(tokens[i].content,true);
+    parser.renderer.rules.math_inline=(tokens,i)=>renderLatexMath(tokens[i].content,false);
+  }
   function createMarkdown(){
     const parser=window.markdownit?.({html:false,breaks:true,linkify:false});
     if(!parser)return null;
+    installMathPlugin(parser);
     parser.renderer.rules.table_open=()=>'<div class="table-scroll" tabindex="0" role="region" aria-label="表格，可左右滑动"><table>\n';
     parser.renderer.rules.table_close=()=>'</table></div>\n';
     // Only interpret a task marker at the start of a list item, never inside code.
@@ -3620,7 +3858,7 @@ SOFTWARE.
   const hoverQuery=window.matchMedia?.('(hover:hover)');
   function syncHover(){document.body?.classList.toggle('can-hover',!!hoverQuery?.matches)}
   syncHover();hoverQuery?.addEventListener?.('change',syncHover);
-  let stickToBottom=true,lastScrollTop=0,programmaticScroll=false;
+  let stickToBottom=true,lastScrollTop=0,programmaticScroll=false,scrollTimer=null;
   function updateJumpButton(){
     const button=$('jumpBottom'),viewport=$('history');
     if(!button||!viewport)return;
@@ -3639,13 +3877,13 @@ SOFTWARE.
   }
   function scrollToBottom(smooth=false){
     const viewport=$('history');if(!viewport)return;
-    olderAnchor=null;stickToBottom=true;updateJumpButton();
+    olderAnchor=null;stickToBottom=true;updateJumpButton();if(scrollTimer){clearTimeout(scrollTimer);scrollTimer=null}
     // Instant jumps already set lastScrollTop. The next scroll can be a reader moving up immediately.
     programmaticScroll=smooth&&!prefersReducedMotion()&&typeof viewport.scrollTo==='function';
     if(programmaticScroll)viewport.scrollTo({top:viewport.scrollHeight,behavior:'smooth'});
     else viewport.scrollTop=viewport.scrollHeight;
     lastScrollTop=viewport.scrollTop||0;
-    if(programmaticScroll)setTimeout(()=>{programmaticScroll=false;lastScrollTop=viewport.scrollTop||0;updateJumpButton()},300);
+    if(programmaticScroll)scrollTimer=setTimeout(()=>{scrollTimer=null;programmaticScroll=false;lastScrollTop=viewport.scrollTop||0;updateJumpButton()},300);
   }
   const olderThreshold=120;
   let queuedOlder=null,olderAnchor=null;
@@ -3671,11 +3909,12 @@ SOFTWARE.
     const viewport=$('history');
     const top=viewport.scrollTop||0,distance=(viewport.scrollHeight||0)-top-(viewport.clientHeight||0);
     if(top!==lastScrollTop)olderAnchor=null;
-    const nearingStart=top<lastScrollTop&&top<=olderThreshold&&distance>1;
+    const nearingStart=top<lastScrollTop&&top<=olderThreshold&&distance>2;
     // WebKit can report a smaller scrollTop before ResizeObserver runs when the
-    // layout shrinks. At the new bottom this is not a request to read older rows.
-    if(top<lastScrollTop-4&&distance>1)stickToBottom=false;
-    else if(top>lastScrollTop&&distance<36)stickToBottom=true;
+    // layout shrinks, and HiDPI/zoomed viewports can report a small non-zero
+    // distance at the bottom. Only unstick once the reader actually moves away.
+    if(top<lastScrollTop-4&&distance>24)stickToBottom=false;
+    else if(distance<=2||(top>lastScrollTop&&distance<36))stickToBottom=true;
     lastScrollTop=top;updateJumpButton();
     if(nearingStart)requestOlderHistory();
   },{passive:true});
@@ -3712,16 +3951,16 @@ SOFTWARE.
 
   function splitStableMarkdown(text){
     if(!text)return ['',''];
-    let fence=null,splitAt=0,offset=0;
+    let fence=null,mathClose=null,splitAt=0,offset=0;
     const lines=text.split('\n');
     for(let i=0;i<lines.length-1;i++){
       const line=lines[i],trimmed=line.trim();
       const match=trimmed.match(/^(`{3,}|~{3,})/);
-      if(match){
+      if(!mathClose&&match){
         const ch=match[1][0],len=match[1].length;
         if(!fence)fence={ch,len};
         else if(fence.ch===ch&&len>=fence.len&&trimmed.slice(len).trim()==='')fence=null;
-      }else if(!fence&&trimmed===''){
+      }else if(!fence&&!mathClose&&(trimmed==='$$'||(trimmed.startsWith('$$')&&!trimmed.slice(2).endsWith('$$')))){mathClose='$$';}else if(!fence&&!mathClose&&(trimmed==='\\['||(trimmed.startsWith('\\[')&&!trimmed.endsWith('\\]')))){mathClose='\\]';}else if(!fence&&mathClose&&(trimmed===mathClose||trimmed.endsWith(mathClose))){mathClose=null;}else if(!fence&&!mathClose&&trimmed===''){
         splitAt=offset+line.length+1;
       }
       offset+=line.length+1;
@@ -4189,7 +4428,7 @@ SOFTWARE.
     if(!event.target.matches?.(foldableCommand))return;
     event.preventDefault();toggleCommand(event.target);
   });
-  function clearLiveStatus(){for(const node of [...$('live').children])if(node.dataset.liveStatus==='1')node.remove()}
+  function clearLiveStatus(){let removed=false;for(const node of [...$('live').children])if(node.dataset.liveStatus==='1'){node.remove();removed=true}if(removed&&stickToBottom)scrollToBottom(false)}
   function setLiveStatus(text,id=''){
     const cleaned=String(text||'').trim();
     if(!cleaned){clearLiveStatus();return}
@@ -4261,12 +4500,12 @@ SOFTWARE.
       clearLiveStatus();
       const role=bubbleRole(data.role||'assistant');
       let node=[...box.children].find(child=>child.dataset.messageId===data.id);
-      if(!node){node=bubble(role,'',box,data.id,data.phase||'',true,true);node._shownLen=0}
+      const created=!node;if(created){node=bubble(role,'',box,data.id,data.phase||'',true,true);node._shownLen=0}
       node.dataset.streaming='1';
       node.dataset.role=role;
       node._rawText=(node._rawText||'')+data.delta;
       upsertStreamCache(activeThreadId,{id:data.id,role,phase:data.phase||'',text:node._rawText,streaming:true});
-      dirtyStreamNodes.add(node);scheduleStreamFlush();
+      if(created&&stickToBottom)scrollToBottom(false);dirtyStreamNodes.add(node);scheduleStreamFlush();
       return;
     }
     if(data.op==='snapshot'){
@@ -8917,7 +9156,7 @@ SOFTWARE.
       const statusNode=bubble('system',data.dispatch==='starting'?'正在启动 Claude…':data.steer==='queued'?'当前轮次暂时无法接收插入，这条消息已排队。':data.status==='waiting'?'任务已收到，等待执行':'正在送达 '+agentName+'…',live,null,null,false,true);
       statusNode.dataset.liveStatus='1';scrollToBottom(false);
     }
-    if(!cliMode())$('jobStatus').textContent=agentName+' 正在执行…';
+    if(!cliMode())$('jobStatus').textContent=agentName+' 正在执行…';scrollToBottom(false);
     pending=null;await pollJob();if(jobId)queueSync({jobs:true});
   }
   // CLI workspaces submit straight away: the box the user typed in is the review step, and errors show inline.

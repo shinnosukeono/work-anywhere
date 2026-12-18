@@ -107,6 +107,20 @@ async function check(browser,width,desktop){
   await page.evaluate(()=>handleStreamEvent({thread_id:selectedThread.id,op:'message',id:'continued',role:'assistant',text:'新的回复\n'.repeat(100)}));
   await frames(page);
   assert((await distance())<=2,'lost the latest response');
+  // Minor jitter within the bottom zone must not disable auto-follow for the next message.
+  await page.locator('#history').evaluate(v=>{v.scrollTop=Math.max(0,v.scrollTop-12);v.dispatchEvent(new Event('scroll'))});
+  await frames(page);
+  assert(await page.evaluate(()=>stickToBottom),'minor jitter near bottom disabled auto-scroll');
+  // Clearing a live status bubble right as the first streaming delta arrives must stay pinned.
+  await page.evaluate(()=>{
+    const status=bubble('system','正在送达 Codex…',$('live'));
+    status.dataset.liveStatus='1';
+    scrollToBottom(false);
+    handleStreamEvent({thread_id:selectedThread.id,op:'delta',id:'stream-follow',role:'assistant',delta:'流式回复\n'.repeat(60)});
+  });
+  await page.waitForTimeout(200);
+  await frames(page);
+  assert((await distance())<=2,'streaming delta after live status lost bottom follow');
   assert.equal(older,0);
   assert.deepEqual(errors,[]);
   console.log('PASS',width,desktop?'desktop':'CLI','reading position, command order, bottom follow');
