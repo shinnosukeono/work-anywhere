@@ -2102,8 +2102,8 @@ html:not(.cli-mode) #prefs-general>h3{margin-top:0}
 #settingsDialog .delivery-modes{margin:0 0 0 auto;width:min(56%,268px);gap:2px;border-radius:12px;padding:3px;background:var(--surface-strong)}
 #settingsDialog .delivery-modes label{justify-content:center;align-items:center;text-align:center;min-height:46px;padding:4px;border-radius:10px;border:0;background:transparent;font-size:14px;color:var(--ink-2)}
 #settingsDialog .delivery-modes label:has(input:checked){background:var(--card);color:var(--accent);font-weight:600;box-shadow:0 1px 3px rgb(0 0 0 / 10%)}
-#runningSendOptions small{display:none;font-size:12px;line-height:1.55;color:var(--muted);margin-top:8px}
-#runningSendOptions:has([value=steer]:checked) small{display:block}
+#runningSendOptions small,#providerModeOptions small{display:none;font-size:12px;line-height:1.55;color:var(--muted);margin-top:8px}
+#runningSendOptions:has([value=steer]:checked) small,#providerModeOptions:has([value=multi]:checked) small{display:block}
 #settingsDialog .settings-entry{gap:14px;min-height:58px;padding:12px 18px;margin:0;line-height:1.45;border:none;border-radius:0;background:transparent}
 #settingsDialog .settings-entry>span{min-width:0;flex:1}
 #settingsDialog .settings-entry>svg{color:var(--ink-2)}
@@ -2479,6 +2479,11 @@ SOFTWARE.
             <legend>运行中发送</legend>
             <div class="delivery-modes"><label><input type="radio" name="runningSend" value="queued"><span>排队</span></label><label><input type="radio" name="runningSend" value="steer"><span>直接插入</span></label></div>
             <small>消息会加入当前轮次，Gemini 仍会排队。</small>
+          </fieldset>
+          <fieldset id="providerModeOptions" class="running-send-options">
+            <legend>侧栏 Agent</legend>
+            <div class="delivery-modes"><label><input type="radio" name="providerMode" value="single"><span>单选</span></label><label><input type="radio" name="providerMode" value="multi" aria-describedby="providerModeHint"><span>多选</span></label></div>
+            <small id="providerModeHint">在左侧多选，消息仍只发给当前会话。</small>
           </fieldset>
         </div>
         <h3>账号与工作区</h3>
@@ -3626,10 +3631,22 @@ SOFTWARE.
     try{field.select();field.setSelectionRange(0,text.length);if(!document.execCommand('copy'))throw new Error('copy failed')}finally{field.remove();focus?.focus({preventScroll:true})}
   }
   let agentName='Codex',workspaceProvider='codex',activeProvider='claude',providerFallback=null,usageData=null;
-  // The CLI workspace (claude_bridge.py) shows one tool at a time and remembers it; the desktop workspace (the admin's page) picks
-  // several tools and remembers the list. The CLI never reads that list, so a choice made on the desktop page cannot pull it over.
+  // Keep each workspace's sidebar filters local to this tab after startup, like machine navigation.
   try{activeProvider=paneHost?.target()?.provider||navStorage.getItem('workanywhere-provider')||'claude'}catch{}
-  let selectedProviders=new Set(),providersInitialized=false;
+  let selectedProviders=new Set();
+  function readProviderFilter(key,mode){
+    const filter={key,mode,choices:[]};
+    try{
+      const savedMode=navStorage.getItem(key+'-mode');
+      if(savedMode==='single'||savedMode==='multi')filter.mode=savedMode;
+      const saved=JSON.parse(navStorage.getItem(key)||'[]');
+      if(Array.isArray(saved))filter.choices=saved.filter(id=>['codex','gemini','claude'].includes(id));
+    }catch{}
+    return filter;
+  }
+  const cliFilter=readProviderFilter('workanywhere-cli-providers','single');
+  const desktopFilter=readProviderFilter('workanywhere-providers','multi');
+  function providerFilter(){return cliBridge()?cliFilter:desktopFilter}
   // A draft belongs to the account, machine and thread, irrespective of its pane.
   const closedThreadDrafts=paneHost?.drafts||new Map();
   function stashReply(){
@@ -3638,27 +3655,13 @@ SOFTWARE.
     const text=$('reply').value;
     if(text)closedThreadDrafts.set(key,text);else closedThreadDrafts.delete(key);
   }
-  try{
-    const savedList=JSON.parse(navStorage.getItem('workanywhere-providers')||'null');
-    if(Array.isArray(savedList)&&savedList.length){
-      selectedProviders=new Set(savedList.filter(p=>['codex','gemini','claude'].includes(p)));
-      if(selectedProviders.size)providersInitialized=true;
-    }
-  }catch{}
-  function saveProviderChoices(){
-    try{
-      const arr=[...selectedProviders];
-      if(arr.length){navStorage.setItem('workanywhere-providers',JSON.stringify(arr));navStorage.setItem('workanywhere-provider',arr[0])}
-    }catch{}
-  }
   function cliMode(){return workspaceProvider==='multi'}
   // The admin's Windows bridge may list several tools as well ('multi') yet asks for his desktop page (desktop_ui): there
   // cliMode() keeps what his page does in a multi workspace, and only the CLI bridges (claude_bridge.py) get the rest.
   function cliBridge(){return cliMode()&&!document.documentElement.classList.contains('desktop-multi')}
   // A projects answer from a CLI bridge: several tools and no desktop page.
   function cliData(data){return data?.provider==='multi'&&!data.desktop_ui}
-  // The CLI workspace lists the projects of the tool picked in the top bar; the desktop workspace those of every tool picked.
-  function visibleProjects(){return cliBridge()?projects.filter(p=>p.provider===activeProvider):selectedProviders.size?projects.filter(p=>selectedProviders.has(p.provider||'codex')):projects}
+  function visibleProjects(source=projects){return selectedProviders.size?source.filter(p=>selectedProviders.has(p.provider||'codex')):source}
   function visibleThreadEntries(){return visibleProjects().flatMap(project=>project.threads.map(thread=>({project,thread})))}
   // A project in the new-task dialog: the desktop workspace lists several machines' projects, so its options name the machine too.
   function projectOptionKey(project){return cliBridge()?project?.id||'':(project?._machine||'')+'\u0000'+(project?.id||'')}
@@ -3744,6 +3747,69 @@ SOFTWARE.
       return {id,name:providerNames[id],ready,status};
     });
   }
+  function syncProviderFilter(){
+    const bar=$('providerSwitch');
+    const filter=providerFilter(),multi=filter.mode==='multi';
+    if(!multi){
+      // A signed-out tool temporarily hands over to another without overwriting the saved choice.
+      if(providerFallback&&!selectedThread&&workspaceTools.includes(providerFallback)){activeProvider=providerFallback;providerFallback=null}
+      if(!workspaceTools.includes(activeProvider)){providerFallback=providerFallback||activeProvider;activeProvider=workspaceTools[0]||'codex'}
+      selectedProviders=new Set([activeProvider]);
+    }else{
+      providerFallback=null;
+      const valid=filter.choices.filter(id=>workspaceTools.includes(id));
+      const available=valid.length?valid:workspaceTools;
+      activeProvider=available[0]||'codex';
+      selectedProviders=new Set(available.length?available:[activeProvider]);
+    }
+    for(const input of $('providerModeOptions').querySelectorAll('input'))input.checked=input.value===filter.mode;
+    bar.setAttribute('aria-label',multi?'Coding Agent（可多选）':'Coding Agent');
+    for(const button of bar.children)button.setAttribute('aria-pressed',String(selectedProviders.has(button.dataset.provider)));
+    configureProvider({provider:selectedThread?selectedThread.provider:(workspaceProvider==='multi'?activeProvider:workspaceProvider)});
+  }
+  function applyProviderChoices(choices){
+    const filter=providerFilter();
+    providerFallback=null;
+    activeProvider=choices[0];
+    if(filter.mode==='multi')filter.choices=[...new Set(choices)];
+    try{
+      navStorage.setItem('workanywhere-provider',activeProvider);
+      if(filter.choices.length)navStorage.setItem(filter.key,JSON.stringify(filter.choices));
+    }catch{}
+    // A poll can immediately fall back to the pre-click filter when a tool signs out.
+    projectFingerprint='';
+    syncProviderFilter();
+    renderSidebar();refreshNewProjects();refreshModelPicker();
+  }
+  $('providerModeOptions').onchange=event=>{
+    const filter=providerFilter(),mode=event.target.value;
+    if(!event.target.checked||mode===filter.mode)return;
+    if(mode==='single'&&!filter.choices.length)filter.choices=[...selectedProviders];
+    filter.mode=mode;
+    try{navStorage.setItem(filter.key+'-mode',mode)}catch{}
+    // Keep the open conversation and its draft even when it was the second tool picked.
+    const current=selectedThread?.provider||selectedProject?.provider||activeProvider;
+    applyProviderChoices(mode==='multi'?[current,...filter.choices]:[current]);
+  };
+  function pickProvider(id){
+    const multi=providerFilter().mode==='multi';
+    if(!multi&&activeProvider===id&&!providerFallback)return;
+    const next=multi?new Set(selectedProviders):new Set();
+    if(next.has(id)){
+      if(next.size===1)return;
+      next.delete(id);
+    }else next.add(id);
+    if(selectedThread&&!next.has(selectedThread.provider||selectedProject?.provider||'codex')){
+      historyVersion++;pendingNewJobId=null;pendingNewThreadId=null;
+      leaveThread();selectedProject=null;resetChatPane();
+    }
+    applyProviderChoices([...next]);
+  }
+  // Creating a session reveals its tool, even if it was filtered out. Never toggle it off.
+  function revealProvider(id){
+    if(selectedProviders.has(id)){renderSidebar();return}
+    applyProviderChoices(providerFilter().mode==='multi'?[...selectedProviders,id]:[id]);
+  }
   // A CLI bridge's answer configures the page from that machine alone (one machine at a time); the desktop workspace merges
   // the tools of every machine picked.
   function configureWorkspace(data){
@@ -3758,24 +3824,7 @@ SOFTWARE.
     projectDeviceLabel=single?primary.device||'':primary.device||projectDeviceLabel||'';
     syncNewManageProjects();
     const bar=$('providerSwitch');bar.classList.remove('hidden');
-    // In the CLI workspace a tool that is out (e.g. Gemini signed out) hands over to another for now and comes back once ready, unless the
-    // user picks a tool meanwhile or has a session open. Not read from storage, so another tab's choice never pulls this one over.
-    if(cliBridge()){
-      const previous=activeProvider;
-      if(providerFallback&&!selectedThread&&available.some(p=>p.id===providerFallback&&p.ready)){activeProvider=providerFallback;providerFallback=null}
-      if(!available.some(p=>p.id===activeProvider&&p.ready)){providerFallback=providerFallback||activeProvider;activeProvider=available.find(p=>p.ready)?.id||'codex'}
-      if(activeProvider!==previous)projectFingerprint='';
-      selectedProviders=new Set([activeProvider]);
-    }else if(!providersInitialized&&workspaceTools.length){
-      selectedProviders=new Set(workspaceTools);
-    }else{
-      const valid=[...selectedProviders].filter(id=>workspaceTools.includes(id));
-      if(valid.length)selectedProviders=new Set(valid);
-      else if(workspaceTools.length)selectedProviders=new Set(workspaceTools);
-      else selectedProviders=new Set(['codex']);
-    }
-    if(!cliBridge()){providerFallback=null;activeProvider=[...selectedProviders][0]||workspaceTools[0]||'codex'}
-    const nextFingerprint=JSON.stringify([workspaceProvider,[...selectedProviders].sort(),available.map(p=>[p.id,p.ready,p.status])]);
+    const nextFingerprint=JSON.stringify([workspaceProvider,cliBridge(),available.map(p=>[p.id,p.ready,p.status])]);
     if(nextFingerprint!==workspaceFingerprint){
       workspaceFingerprint=nextFingerprint;
       bar.replaceChildren();
@@ -3785,38 +3834,13 @@ SOFTWARE.
         const label=document.createElement('span');label.textContent=providerNames[provider.id];button.append(label);
         button.dataset.offline=provider.status==='signed_out'?' · 待登录':' · 未接入';
         if(cliBridge()&&!provider.ready){const state=document.createElement('small');state.className='tool-state';state.textContent=button.dataset.offline.slice(3);button.append(state)}
-        button.title=providerNames[provider.id]+(provider.ready?cliBridge()?'':'（可多选）':button.dataset.offline);
-        button.setAttribute('aria-label',button.title);button.dataset.provider=provider.id;button.disabled=!provider.ready;
-        button.setAttribute('aria-pressed',String(selectedProviders.has(provider.id)));
-        // CLI workspace: one tool at a time; pressing another switches to it (a session open on screen closes).
-        if(cliBridge()){button.onclick=()=>{if(activeProvider===provider.id){if(providerFallback){providerFallback=null;try{navStorage.setItem('workanywhere-provider',activeProvider)}catch{}}return}providerFallback=null;stashReply();activeProvider=provider.id;selectedThread=null;selectedProject=null;pendingNewJobId=null;pendingNewThreadId=null;paneSession.removeItem(machineKey('working996-thread'));try{navStorage.setItem('workanywhere-provider',activeProvider)}catch{}configureWorkspace(data);renderSidebar();refreshNewProjects();refreshModelPicker();resetChatPane()};bar.append(button);continue}
-        button.onclick=()=>{
-          if(!provider.ready)return;
-          providersInitialized=true;
-          if(selectedProviders.has(provider.id)){
-            if(selectedProviders.size<=1)return;
-            selectedProviders.delete(provider.id);
-          }else{
-            selectedProviders.add(provider.id);
-          }
-          // Removing a backend closes its session; its draft belongs to that machine/thread.
-          if(selectedThread&&!selectedProviders.has(selectedThread.provider)){
-            closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);
-            historyVersion++;selectedThread=null;selectedProject=null;
-            pendingNewJobId=null;pendingNewThreadId=null;
-            paneSession.removeItem(machineKey('working996-thread'));
-            resetChatPane();renderGoalCard(null);composeError('');
-          }
-          activeProvider=[...selectedProviders][0]||provider.id;
-          saveProviderChoices();
-          workspaceFingerprint='';
-          configureWorkspace(primary);
-          renderSidebar();refreshNewProjects();refreshModelPicker();
-        };
+        button.dataset.provider=provider.id;button.disabled=!provider.ready;
+        button.onclick=()=>pickProvider(provider.id);
         bar.append(button);
       }
+      renderToolBadges();
     }
-    configureProvider({provider:selectedThread?selectedThread.provider:(workspaceProvider==='multi'?activeProvider:workspaceProvider)});
+    syncProviderFilter();
   }
   function configureProvider(data){
     agentName=providerNames[data.provider]||'后端身份待确认';showUsage(data.provider);
@@ -6018,7 +6042,8 @@ SOFTWARE.
       if(!flags){flags=document.createElement('span');flags.className='tool-flags';flags.setAttribute('aria-hidden','true');flags.innerHTML='<span class="tool-running hidden"></span><span class="tool-unread hidden"></span>';button.append(flags)}
       const dot=flags.querySelector('.tool-running'),count=flags.querySelector('.tool-unread');
       dot.classList.toggle('hidden',!running);count.classList.toggle('hidden',!unread);count.textContent=unread>99?'99+':String(unread);
-      button.title=providerNames[tool]+(button.disabled?button.dataset.offline||' · 未接入':'')+(unread?' · '+unread+' 条新回复':'')+(running?' · '+running+' 个运行中':'');
+      const hint=button.disabled?button.dataset.offline||' · 未接入':providerFilter().mode==='multi'?'（可多选）':'';
+      button.title=providerNames[tool]+hint+(unread?' · '+unread+' 条新回复':'')+(running?' · '+running+' 个运行中':'');
       button.setAttribute('aria-label',button.title);
     }
   }
@@ -6749,9 +6774,8 @@ SOFTWARE.
         applyArchived(data.archived_projects);mergePins(data.pinned_threads);mergeProjectPinsRead(data.pinned_projects);persistWorkspaceSnapshot(data);
         updateActivity(next);
         // The set of archived groups is part of the fingerprint: another device can archive a group, and a task can empty one.
-        // The CLI workspace lists the picked tool's folders, so the fingerprint splits the same groups the sidebar shows.
-        const scopedNext=cliMode()?next.filter(p=>p.provider===activeProvider):next;
-        const fingerprint=JSON.stringify([next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length,[...pinnedThreads],pinnedProjects]);
+        const scopedNext=visibleProjects(next);
+        const fingerprint=JSON.stringify([[...selectedProviders].sort(),next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length,[...pinnedThreads],pinnedProjects]);
         changed=fingerprint!==projectFingerprint;projects=next;projectFingerprint=fingerprint;const machineName=connectionLabel(data.device);setConnection(machineName?machineName+' 已连接':'电脑已连接','online');
       }else{
         let anyOk=false,primaryData=null,lastErr=null;
@@ -7913,7 +7937,7 @@ SOFTWARE.
   $('machineNameReset').onclick=()=>void saveMachineName(true);
   $('settingsButton').onclick=()=>{
     const selected={theme:document.documentElement.dataset.themeSetting||'gemini-light',
-      runningSend:runningSend(),sendMode:sendMode(),fastDelivery:fastDelivery()};
+      runningSend:runningSend(),sendMode:sendMode(),fastDelivery:fastDelivery(),providerMode:providerFilter().mode};
     for(const radio of preferencesPage.querySelectorAll('input[type=radio]')){
       radio.checked=selected[radio.name]===radio.value;
     }
@@ -8541,16 +8565,14 @@ SOFTWARE.
       // Listed and opened at once; the next refresh brings the bridge's own entry.
       const owner=projects.find(p=>projectOptionKey(p)===projectOptionKey(project))||project;
       if(!owner.threads.some(t=>t.id===data.thread_id))owner.threads=[{id:data.thread_id,title:data.title||title||'新会话',provider:project.provider,model:model||'default',status:{type:'idle'},runtime_phase:'idle',queued_count:0,updated_at:Date.now()/1000,cwd:project.root,can_rename:true,can_cancel_queued:true,...(permission!=='full'?{permission}:{})},...owner.threads];
-      if(project.provider!==activeProvider)$('providerSwitch').querySelector('[data-provider="'+project.provider+'"]').click();else renderSidebar();
+      revealProvider(project.provider);
       const found=findThread(data.thread_id);if(found)await openThread(found.project,found.thread);
       if(sproutVerificationDraft){$('reply').value=sproutVerificationDraft;sproutVerificationDraft=null;$('newTask').value='';resizeReply();}
       $('reply').focus();queueSync({projects:true});
     }catch(error){if(!error.stale)newError('创建失败：'+error.message)}
     finally{creatingSession=false;button.disabled=false}
   }
-  // A tool picked in the dialog becomes the page's tool (CLI) or joins the tools picked (desktop) only once its task starts or
-  // its session is created, as if picked in the top bar.
-  $('newReview').onclick=()=>{if(cliBridge()){void createSession();return}const project=findProjectByOption($('newProject').value),text=$('newTask').value.trim();if(cliMode()){if(!project){newError('请选择项目');return}if(!text){newError('请填写任务内容');$('newTask').focus();return}if(project._machine!==undefined&&project._machine!==currentMachine)activateThreadMachine(project._machine);pending={kind:'new',provider:project.provider,projectId:project.id,projectName:project.name,text,model:$('newModel').value};void submitDirect($('newReview'),newError,'immediate',()=>{$('newDialog').close();$('newTask').value='';if(project.provider&&!selectedProviders.has(project.provider)){providersInitialized=true;selectedProviders.add(project.provider);saveProviderChoices();workspaceFingerprint='';configureWorkspace(machinePayloads.get(currentMachine)?.data||{});renderSidebar()}});return}if(!project||!text){alert('请选择项目并填写任务');return}if(project._machine!==undefined&&project._machine!==currentMachine)activateThreadMachine(project._machine);pending={kind:'new',provider:project.provider,projectId:project.id,projectName:project.name,text,model:$('newModel').value};showConfirmation()};
+  $('newReview').onclick=()=>{if(cliBridge()){void createSession();return}const project=findProjectByOption($('newProject').value),text=$('newTask').value.trim();if(cliMode()){if(!project){newError('请选择项目');return}if(!text){newError('请填写任务内容');$('newTask').focus();return}if(project._machine!==undefined&&project._machine!==currentMachine)activateThreadMachine(project._machine);pending={kind:'new',provider:project.provider,projectId:project.id,projectName:project.name,text,model:$('newModel').value};void submitDirect($('newReview'),newError,'immediate',()=>{$('newDialog').close();$('newTask').value='';if(project.provider)revealProvider(project.provider)});return}if(!project||!text){alert('请选择项目并填写任务');return}if(project._machine!==undefined&&project._machine!==currentMachine)activateThreadMachine(project._machine);pending={kind:'new',provider:project.provider,projectId:project.id,projectName:project.name,text,model:$('newModel').value};showConfirmation()};
   // Draft editing is independent of task submission and never queues a command. 整理 in the composer rewrites the open
   // conversation's box; 整理表达 in the confirmation dialog the text about to be confirmed there. One rewrite at a time.
   function rewriteError(text){$('rewriteError').textContent=text;$('rewriteError').classList.toggle('hidden',!text)}

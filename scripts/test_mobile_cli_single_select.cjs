@@ -1,10 +1,7 @@
 const fs=require('fs'),assert=require('assert');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
-// Jonty's decision on the admin's 190ee17 (multi-select of tools and machines): the CLI workspace (claude_bridge.py, no
-// desktop_ui) keeps ONE tool and ONE machine at a time, as before. Pressing a second tool or machine switches to it; it
-// never adds it. The list shows that tool's and that machine's sessions, rows look as they did (no machine on them), a
-// signed-out tool hands over to another and comes back once ready, and the remembered tool is the new-session default.
-// The admin's desktop workspace (desktop_ui) keeps his multi-select: there a second tool or machine is added.
+// Agent selection defaults to single on CLI bridges and multiple on the desktop workspace.
+// Changing this preference must not change device selection or silently discard an open draft.
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const thread=(n,title,provider,updated)=>({id:id(n),title,provider,model:'default',status:{type:'idle'},runtime_phase:'idle',queued_count:0,updated_at:updated});
 const project=(pid,name,provider,threads)=>({id:pid,name,provider,root:'/home/u/'+name,threads});
@@ -37,6 +34,13 @@ const listing=(machine,desktop,claude=true)=>({provider:'multi',...(desktop?{des
   await page.goto('http://workanywhere.test/');await page.waitForSelector('#projects .project summary');
   return page;
  };
+ const changeMode=async(page,mode)=>{
+  await page.click('#settingsButton');
+  await page.locator('#prefs-general input[name=providerMode][value='+mode+']').check();
+  await page.click('#settingsClose');
+  await page.waitForFunction(()=>location.hash!=='#settings');
+ };
+ const tool=(page,name)=>page.locator('#providerSwitch [data-provider="'+name+'"]');
  const pressedTools=page=>page.locator('#providerSwitch button[aria-pressed="true"]').evaluateAll(list=>list.map(b=>b.dataset.provider));
  const pressedMachines=page=>page.locator('#machineSwitch button[aria-pressed="true"]').evaluateAll(list=>list.map(b=>b.dataset.machine));
  const names=page=>page.locator('#projects details.project > summary .project-name').allTextContents();
@@ -126,6 +130,45 @@ const listing=(machine,desktop,claude=true)=>({provider:'multi',...(desktop?{des
  assert.deepEqual(await pressedTools(page),['codex']);
  await page.close();
 
+ // Opting in never imports the desktop selection or changes machine selection.
+ page=await openPage({'workanywhere-providers':'["gemini"]'});
+ await settle(page);
+ assert.equal(await page.locator('input[name=providerMode]:checked').inputValue(),'single');
+ await changeMode(page,'multi');
+ assert.deepEqual(await pressedTools(page),['claude']);
+ await tool(page,'codex').click();
+ assert.deepEqual(await listed(page),['Claude on 217','Codex on 217']);
+ assert.deepEqual(await pressedMachines(page),['217']);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-providers')),'["gemini"]');
+ await page.reload();await page.waitForSelector('#projects .project summary');await settle(page);
+ assert.deepEqual(await pressedTools(page),['codex','claude'],'selection survives reload');
+ assert.equal(await page.locator('input[name=providerMode]:checked').inputValue(),'multi');
+ claudeReady=false;await page.evaluate(()=>loadProjects(true));
+ assert.deepEqual(await names(page),['robot_rl'],'signed-out tools temporarily drop out of the list');
+ claudeReady=true;await page.evaluate(()=>loadProjects(true));
+ assert.deepEqual(await listed(page),['Claude on 217','Codex on 217'],'the restored tool rejoins on a background poll');
+ await page.click('#machineSwitch [data-machine="218"]');
+ await page.waitForFunction(()=>currentMachine==='218'&&!projectBusy);
+ assert.deepEqual(await pressedMachines(page),['218']);
+ assert.deepEqual(await listed(page),['Claude on 218','Codex on 218']);
+ await page.locator('#projects summary').filter({hasText:'mat_llm'}).click();
+ await page.locator('#projects .thread').filter({hasText:'Codex on 218'}).click();
+ await page.fill('#reply','还没发送');
+ await changeMode(page,'single');
+ assert.deepEqual(await pressedTools(page),['codex'],'keep the open thread, even if its tool was selected second');
+ assert.equal(await page.inputValue('#reply'),'还没发送');
+ await changeMode(page,'multi');
+ assert.deepEqual(await pressedTools(page),['codex','claude']);
+ await tool(page,'codex').click();
+ assert.deepEqual(await listed(page),['Claude on 218']);
+ assert.equal(await page.evaluate(()=>selectedThread),null);
+ await tool(page,'claude').click();
+ assert.deepEqual(await pressedTools(page),['claude'],'keep at least one tool selected');
+ await tool(page,'codex').click();
+ await page.locator('#projects .thread').filter({hasText:'Codex on 218'}).click();
+ assert.equal(await page.inputValue('#reply'),'还没发送','closing an excluded thread saves its draft');
+ await page.close();
+
  // The admin's desktop workspace (desktop_ui) keeps his multi-select: a second tool or machine is added to the list.
  desktop=true;
  page=await openPage({'workanywhere-providers':'["claude"]','workanywhere-machines':JSON.stringify(machines),'workanywhere-machine':'217','workanywhere-selected-machines':'["217"]'});
@@ -142,9 +185,15 @@ const listing=(machine,desktop,claude=true)=>({provider:'multi',...(desktop?{des
  assert.deepEqual(await listed(page),['Claude on 217','Claude on 218','Codex on 217','Codex on 218']);
  assert.ok((await titles(page)).some(t=>t.includes('可多选')),'his buttons say 可多选');
  assert.equal(await page.evaluate(n=>{const {project,thread}=findThread(n);return threadButton(project,thread).querySelector('.thread-device')?.textContent},id(3)),'218','his rows name the machine');
+ await changeMode(page,'single');
+ await tool(page,'claude').click();
+ assert.deepEqual(await pressedTools(page),['claude']);
+ assert.deepEqual(await pressedMachines(page),['217','218'],'agent mode is independent of machine mode');
+ await changeMode(page,'multi');
+ assert.deepEqual(await pressedTools(page),['codex','claude']);
  await page.close();
 
  assert.deepEqual(errors,[]);
- console.log('PASS: the CLI workspace keeps one tool and one machine (a second one switches, never adds), lists only them, keeps its rows, its fallback and the remembered tool as the new-session default; the desktop workspace keeps the admin\'s multi-select');
+ console.log('PASS: CLI and desktop defaults, Agent mode, drafts, fallback, reload and independent device selection');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

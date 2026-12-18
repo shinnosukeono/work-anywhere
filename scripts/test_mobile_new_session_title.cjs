@@ -113,6 +113,9 @@ const SHOTS='/tmp/wa-newtitle-shots';
   assert.equal(await page.inputValue('#modelSelect'),'gpt-test','the composer has the chosen model');
   await settled();await page.screenshot({path:`${SHOTS}/session-${width}.png`});
   if(width<500)await page.click('#back');
+  // Project children are rendered lazily when the folder is opened.
+  const folder=page.locator('#projects details.project').filter({hasText:'mat_llm'});
+  if(!await folder.evaluate(e=>e.open))await folder.locator('summary').click();
   await page.waitForSelector(`#projects .thread[data-thread-id="${first}"]`);
   assert((await page.locator(`#projects .thread[data-thread-id="${first}"]`).innerText()).includes('整理交易日志'),'listed like any session');
   if(width<500)await page.evaluate(id=>{const found=findThread(id);return openThread(found.project,found.thread)},first);
@@ -159,6 +162,31 @@ const SHOTS='/tmp/wa-newtitle-shots';
   assert.equal(posts.length,5);
   await page.close();
  }
+
+ // New sessions join a multi-select sidebar. Creating on an already visible tool cannot hide it.
+ await start(fs.readFileSync('apps/mobile/index.html','utf8'),cliListing(),{width:390,height:844});
+ await page.click('#settingsButton');
+ await page.check('input[name="providerMode"][value="multi"]');
+ await page.click('#settingsClose');
+ await page.click('#providerSwitch [data-provider="codex"]');
+ for(const [index,provider] of ['codex','gemini'].entries()){
+  await page.click('#newButton');await page.click('#newTool [data-provider="'+provider+'"]');
+  await page.fill('#newTitle',provider+' chat');await page.click('#newReview');
+  await page.waitForFunction(id=>selectedThread?.id===id,made(index+1));
+  assert.equal(await page.evaluate(()=>selectedThread.provider),provider);
+  await page.click('#back');
+  const selected=await page.locator('#providerSwitch [aria-pressed=true]').evaluateAll(list=>list.map(e=>e.dataset.provider));
+  assert.deepEqual(selected,index===0?['codex','claude']:['codex','gemini','claude']);
+ }
+ assert.equal(await page.locator('#projects details.project').count(),1,'tools share a folder');
+ await page.click('#projects details.project summary');
+ assert.equal(await page.locator('#projects .project .thread').count(),3);
+ await page.locator('#projects .project .thread').filter({hasText:'codex chat'}).click();
+ await page.fill('#reply','测试多选');await page.click('#send');await posted(3);
+ await page.waitForFunction(job=>job in trackedJobs,'3'.repeat(32));
+ assert.deepEqual(posts.map(p=>p.path),['/api/codex/projects/codex-mat/threads','/api/codex/projects/gemini-mat/threads',
+  `/api/codex/threads/${made(1)}/turns`],'only the open Codex session receives the message');
+ await page.close();
 
  // The desktop workspace keeps its dialog: 任务内容, 核对任务 / 开始执行, and the task goes out as before.
  let base=null;try{base=execFileSync('git',['show',BASE+':apps/mobile/index.html'],{encoding:'utf8',stdio:['ignore','pipe','ignore']})}catch{}
