@@ -3379,6 +3379,7 @@ SOFTWARE.
   function prefetchThread(id,refresh=false){
     if(!id||prefetchCache.has(id)||document.hidden||(refresh?id===selectedThread?.id||cacheFresh(id):threadCache.has(id)))return null;
     const listed=listedTime(id),mId=threadMachineOf(id),owner=accountPreferencesUser,epoch=machineEpoch;
+    if(oneMachineAtATime()&&mId!==currentMachine)return null;
     const req=api(historyPath(id,'?limit='+initialHistoryLimit),cliBridge()?{}:{machine:mId})
       .then(data=>{
         if(owner!==accountPreferencesUser||epoch!==machineEpoch)return null;
@@ -4659,8 +4660,14 @@ SOFTWARE.
   // A guest device may require a desktop task payload even in a single-machine CLI workspace.
   // Only the user's own catalog determines how the device buttons and Agent filters behave.
   let singleDeviceMode=null;
-  function rememberDeviceMode(data){
-    if(data?.shared||(!data?.provider&&!Array.isArray(data?.projects)))return;
+  function isSharedDevice(machine){
+    return Boolean(machine.shared||machine.id.startsWith('team-'));
+  }
+  function sharedDevice(id){
+    return isSharedDevice(machines.find(m=>m.id===id)||{id});
+  }
+  function rememberDeviceMode(data,id=currentMachine){
+    if(data?.shared||sharedDevice(id)||(!data?.provider&&!Array.isArray(data?.projects)))return;
     const single=cliData(data);
     if(single===singleDeviceMode)return;
     singleDeviceMode=single;
@@ -4671,7 +4678,8 @@ SOFTWARE.
     if(Array.isArray(saved))machines=saved.filter(m=>m&&typeof m.id==='string');
     currentMachine=paneHost?.target()?.machine||navStorage.getItem('workanywhere-machine')||'';
     const mode=navStorage.getItem('workanywhere-device-mode');
-    if(mode==='single'||mode==='multi')singleDeviceMode=mode==='single';
+    // A guest's old desktop flag cannot establish that the owner's devices are multi-select.
+    if(mode==='single'||(mode==='multi'&&!machines.some(isSharedDevice)))singleDeviceMode=mode==='single';
     const savedSel=JSON.parse(navStorage.getItem('workanywhere-selected-machines')||'null');
     if(Array.isArray(savedSel)&&savedSel.length){
       selectedMachines=new Set(savedSel.filter(id=>typeof id==='string'&&machines.some(m=>m.id===id)));
@@ -4693,9 +4701,9 @@ SOFTWARE.
     return valid.length?valid:[currentMachine||machines[0]?.id||''];
   }
   function pendingDeviceMode(){
-    // An old tab can start on a share with just the host's desktop flag cached.
-    // Keep the share isolated until a normal background poll identifies the user's workspace.
-    return singleDeviceMode===null&&machines.some(m=>m.id===currentMachine&&m.shared)&&machines.some(m=>!m.shared);
+    // With shared and own devices, read the current device first. A stale desktop selection
+    // can omit it entirely. Only an own catalog (foreground or background) enables merging.
+    return singleDeviceMode===null&&machines.some(isSharedDevice)&&machines.some(m=>!isSharedDevice(m));
   }
   function oneMachineAtATime(){return !workspaceConfigured||cliBridge()||singleDeviceMode===true||pendingDeviceMode()}
   function machineShown(id){return oneMachineAtATime()?id===currentMachine:selectedMachines.has(id)}
@@ -6489,6 +6497,8 @@ SOFTWARE.
   function readWorkspaceCache(machine){
     const key=machineKey('workanywhere-swr-projects',machine);
     const data=JSON.parse(localStorage.getItem(key)||'null'),removed=new Set();
+    // Discard ambiguous project snapshots only. Drafts and conversation history are independent.
+    if(data&&sharedDevice(machine)!==Boolean(data.shared))return null;
     for(const project of data?.projects||[]){
       if(!Array.isArray(project.threads))continue;
       project.threads=project.threads.filter(thread=>{
@@ -6531,6 +6541,7 @@ SOFTWARE.
           if(mId===currentMachine||!anyData)anyData=savedProj;
         }
       }
+      if(anyData)rememberDeviceMode(anyData);
       rebuildMergedProjects();
       if(anyData)configureWorkspace(anyData);
       const savedThread=JSON.parse(localStorage.getItem(machineKey('workanywhere-swr-thread'))||'null');
@@ -6733,7 +6744,7 @@ SOFTWARE.
       const button=document.createElement('button'),dot=document.createElement('span'),parts=[[dispLabel,'']];
       if(state==='offline')parts.push(['离线','offline']);
       else{if(running)parts.push(['运行 '+running,'running']);if(unread)parts.push([unread+' 新','unread'])}
-      const isSharedMachine=Boolean(machine.shared||machinePayloads.get(machine.id)?.data?.shared||String(machine.id||'').startsWith('team:'));
+      const isSharedMachine=isSharedDevice(machine)||machinePayloads.get(machine.id)?.data?.shared;
       button.className='machine-pill';button.dataset.origin=isSharedMachine?'shared':'own';button.dataset.state=state;
       dot.className='machine-dot';dot.dataset.state=state;dot.setAttribute('aria-hidden','true');button.append(dot);
       const textWrap=document.createElement('span');textWrap.className='machine-text';textWrap.textContent=dispLabel;button.append(textWrap);
@@ -6778,8 +6789,8 @@ SOFTWARE.
         let note;
         try{
           const data=await api('/api/codex/projects',{machine:machine.id}),next=data.projects||[];
-          if(!machine.shared&&pendingDeviceMode()){
-            rememberDeviceMode(data);
+          if(!isSharedDevice(machine)&&pendingDeviceMode()){
+            rememberDeviceMode(data,machine.id);
             if(singleDeviceMode===false)queueSync({projects:true});
           }
           if(machineShown(machine.id))continue;
@@ -6808,6 +6819,12 @@ SOFTWARE.
       const cli=cliBridge(),single=oneMachineAtATime(),ids=single?[currentMachine]:activeMachineIds();
       const results=await Promise.allSettled(ids.map(id=>api('/api/codex/projects',single?{}:{machine:id}).then(data=>({id,data}))));
       if(single&&results[0].status==='rejected')throw results[0].reason;
+      // A stale desktop preference can start a multi-device read on a CLI account.
+      // Resolve navigation before adopting the saved selection or merging any project lists.
+      if(!single){
+        const owner=results.find(r=>r.status==='fulfilled'&&r.value.id===currentMachine);
+        if(owner)rememberDeviceMode(owner.value.data,owner.value.id);
+      }
       if(editRevision!==projectEditRevision){queueSync({projects:true});return}
       let changed;
       if(ids.length===1&&results[0].status==='fulfilled'&&cliData(results[0].value.data)){
