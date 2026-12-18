@@ -1,6 +1,7 @@
 """Single-project Claude Code bridge. Private loopback API, per-device token."""
 from collections import deque
 from contextlib import contextmanager
+import atexit
 import copy
 import hmac
 import json
@@ -105,6 +106,10 @@ STEER_ANSWER_WAIT = 3  # seconds a Codex task whose turn is over still waits for
 # job id -> {'process': Popen, 'interrupt': callable or None, 'steer': callable or None}, for stopping a task and
 # for putting a message into its turn
 RUNNING = {}
+GEMINI_POOL_MAX_IDLE = max(0, int(CONFIG.get('gemini_max_idle', 2)))
+GEMINI_POOL_IDLE_SECONDS = max(0, int(CONFIG.get('gemini_idle_seconds', 900)))
+GEMINI_POOL = {}  # thread_id -> warm idle agy worker entry
+GEMINI_POOL_LOCK = threading.RLock()
 LIVE = bridge_updates.Runtime(globals())
 MAX_FINISHED_JOBS = 200
 NATIVE_MESSAGE_TAIL = 200  # a Claude or Codex session whose history is read from its file
@@ -1518,6 +1523,7 @@ def execute(job):
     permission = (job.get('permission') or item.get('permission', 'full')) if provider != 'gemini' else 'full'
     result = None
     process = None
+    kept_warm = False
     command_timer = None
     background_idle_timer = None
     native_command = claude_commands.parse(job['input_text']) if provider == 'claude' else None
@@ -1578,32 +1584,52 @@ def execute(job):
             if job['model'] != 'default':
                 command += ['--model', job['model']]
         popen_env = gemini_subprocess_env(native_sessions.HOME) if provider == 'gemini' else None
-        process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, encoding='utf-8', bufsize=1,
-                                   start_new_session=os.name != 'nt',
-                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
-                                   **({'env': popen_env} if popen_env is not None else {}))
-        handle = {'process': process, 'interrupt': None, 'steer': None, 'answers': {}, 'turn_id': None if provider == 'codex' else job['id']}
-        if provider != 'codex':
-            job['current_turn_id'] = job['id']
-        with LOCK:
-            RUNNING[job['id']] = handle
-            stop_now = job.get('cancel_requested')
-        if stop_now:
-            interrupt_job(handle)
-        stderr_tail = deque(maxlen=20)
-        stderr_thread = None
-        if getattr(process, 'stderr', None) is not None:
-            def drain_stderr():
-                try:
-                    for err_line in process.stderr:
-                        cleaned = ANSI_ESCAPE.sub('', err_line).strip()
-                        if cleaned:
-                            stderr_tail.append(cleaned)
-                except (OSError, ValueError):
-                    pass
-            stderr_thread = threading.Thread(target=drain_stderr, daemon=True)
-            stderr_thread.start()
+        def register_process(proc):
+            h = {'process': proc, 'interrupt': None, 'steer': None, 'answers': {}, 'turn_id': None if provider == 'codex' else job['id']}
+            if provider != 'codex':
+                job['current_turn_id'] = job['id']
+            with LOCK:
+                RUNNING[job['id']] = h
+                stop_now = job.get('cancel_requested')
+            if stop_now:
+                interrupt_job(h)
+            return h
+        def spawn_process():
+            proc = subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True, encoding='utf-8', bufsize=1,
+                                    start_new_session=os.name != 'nt',
+                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+                                    **({'env': popen_env} if popen_env is not None else {}))
+            h = register_process(proc)
+            tail = deque(maxlen=20)
+            thr = None
+            if getattr(proc, 'stderr', None) is not None:
+                def drain_stderr(stream=proc.stderr, dest=tail):
+                    try:
+                        for err_line in stream:
+                            cleaned = ANSI_ESCAPE.sub('', err_line).strip()
+                            if cleaned:
+                                dest.append(cleaned)
+                    except (OSError, ValueError):
+                        pass
+                thr = threading.Thread(target=drain_stderr, daemon=True)
+                thr.start()
+            return proc, h, tail, thr
+        gemini_entry = None
+        reused_gemini = False
+        if provider == 'gemini':
+            if resume:
+                gemini_entry = _gemini_pool_acquire(thread_id, native_id, cwd, job['model'])
+            else:
+                _gemini_pool_discard(thread_id)
+        if gemini_entry is not None:
+            process = gemini_entry['process']
+            stderr_tail = gemini_entry['stderr_tail']
+            stderr_thread = gemini_entry['stderr_thread']
+            handle = register_process(process)
+            reused_gemini = True
+        else:
+            process, handle, stderr_tail, stderr_thread = spawn_process()
         if provider == 'codex':
             rpc_lock = threading.Lock()
             def send_rpc(message):
@@ -2072,98 +2098,49 @@ def execute(job):
                 if hasattr(process, 'terminate'):
                     process.terminate()
                 code = 0 if result and not result.get('is_error') else 1
-        else:
-            steer_lock = threading.Lock()
-            input_open = [provider != 'gemini']
-            def end_input():
-                with steer_lock:
-                    input_open[0] = False
-                    try:
-                        process.stdin.close()
-                    except (OSError, ValueError):
-                        pass
-            if provider == 'gemini':
-                # agy would run a second message as a turn of its own, so it gets one and nothing goes into its turn.
-                emit_stream_status(thread_id, job['id'] + ':status', '正在启动 Gemini…')
-                process.stdin.write(json.dumps({'event': 'user', 'message': {'role': 'user', 'content': job['input_text']}},
-                                               ensure_ascii=False) + '\n')
-                end_input()
-            else:
-                def claude_input(text, message_id=None):
-                    record=next((entry for entry in job.get('steers', []) if entry['id']==message_id), None) if message_id else job
-                    content=asset_store().claude_content(text, thread_id, record.get('attachments', [])) if record and record.get('attachments') else text
-                    message_id=message_id or (str(uuid.UUID(job['id'])) if job.get('attachments') else None)
-                    return json.dumps({'type': 'user', 'message': {'role': 'user', 'content': content},
-                                       **({'uuid': message_id} if message_id else {})}, ensure_ascii=False) + '\n'
-                def write_control(message):
-                    # Answers to Claude's permission requests go in on stdin, like the messages sent into its turn.
-                    with steer_lock:
-                        if not input_open[0]:
-                            return False
-                        try:
-                            process.stdin.write(json.dumps(message, ensure_ascii=False) + '\n')
-                            process.stdin.flush()
-                        except (OSError, ValueError):
-                            return False
-                        return True
-                def steer(text, message_id):
-                    # Until its first result Claude takes a message in at its next step (or, when the turn has just
-                    # ended, as one more turn before it exits). Then stdin is closed, and the message gets queued.
-                    with steer_lock:
-                        if not input_open[0]:
-                            return False
-                        try:
-                            process.stdin.write(claude_input(text, message_id))
-                            process.stdin.flush()
-                        except (OSError, ValueError):
-                            return False
-                        return True
-                if native_command:
-                    def command_timeout():
-                        try:
-                            if process.poll() is None and isinstance(process.pid, int) and process.pid > 1:
-                                if os.name == 'nt':
-                                    process.terminate()
-                                else:
-                                    os.killpg(process.pid, signal.SIGTERM)
-                        except (OSError, ProcessLookupError):
-                            pass
-                    command_timer = threading.Timer(20, command_timeout)
-                    command_timer.daemon = True
-                    command_timer.start()
-                    write_control({'type': 'control_request', 'request_id': 'native-command',
-                                   'request': {'subtype': 'initialize'}})
-                else:
-                    process.stdin.write(claude_input(job['input_text']))
-                    process.stdin.flush()
-                    with LOCK:
-                        handle['steer'] = steer
-                        LOCK.notify_all()
-            claude_allowed = set()  # tools answered 本会话都允许 in this run
-            gemini_steps = {}
-            gemini_cmd_steps = {}
-            gemini_cmd_streamed = set()
-            gemini_saved = set()
+        elif provider == 'gemini':
             gemini_status_id = job['id'] + ':status'
-            gemini_status_active = provider == 'gemini'
+            gemini_status_active = True
             def clear_gemini_status():
                 nonlocal gemini_status_active
                 if gemini_status_active:
                     gemini_status_active = False
                     emit_stream_status(thread_id, gemini_status_id, '')
-            claude_stream_seq = 0
-            claude_stream_id = None
-            claude_has_text = False
-            claude_background = set()
-            between_claude_turns = False
-            claude_blocks = {}
-            claude_tool_msgs = {}
-            for line in process.stdout:
+            gemini_steps = {}
+            gemini_cmd_steps = {}
+            gemini_cmd_streamed = set()
+            gemini_saved = set()
+            gemini_poolable = False
+            for _attempt in range(2):
+                gemini_poolable = (GEMINI_POOL_MAX_IDLE > 0 and GEMINI_POOL_IDLE_SECONDS > 0
+                                   and callable(getattr(process, 'poll', None)))
+                emit_stream_status(thread_id, gemini_status_id, 'Gemini 思考中…' if reused_gemini else '正在启动 Gemini…')
+                payload = json.dumps({'event': 'user', 'message': {'role': 'user', 'content': job['input_text']}}, ensure_ascii=False) + '\n'
                 try:
-                    event = json.loads(line)
-                except ValueError:
-                    continue
-                if provider == 'gemini':
+                    process.stdin.write(payload)
+                    process.stdin.flush()
+                    if not gemini_poolable:
+                        process.stdin.close()
+                except (OSError, ValueError):
+                    if reused_gemini and not job.get('cancel_requested') and _attempt == 0:
+                        _close_gemini_entry(gemini_entry)
+                        gemini_entry = None
+                        reused_gemini = False
+                        process, handle, stderr_tail, stderr_thread = spawn_process()
+                        continue
+                    raise
+                gemini_got_event = False
+                stdout_readline = getattr(process.stdout, 'readline', None)
+                stdout_iter = None if stdout_readline is not None else iter(process.stdout)
+                while True:
+                    line = stdout_readline() if stdout_readline is not None else next(stdout_iter, '')
+                    if not line:
+                        break
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    gemini_got_event = True
                     if event.get('event') == 'init':
                         with LOCK:
                             item['native_id'] = event['conversation_id']
@@ -2259,6 +2236,131 @@ def execute(job):
                         result = {'is_error': value.get('status') != 'SUCCESS',
                                   'result': value.get('response', '').strip(),
                                   **({'error': str(value['error'])} if value.get('error') else {})}
+                        if (gemini_poolable and not result.get('is_error') and not job.get('cancel_requested')
+                                and process.poll() is None and getattr(process, 'stdin', None) is not None
+                                and not getattr(process.stdin, 'closed', True) and bool(item.get('native_id') or native_id)):
+                            break
+                        try:
+                            process.stdin.close()
+                        except (OSError, ValueError):
+                            pass
+                if reused_gemini and not gemini_got_event and result is None and not job.get('cancel_requested') and _attempt == 0:
+                    _close_gemini_entry(gemini_entry)
+                    gemini_entry = None
+                    reused_gemini = False
+                    process, handle, stderr_tail, stderr_thread = spawn_process()
+                    continue
+                break
+            keep_gemini_warm = (
+                gemini_poolable and result is not None and not result.get('is_error')
+                and not job.get('cancel_requested') and process is not None and process.poll() is None
+                and getattr(process, 'stdin', None) is not None and not getattr(process.stdin, 'closed', True)
+                and bool(item.get('native_id') or native_id)
+            )
+            if keep_gemini_warm:
+                kept_warm = _gemini_pool_release(thread_id, {
+                    'process': process,
+                    'native_id': item.get('native_id') or native_id,
+                    'cwd': cwd,
+                    'model': job['model'],
+                    'stderr_tail': stderr_tail,
+                    'stderr_thread': stderr_thread,
+                    'last_used': time.monotonic(),
+                    'timer': None,
+                })
+            if kept_warm:
+                code = 0
+            else:
+                try:
+                    if getattr(process, 'stdin', None):
+                        process.stdin.close()
+                except (OSError, ValueError):
+                    pass
+                if job.get('cancel_requested') or not result or result.get('is_error'):
+                    # A stopped or broken run ends mid-step: keep what was already streamed of that step.
+                    unfinished = sorted([(index, 'assistant', text) for index, text in gemini_steps.items()]
+                                        + [(index, 'command', text) for index, text in gemini_cmd_steps.items()])
+                    with LOCK:
+                        for index, role, text in unfinished:
+                            if text.strip():
+                                if role == 'assistant':
+                                    item['last_message_at'] = time.time()
+                                item['messages'].append({'id': f"{job['id']}:{'step' if role == 'assistant' else 'cmd'}:{index}", 'role': role,
+                                                         'phase': 'commentary' if role == 'assistant' else 'command', 'text': text.strip()[:30000]})
+                code = process.wait()
+        else:
+            steer_lock = threading.Lock()
+            input_open = [True]
+            def end_input():
+                with steer_lock:
+                    input_open[0] = False
+                    try:
+                        process.stdin.close()
+                    except (OSError, ValueError):
+                        pass
+            if provider == 'claude':
+                def claude_input(text, message_id=None):
+                    record=next((entry for entry in job.get('steers', []) if entry['id']==message_id), None) if message_id else job
+                    content=asset_store().claude_content(text, thread_id, record.get('attachments', [])) if record and record.get('attachments') else text
+                    message_id=message_id or (str(uuid.UUID(job['id'])) if job.get('attachments') else None)
+                    return json.dumps({'type': 'user', 'message': {'role': 'user', 'content': content},
+                                       **({'uuid': message_id} if message_id else {})}, ensure_ascii=False) + '\n'
+                def write_control(message):
+                    # Answers to Claude's permission requests go in on stdin, like the messages sent into its turn.
+                    with steer_lock:
+                        if not input_open[0]:
+                            return False
+                        try:
+                            process.stdin.write(json.dumps(message, ensure_ascii=False) + '\n')
+                            process.stdin.flush()
+                        except (OSError, ValueError):
+                            return False
+                        return True
+                def steer(text, message_id):
+                    # Until its first result Claude takes a message in at its next step (or, when the turn has just
+                    # ended, as one more turn before it exits). Then stdin is closed, and the message gets queued.
+                    with steer_lock:
+                        if not input_open[0]:
+                            return False
+                        try:
+                            process.stdin.write(claude_input(text, message_id))
+                            process.stdin.flush()
+                        except (OSError, ValueError):
+                            return False
+                        return True
+                if native_command:
+                    def command_timeout():
+                        try:
+                            if process.poll() is None and isinstance(process.pid, int) and process.pid > 1:
+                                if os.name == 'nt':
+                                    process.terminate()
+                                else:
+                                    os.killpg(process.pid, signal.SIGTERM)
+                        except (OSError, ProcessLookupError):
+                            pass
+                    command_timer = threading.Timer(20, command_timeout)
+                    command_timer.daemon = True
+                    command_timer.start()
+                    write_control({'type': 'control_request', 'request_id': 'native-command',
+                                   'request': {'subtype': 'initialize'}})
+                else:
+                    process.stdin.write(claude_input(job['input_text']))
+                    process.stdin.flush()
+                    with LOCK:
+                        handle['steer'] = steer
+                        LOCK.notify_all()
+            claude_allowed = set()  # tools answered 本会话都允许 in this run
+            claude_stream_seq = 0
+            claude_stream_id = None
+            claude_has_text = False
+            claude_background = set()
+            between_claude_turns = False
+            claude_blocks = {}
+            claude_tool_msgs = {}
+            for line in process.stdout:
+                try:
+                    event = json.loads(line)
+                except ValueError:
                     continue
                 if event.get('type') == 'control_request':
                     # Claude asks before acting (permission below full access). Its subagents ask here too.
@@ -2458,19 +2560,8 @@ def execute(job):
                     if not between_claude_turns:
                         end_input()
             end_input()
-            if provider == 'gemini' and (job.get('cancel_requested') or not result or result.get('is_error')):
-                # A stopped or broken run ends mid-step: keep what was already streamed of that step.
-                unfinished = sorted([(index, 'assistant', text) for index, text in gemini_steps.items()]
-                                    + [(index, 'command', text) for index, text in gemini_cmd_steps.items()])
-                with LOCK:
-                    for index, role, text in unfinished:
-                        if text.strip():
-                            if role == 'assistant':
-                                item['last_message_at'] = time.time()
-                            item['messages'].append({'id': f"{job['id']}:{'step' if role == 'assistant' else 'cmd'}:{index}", 'role': role,
-                                                     'phase': 'commentary' if role == 'assistant' else 'command', 'text': text.strip()[:30000]})
             code = process.wait()
-        if stderr_thread is not None:
+        if stderr_thread is not None and not kept_warm:
             stderr_thread.join(timeout=1)
         if native_command and not command_validated:
             raise RuntimeError('原生指令初始化未完成，本次没有发送给模型。')
@@ -2554,7 +2645,7 @@ def execute(job):
             for approval in job.get('approvals', ()):
                 if approval['status'] == 'pending':
                     approval['status'] = 'expired'  # the turn ended (stopped or failed) before anyone answered
-        if process is not None and hasattr(process, 'poll') and process.poll() is None:
+        if not kept_warm and process is not None and hasattr(process, 'poll') and process.poll() is None:
             try:
                 if getattr(process, 'stdin', None):
                     process.stdin.close()
@@ -2625,6 +2716,153 @@ def descendants(pid):
         pending += below
     return found
 
+
+
+def _close_gemini_entry(entry):
+    if not entry:
+        return
+    timer = entry.get('timer')
+    if timer is not None:
+        try:
+            timer.cancel()
+        except Exception:
+            pass
+        entry['timer'] = None
+    proc = entry.get('process')
+    if proc is not None:
+        try:
+            if getattr(proc, 'stdin', None):
+                proc.stdin.close()
+        except (OSError, ValueError):
+            pass
+        if callable(getattr(proc, 'poll', None)) and proc.poll() is None:
+            try:
+                proc.wait(timeout=2)
+            except (TypeError, OSError, subprocess.TimeoutExpired):
+                pass
+        if callable(getattr(proc, 'poll', None)) and proc.poll() is None:
+            try:
+                if os.name != 'nt' and isinstance(getattr(proc, 'pid', None), int) and proc.pid > 1:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                elif hasattr(proc, 'terminate'):
+                    proc.terminate()
+            except (OSError, ProcessLookupError):
+                pass
+            try:
+                proc.wait(timeout=2)
+            except (TypeError, OSError, subprocess.TimeoutExpired):
+                pass
+    stderr_thread = entry.get('stderr_thread')
+    if stderr_thread is not None and stderr_thread.is_alive():
+        try:
+            stderr_thread.join(timeout=1)
+        except RuntimeError:
+            pass
+
+
+def _gemini_pool_acquire(thread_id, native_id, cwd, model):
+    with GEMINI_POOL_LOCK:
+        entry = GEMINI_POOL.pop(thread_id, None)
+        if entry is None:
+            return None
+        timer = entry.get('timer')
+        if timer is not None:
+            timer.cancel()
+            entry['timer'] = None
+    proc = entry.get('process')
+    valid = (
+        bool(native_id)
+        and entry.get('native_id') == native_id
+        and entry.get('cwd') == cwd
+        and entry.get('model') == model
+        and proc is not None
+        and callable(getattr(proc, 'poll', None))
+        and proc.poll() is None
+        and getattr(proc, 'stdin', None) is not None
+        and not getattr(proc.stdin, 'closed', False)
+    )
+    if valid:
+        tail = entry.get('stderr_tail')
+        if tail is not None:
+            tail.clear()
+        return entry
+    threading.Thread(target=_close_gemini_entry, args=(entry,), daemon=True).start()
+    return None
+
+
+def _gemini_pool_release(thread_id, entry):
+    max_idle = GEMINI_POOL_MAX_IDLE
+    idle_seconds = GEMINI_POOL_IDLE_SECONDS
+    if max_idle <= 0 or idle_seconds <= 0 or not entry.get('native_id'):
+        _close_gemini_entry(entry)
+        return False
+    evict = []
+    with GEMINI_POOL_LOCK:
+        previous = GEMINI_POOL.pop(thread_id, None)
+        if previous is not None:
+            if previous.get('timer') is not None:
+                previous['timer'].cancel()
+                previous['timer'] = None
+            evict.append(previous)
+        entry['last_used'] = time.monotonic()
+
+        def expire(tid=thread_id, target=entry):
+            expired = None
+            with GEMINI_POOL_LOCK:
+                if GEMINI_POOL.get(tid) is target:
+                    expired = GEMINI_POOL.pop(tid)
+            if expired is not None:
+                _close_gemini_entry(expired)
+
+        timer = threading.Timer(idle_seconds, expire)
+        timer.daemon = True
+        entry['timer'] = timer
+        GEMINI_POOL[thread_id] = entry
+        timer.start()
+        while len(GEMINI_POOL) > max_idle:
+            oldest_tid = min(
+                (tid for tid in GEMINI_POOL if tid != thread_id),
+                key=lambda tid: GEMINI_POOL[tid].get('last_used', 0),
+                default=None,
+            )
+            if oldest_tid is None:
+                break
+            old = GEMINI_POOL.pop(oldest_tid)
+            if old.get('timer') is not None:
+                old['timer'].cancel()
+                old['timer'] = None
+            evict.append(old)
+    for old in evict:
+        threading.Thread(target=_close_gemini_entry, args=(old,), daemon=True).start()
+    return True
+
+
+def _gemini_pool_discard(thread_id, *, sync=False):
+    with GEMINI_POOL_LOCK:
+        entry = GEMINI_POOL.pop(thread_id, None)
+        if entry is not None and entry.get('timer') is not None:
+            entry['timer'].cancel()
+            entry['timer'] = None
+    if entry is not None:
+        if sync:
+            _close_gemini_entry(entry)
+        else:
+            threading.Thread(target=_close_gemini_entry, args=(entry,), daemon=True).start()
+
+
+def _gemini_pool_close_all():
+    with GEMINI_POOL_LOCK:
+        entries = list(GEMINI_POOL.values())
+        GEMINI_POOL.clear()
+        for entry in entries:
+            if entry.get('timer') is not None:
+                entry['timer'].cancel()
+                entry['timer'] = None
+    for entry in entries:
+        _close_gemini_entry(entry)
+
+
+atexit.register(_gemini_pool_close_all)
 
 def interrupt_job(handle, *, strict=False, force_after=True):
     # Ask the task to stop (Codex: the same turn/interrupt its own clients send; others: SIGTERM to the
@@ -2936,6 +3174,7 @@ def stop_thread(thread_id):
                 withdrawn.append(record['id'])
                 messages[:] = [m for m in messages if m['id'] != record['id']]
         save({'projects': True, 'jobs': True, 'history': True}, thread_ids={thread_id})
+    _gemini_pool_discard(thread_id)
     if handle:
         interrupt_job(handle)
     return {'stopped': running['id'] if running else None, 'cancelled': [text for _, text in sorted(cancelled, key=lambda c: c[0])],

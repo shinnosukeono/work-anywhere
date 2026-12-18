@@ -4433,5 +4433,259 @@ for line in sys.stdin:
         finally:
             b.unsubscribe_events(sub)
 
+    def _make_warm_gemini_factory(self, *, fail_write_on_second=False, eof_on_second=False, error_result=False):
+        """Build a stateful fake Popen factory mimicking persistent agy --input-format stream-json."""
+        b = self.bridge
+        created = []
+
+        class WarmStdin:
+            def __init__(self, proc):
+                self.proc = proc
+                self.closed = False
+                self.writes = []
+
+            def write(self, data):
+                if self.closed:
+                    raise ValueError('I/O operation on closed file')
+                if fail_write_on_second and len(self.writes) >= 1:
+                    raise BrokenPipeError('simulated dead worker')
+                self.writes.append(data)
+                self.proc.on_write(json.loads(data))
+                return len(data)
+
+            def flush(self):
+                pass
+
+            def close(self):
+                if not self.closed:
+                    self.closed = True
+                    self.proc.returncode = 0
+                    self.proc._lines.put('')
+
+        class WarmStdout:
+            def __init__(self, lines):
+                self._lines = lines
+
+            def readline(self):
+                return self._lines.get()
+
+        class WarmProcess:
+            def __init__(self, conv_id):
+                self.pid = 90000 + len(created)
+                self.conv_id = conv_id
+                self.returncode = None
+                self.terminated = False
+                self._lines = b.queue.Queue()
+                self.stdin = WarmStdin(self)
+                self.stdout = WarmStdout(self._lines)
+                self.stderr = io.StringIO('')
+                self.turns = 0
+
+            def on_write(self, msg):
+                self.turns += 1
+                text = msg['message']['content']
+                if eof_on_second and self.turns >= 2:
+                    self.returncode = 1
+                    self._lines.put('')
+                    return
+                if self.turns == 1:
+                    self._lines.put(json.dumps({'event': 'init', 'conversation_id': self.conv_id}) + '\n')
+                if error_result:
+                    self._lines.put(json.dumps({'event': 'result', 'result': {'status': 'ERROR', 'error': 'boom'}}) + '\n')
+                    return
+                reply = f'reply:{text}'
+                self._lines.put(json.dumps({'event': 'step_update', 'step_update': {
+                    'step_index': self.turns * 2, 'state': 'DONE', 'step_type': 'agent_response', 'text_delta': reply}}) + '\n')
+                self._lines.put(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS', 'response': reply}}) + '\n')
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                if self.returncode is None:
+                    self.returncode = 0
+                return self.returncode
+
+            def terminate(self):
+                self.terminated = True
+                self.returncode = -15
+                self._lines.put('')
+
+        def factory(*args, **kwargs):
+            cmd = args[0]
+            conv_id = cmd[cmd.index('--conversation') + 1] if '--conversation' in cmd else f'warm-conv-{len(created) + 1}'
+            proc = WarmProcess(conv_id)
+            created.append(proc)
+            return proc
+
+        return factory, created
+
+    def test_gemini_warm_pool_reuses_live_process_across_turns(self):
+        b = self.bridge
+        b.GEMINI = True
+        b.CONFIG['gemini'] = 'agy'
+        home = Path(self.tmp.name)
+        factory, created = self._make_warm_gemini_factory()
+        with b.LOCK:
+            first = b.submit(None, {'text': 'hello-1', 'confirmed': True}, {'provider': 'gemini', 'root': str(b.ROOT)})
+        tid = first['thread_id']
+        try:
+            with patch.object(b.native_sessions, 'HOME', home), \
+                 patch.object(b, 'GEMINI_POOL_MAX_IDLE', 2), \
+                 patch.object(b, 'GEMINI_POOL_IDLE_SECONDS', 60), \
+                 patch.object(b.subprocess, 'Popen', side_effect=factory) as run:
+                b.execute(b.STATE['jobs'][first['job_id']])
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(b.STATE['jobs'][first['job_id']]['status'], 'completed')
+                self.assertIn(tid, b.GEMINI_POOL)
+                self.assertFalse(created[0].stdin.closed)
+                # Persist fake db file so resume check passes on Turn 2
+                db = home / '.gemini' / b.native_sessions.GEMINI_CLI_STORE / 'conversations' / f'{created[0].conv_id}.db'
+                db.parent.mkdir(parents=True, exist_ok=True)
+                db.write_bytes(b'')
+                second = self.submit(tid, text='hello-2')
+                sub = b.subscribe_events(tid)
+                try:
+                    b.execute(b.STATE['jobs'][second['job_id']])
+                    statuses = [p['text'] for k, p in sub.drain(0.1) if k == 'stream' and p.get('op') == 'status']
+                finally:
+                    b.unsubscribe_events(sub)
+                self.assertEqual(run.call_count, 1, 'second turn must reuse the warm agy process')
+                self.assertEqual(len(created[0].stdin.writes), 2)
+                self.assertEqual(b.STATE['jobs'][second['job_id']]['status'], 'completed')
+                self.assertIn('Gemini 思考中…', statuses)
+                self.assertNotIn('正在启动 Gemini…', statuses)
+                self.assertIn(tid, b.GEMINI_POOL)
+        finally:
+            b._gemini_pool_close_all()
+
+    def test_gemini_warm_pool_invalidates_on_model_change_and_lru_evicts(self):
+        b = self.bridge
+        b.GEMINI = True
+        b.CONFIG['gemini'] = 'agy'
+        b.CONFIG['gemini_models'] = [
+            {'id': 'm1', 'name': 'M1', 'provider': 'gemini'},
+            {'id': 'm2', 'name': 'M2', 'provider': 'gemini'},
+        ]
+        home = Path(self.tmp.name)
+        factory, created = self._make_warm_gemini_factory()
+        try:
+            with patch.object(b.native_sessions, 'HOME', home), \
+                 patch.object(b, 'GEMINI_POOL_MAX_IDLE', 2), \
+                 patch.object(b, 'GEMINI_POOL_IDLE_SECONDS', 60), \
+                 patch.object(b.subprocess, 'Popen', side_effect=factory) as run:
+                tids = []
+                for idx in range(3):
+                    with b.LOCK:
+                        sub = b.submit(None, {'text': f't{idx}', 'model': 'm1', 'confirmed': True},
+                                       {'provider': 'gemini', 'root': str(b.ROOT)})
+                    tids.append(sub['thread_id'])
+                    b.execute(b.STATE['jobs'][sub['job_id']])
+                    time.sleep(0.01)
+                self.assertEqual(len(b.GEMINI_POOL), 2)
+                self.assertNotIn(tids[0], b.GEMINI_POOL, 'oldest idle worker must be LRU-evicted')
+                self.assertIn(tids[1], b.GEMINI_POOL)
+                self.assertIn(tids[2], b.GEMINI_POOL)
+                # Wait briefly for async eviction close
+                deadline = time.monotonic() + 2
+                while not created[0].stdin.closed and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue(created[0].stdin.closed)
+                # Model change on tids[2] must invalidate pooled m1 worker and spawn a fresh one
+                db2 = home / '.gemini' / b.native_sessions.GEMINI_CLI_STORE / 'conversations' / f'{created[2].conv_id}.db'
+                db2.parent.mkdir(parents=True, exist_ok=True)
+                db2.write_bytes(b'')
+                changed = self.submit(tids[2], text='switch-model', model='m2')
+                b.execute(b.STATE['jobs'][changed['job_id']])
+                self.assertEqual(run.call_count, 4)
+                deadline = time.monotonic() + 2
+                while not created[2].stdin.closed and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue(created[2].stdin.closed)
+        finally:
+            b._gemini_pool_close_all()
+
+    def test_gemini_warm_pool_idle_ttl_and_stop_thread_discard(self):
+        b = self.bridge
+        b.GEMINI = True
+        b.CONFIG['gemini'] = 'agy'
+        home = Path(self.tmp.name)
+        factory, created = self._make_warm_gemini_factory()
+        try:
+            with patch.object(b.native_sessions, 'HOME', home), \
+                 patch.object(b, 'GEMINI_POOL_MAX_IDLE', 2), \
+                 patch.object(b, 'GEMINI_POOL_IDLE_SECONDS', 0.08), \
+                 patch.object(b.subprocess, 'Popen', side_effect=factory):
+                with b.LOCK:
+                    first = b.submit(None, {'text': 'ttl', 'confirmed': True}, {'provider': 'gemini', 'root': str(b.ROOT)})
+                b.execute(b.STATE['jobs'][first['job_id']])
+                self.assertIn(first['thread_id'], b.GEMINI_POOL)
+                deadline = time.monotonic() + 2
+                while (first['thread_id'] in b.GEMINI_POOL or not created[0].stdin.closed) and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertNotIn(first['thread_id'], b.GEMINI_POOL)
+                self.assertTrue(created[0].stdin.closed)
+            with patch.object(b.native_sessions, 'HOME', home), \
+                 patch.object(b, 'GEMINI_POOL_MAX_IDLE', 2), \
+                 patch.object(b, 'GEMINI_POOL_IDLE_SECONDS', 60), \
+                 patch.object(b.subprocess, 'Popen', side_effect=factory):
+                with b.LOCK:
+                    second = b.submit(None, {'text': 'stop-me', 'confirmed': True}, {'provider': 'gemini', 'root': str(b.ROOT)})
+                b.execute(b.STATE['jobs'][second['job_id']])
+                self.assertIn(second['thread_id'], b.GEMINI_POOL)
+                b.stop_thread(second['thread_id'])
+                self.assertNotIn(second['thread_id'], b.GEMINI_POOL)
+                deadline = time.monotonic() + 2
+                while not created[1].stdin.closed and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue(created[1].stdin.closed)
+        finally:
+            b._gemini_pool_close_all()
+
+    def test_gemini_warm_pool_recovers_from_dead_worker_and_rejects_errors(self):
+        b = self.bridge
+        b.GEMINI = True
+        b.CONFIG['gemini'] = 'agy'
+        home = Path(self.tmp.name)
+        for mode in ('broken_pipe', 'eof'):
+            with self.subTest(mode=mode):
+                factory, created = self._make_warm_gemini_factory(
+                    fail_write_on_second=(mode == 'broken_pipe'),
+                    eof_on_second=(mode == 'eof'),
+                )
+                try:
+                    with patch.object(b.native_sessions, 'HOME', home), \
+                         patch.object(b, 'GEMINI_POOL_MAX_IDLE', 2), \
+                         patch.object(b, 'GEMINI_POOL_IDLE_SECONDS', 60), \
+                         patch.object(b.subprocess, 'Popen', side_effect=factory) as run:
+                        with b.LOCK:
+                            first = b.submit(None, {'text': 'one', 'confirmed': True}, {'provider': 'gemini', 'root': str(b.ROOT)})
+                        tid = first['thread_id']
+                        b.execute(b.STATE['jobs'][first['job_id']])
+                        db = home / '.gemini' / b.native_sessions.GEMINI_CLI_STORE / 'conversations' / f'{created[0].conv_id}.db'
+                        db.parent.mkdir(parents=True, exist_ok=True)
+                        db.write_bytes(b'')
+                        second = self.submit(tid, text='two')
+                        b.execute(b.STATE['jobs'][second['job_id']])
+                        self.assertEqual(run.call_count, 2, 'must fall back cleanly to a fresh cold process')
+                        self.assertEqual(b.STATE['jobs'][second['job_id']]['status'], 'completed')
+                        self.assertEqual(b.GEMINI_POOL[tid]['process'], created[1])
+                finally:
+                    b._gemini_pool_close_all()
+        err_factory, err_created = self._make_warm_gemini_factory(error_result=True)
+        try:
+            with patch.object(b.native_sessions, 'HOME', home), \
+                 patch.object(b, 'GEMINI_POOL_MAX_IDLE', 2), \
+                 patch.object(b, 'GEMINI_POOL_IDLE_SECONDS', 60), \
+                 patch.object(b.subprocess, 'Popen', side_effect=err_factory):
+                with b.LOCK:
+                    bad = b.submit(None, {'text': 'boom', 'confirmed': True}, {'provider': 'gemini', 'root': str(b.ROOT)})
+                b.execute(b.STATE['jobs'][bad['job_id']])
+                self.assertEqual(b.STATE['jobs'][bad['job_id']]['status'], 'failed')
+                self.assertNotIn(bad['thread_id'], b.GEMINI_POOL)
+                self.assertTrue(err_created[0].stdin.closed)
+        finally:
+            b._gemini_pool_close_all()
+
 if __name__ == '__main__':
     unittest.main()
