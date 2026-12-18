@@ -3646,7 +3646,7 @@ SOFTWARE.
   }
   const cliFilter=readProviderFilter('workanywhere-cli-providers','single');
   const desktopFilter=readProviderFilter('workanywhere-providers','multi');
-  function providerFilter(){return cliBridge()?cliFilter:desktopFilter}
+  function providerFilter(){return oneMachineAtATime()?cliFilter:desktopFilter}
   // A draft belongs to the account, machine and thread, irrespective of its pane.
   const closedThreadDrafts=paneHost?.drafts||new Map();
   function stashReply(){
@@ -3816,6 +3816,7 @@ SOFTWARE.
     workspaceConfigured=true;
     const single=cliData(data),primary=single?data:machinePayloads.get(currentMachine)?.data||data||{};
     imagePasteSupported=primary.image_paste===true;fileAttachmentsSupported=primary.file_attachments===true;imageDeliveryMode=primary.image_delivery||'';
+    rememberDeviceMode(primary);
     const available=mergedProviderInfo(primary,single);
     workspaceTools=available.filter(p=>p.ready).map(p=>p.id);
     const anyMulti=single||activeMachineIds().some(id=>machinePayloads.get(id)?.data?.provider==='multi')||primary.provider==='multi'||workspaceTools.length>1;
@@ -4631,10 +4632,22 @@ SOFTWARE.
   let machines=[],currentMachine='',machineEpoch=0;const machineRequests=new Set(),machineNotes=new Map(),machinePayloads=new Map(),machineActivities=new Map();
   const machineIdentityLabels=new Map(),machineDeviceLabels=new Map();
   let selectedMachines=new Set(),machinesSelectionInitialized=false;
+  // A guest device may require a desktop task payload even in a single-machine CLI workspace.
+  // Only the user's own catalog determines how the device buttons and Agent filters behave.
+  let singleDeviceMode=null;
+  function rememberDeviceMode(data){
+    if(data?.shared||(!data?.provider&&!Array.isArray(data?.projects)))return;
+    const single=cliData(data);
+    if(single===singleDeviceMode)return;
+    singleDeviceMode=single;
+    try{navStorage.setItem('workanywhere-device-mode',singleDeviceMode?'single':'multi')}catch{}
+  }
   try{
     const saved=JSON.parse(localStorage.getItem('workanywhere-machines')||'[]');
     if(Array.isArray(saved))machines=saved.filter(m=>m&&typeof m.id==='string');
     currentMachine=paneHost?.target()?.machine||navStorage.getItem('workanywhere-machine')||'';
+    const mode=navStorage.getItem('workanywhere-device-mode');
+    if(mode==='single'||mode==='multi')singleDeviceMode=mode==='single';
     const savedSel=JSON.parse(navStorage.getItem('workanywhere-selected-machines')||'null');
     if(Array.isArray(savedSel)&&savedSel.length){
       selectedMachines=new Set(savedSel.filter(id=>typeof id==='string'&&machines.some(m=>m.id===id)));
@@ -4655,8 +4668,12 @@ SOFTWARE.
     const valid=[...selectedMachines].filter(id=>machines.some(m=>m.id===id));
     return valid.length?valid:[currentMachine||machines[0]?.id||''];
   }
-  // One machine at a time: the CLI workspace, and any page before its first answer says which workspace it is.
-  function oneMachineAtATime(){return cliBridge()||!workspaceConfigured}
+  function pendingDeviceMode(){
+    // An old tab can start on a share with just the host's desktop flag cached.
+    // Keep the share isolated until a normal background poll identifies the user's workspace.
+    return singleDeviceMode===null&&machines.some(m=>m.id===currentMachine&&m.shared)&&machines.some(m=>!m.shared);
+  }
+  function oneMachineAtATime(){return !workspaceConfigured||cliBridge()||singleDeviceMode===true||pendingDeviceMode()}
   function machineShown(id){return oneMachineAtATime()?id===currentMachine:selectedMachines.has(id)}
   function saveSelectedMachines(){
     try{if(multiMachine()&&selectedMachines.size)navStorage.setItem('workanywhere-selected-machines',JSON.stringify([...selectedMachines]))}catch{}
@@ -6737,6 +6754,10 @@ SOFTWARE.
         let note;
         try{
           const data=await api('/api/codex/projects',{machine:machine.id}),next=data.projects||[];
+          if(!machine.shared&&pendingDeviceMode()){
+            rememberDeviceMode(data);
+            if(singleDeviceMode===false)queueSync({projects:true});
+          }
           if(machineShown(machine.id))continue;
           const state=activityStateFor(machine.id);applyActivity(next,state);storeActivity(state,machine.id);
           note={running:next.reduce((count,project)=>count+project.threads.filter(isRunning).length,0),unread:Object.keys(state.unread).length};
@@ -6765,8 +6786,9 @@ SOFTWARE.
       if(single&&results[0].status==='rejected')throw results[0].reason;
       if(editRevision!==projectEditRevision){queueSync({projects:true});return}
       let changed;
-      if(cli||(ids.length===1&&results[0].status==='fulfilled'&&cliData(results[0].value.data))){
-        const data=results[0].value.data,next=data.projects||[];if(!cli){document.documentElement.classList.remove('desktop-multi');setWorkspaceMode('multi')}
+      if(ids.length===1&&results[0].status==='fulfilled'&&cliData(results[0].value.data)){
+        const data=results[0].value.data,next=data.projects||[];
+        if(!cli){document.documentElement.classList.remove('desktop-multi');setWorkspaceMode('multi')}
         if(namesVersion===machineNamesVersion)adoptMachines(data.machines,data.machine);
         // adoptMachines moved to another machine: this answer is the old machine's, so it is dropped and the new one read.
         if(epoch!==machineEpoch){queueSync({projects:true});return}

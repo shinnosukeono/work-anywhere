@@ -34,8 +34,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  await page.goto('http://workanywhere.test/');await page.waitForFunction(()=>projects.length>0);
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
- const snap=()=>page.evaluate(()=>({current:currentMachine,pressed:document.querySelector('#machineSwitch [aria-pressed="true"]')?.dataset.machine,projects:projects.map(p=>p.name),
+ const snap=async()=>{
+  // A collapsed folder does not render its session rows until opened.
+  const closed=page.locator('#projects details.project:not([open]) > summary');
+  if(await closed.count())await closed.first().click();
+  return page.evaluate(()=>({current:currentMachine,pressed:document.querySelector('#machineSwitch [aria-pressed="true"]')?.dataset.machine,projects:projects.map(p=>p.name),
   sidebar:[...document.querySelectorAll('#projects .thread')].map(b=>b.dataset.threadId.slice(-1)),saved217:JSON.parse(localStorage.getItem('workanywhere-swr-projects')||'null')?.projects?.map(p=>p.name)}));
+ };
  await page.evaluate(()=>switchMachine('217/130'));await page.waitForFunction(()=>projects[0]?.name==='proj-on-130');await frames();
  assert.deepEqual(await snap(),{current:'217/130',pressed:'217/130',projects:['proj-on-130'],sidebar:['3'],saved217:['proj-on-217']});
 
