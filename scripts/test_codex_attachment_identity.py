@@ -71,6 +71,44 @@ class CodexAttachmentIdentityTests(unittest.TestCase):
                 finally:
                     f.doCleanups()
 
+    def test_plain_turn_keeps_bridge_user_id_when_receipts_are_supported(self):
+        for supported in (True, False):
+            with self.subTest(supported=supported):
+                f = fixture.BridgeTests()
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                b = f.bridge
+                tid, job = f._codex_job()
+
+                def replies(msg):
+                    return {
+                        'initialize': [{'id': 1, 'result': {}}],
+                        'thread/start': [{'id': 2, 'result': {'thread': {'id': 'native'}}}],
+                        'turn/start': [{'id': 3, 'result': {'turn': {'id': 't'}}},
+                                       {'method': 'turn/completed', 'params': {'turn': {'id': 't', 'status': 'completed'}}}, None],
+                    }.get(msg.get('method'), [])
+
+                Process, written = f._scripted_process(replies)
+                with patch.object(native, 'codex_binary', return_value='synthetic-codex'), \
+                     patch.object(native, 'codex_attachment_ids_available', return_value=supported), \
+                     patch.object(b.subprocess, 'Popen', side_effect=lambda *a, **k: Process()):
+                    b.execute(job)
+                self.assertEqual(job['status'], 'completed', job.get('error'))
+                turn = next(m['params'] for m in written if m.get('method') == 'turn/start')
+                if not supported:
+                    self.assertNotIn('clientUserMessageId', turn)
+                    continue
+                prompt = job['input_text']
+                bridge_id = b.STATE['threads'][tid]['messages'][0]['id']
+                self.assertEqual(attachment_message_id(turn.get('clientUserMessageId')), bridge_id)
+                rows = [{'type': 'response_item', 'payload': {'type': 'message', 'role': 'user',
+                         'content': [{'type': 'input_text', 'text': prompt}]}},
+                        {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+                            'type': 'UserMessage', 'client_id': turn['clientUserMessageId'], 'content': turn['input']}}}]
+                path = Path(b.ROOT) / 'turn.jsonl'
+                path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+                self.assertEqual([(m['id'], m['text']) for m in native.codex_rollout(path, 'native')], [(bridge_id, prompt)])
+
     def test_native_start_and_receipt_preserve_image_and_original_body(self):
         f = fixture.BridgeTests()
         f.setUp()

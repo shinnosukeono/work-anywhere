@@ -1842,7 +1842,9 @@ def execute(job):
                         'sandboxPolicy': sandbox_policy,
                         **({'approvalsReviewer': reviewer} if reviewer else {}),
                     }
-                    if job.get('attachments'):
+                    # Use the same receipt as local Codex queue delivery. Otherwise the first
+                    # history read has job:user and the native rollout has a different line ID.
+                    if job.get('attachments') or native_sessions.codex_attachment_ids_available():
                         turn_params['clientUserMessageId'] = attachment_client_id(job['id'])
                     if job['model'] != 'default':
                         turn_params['model'] = job['model']
@@ -1984,7 +1986,8 @@ def execute(job):
                         client_id = params['item']['clientId']
                         receipt = attachment_message_id(client_id)
                         mark_steer_delivered(job, receipt or client_id)  # the turn took a message sent while it ran
-                        if receipt and (receipt == job['id'] + ':user' or any(r['id'] == receipt for r in job.get('steers', []))):
+                        if receipt and ((job.get('attachments') and receipt == job['id'] + ':user') or
+                                        any(r['id'] == receipt for r in job.get('steers', []))):
                             emit_stream_message(thread_id, {'id': receipt, 'role': 'user', 'text': ''})
                 elif method == 'item/started':
                     sitem = params.get('item') or {}

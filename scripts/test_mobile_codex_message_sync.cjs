@@ -5,11 +5,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const tid = '11111111-1111-4111-a111-111111111111';
 const job = 'a'.repeat(32);
 
-async function openCodex(browser, width=1280) {
+async function openCodex(browser, width=1280, empty=false) {
   const page = await browser.newPage({ viewport: { width, height: 844 } });
   page.setDefaultTimeout(3000);
   const text = '继续分析';
-  const messages = [{ id: 'earlier', role: 'user', text }, { id: 'answer', role: 'assistant', text: '上一轮完成' }];
+  const messages = empty ? [] : [{ id: 'earlier', role: 'user', text }, { id: 'answer', role: 'assistant', text: '上一轮完成' }];
   const state = { status: 'idle', posts: 0, reads: 0 };
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -46,7 +46,7 @@ async function openCodex(browser, width=1280) {
   await page.goto('http://workanywhere.test/');
   await page.waitForFunction(() => projects.length);
   await page.evaluate(id => {const found = findThread(id); return openThread(found.project, found.thread);}, tid);
-  await page.locator('[data-message-id="answer"]').waitFor();
+  if (!empty) await page.locator('[data-message-id="answer"]').waitFor();
   return { page, state, messages, text, errors };
 }
 
@@ -73,6 +73,70 @@ async function checkDispatch(browser) {
     await page.waitForFunction(() => Object.keys(trackedJobs).length === 0 && !historyBusy);
     assert.equal(await page.locator('.bubble.user').count(), 2, 'history and SSE confirm the same submission');
     assert.equal(state.posts, 1);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+}
+
+async function checkFirstTurnReceipt(browser) {
+  const {page, state, messages, text, errors} = await openCodex(browser, 1440, true);
+  try {
+    const user = id => ({id, role:'user', text});
+    const first = tid+':line:11', second = tid+':line:40';
+    const sync = async () => {
+      await page.waitForFunction(() => !historyBusy && !jobId);
+      await page.evaluate(() => loadHistory(false, true));
+    };
+    const check = async expected => {
+      const visible = await page.locator('#messages .bubble.user').evaluateAll(rows => rows.map(row => row.dataset.messageId));
+      assert.deepEqual(visible, expected, 'each submitted prompt has exactly one visible receipt');
+      assert.deepEqual(await page.evaluate(() => cachedThreadEntry(selectedThread.id).messages.filter(m => m.role==='user').map(m => m.id)), expected);
+    };
+    await page.fill('#reply', text);
+    await page.press('#reply', 'Enter');
+    await page.locator('#queuedInstructions .queued-instruction').waitFor();
+    state.status = 'running';
+    messages.push(user(job+':user'));
+    await page.evaluate(() => window.tickSync());
+    await page.locator('[data-message-id="'+job+':user"]').waitFor();
+    await check([job+':user']);
+    const original = await page.locator('#messages .bubble.user').elementHandle();
+    // The CLI's first history page replaces the bridge's provisional job row.
+    messages[0] = user(first);
+    await sync();
+    await check([first]);
+    assert(await original.evaluate((node, id) => node.isConnected && node.dataset.messageId===id, first),
+      'keep the original bubble in place while the reply streams');
+    await sync();
+    await check([first]);
+    // An already cached copy from the old UI is retired on the next history read.
+    await page.evaluate(({tid,job,text}) => {
+      const cached = cachedThreadEntry(tid);
+      cached.messages.unshift({id:job+':user',role:'user',text});
+      cacheThread(tid,cached);
+      bubble('user',text,$('messages'),job+':user');
+    }, {tid,job,text});
+    await sync();
+    await check([first]);
+    // A real repeat must survive both receipt handoff and reload.
+    const nextJob = 'b'.repeat(32);
+    messages.push({id:tid+':line:17', role:'assistant', text:'完成'}, user(nextJob+':user'));
+    await sync();
+    await check([first, nextJob+':user']);
+    // While this receipt changes ID, a third submission is already pending.
+    const lastJob = 'c'.repeat(32);
+    await page.evaluate(({tid,text,lastJob,prior}) => rememberSent(tid,text,lastJob,true,prior),
+      {tid,text,lastJob,prior:[first,nextJob+':user']});
+    messages[messages.length-1] = user(second);
+    await sync();
+    await check([first, second, 'local:'+lastJob]);
+    messages.push(user(lastJob+':user'));
+    await sync();
+    await check([first, second, lastJob+':user']);
+    state.status = 'completed';
+    await page.reload();
+    await page.locator('[data-message-id="'+second+'"]').waitFor();
+    await check([first, second, lastJob+':user']);
+    assert.equal(state.posts, 1, 'only the initial Enter submits a request');
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 }
@@ -218,11 +282,11 @@ async function checkKnownRepeatedAndActive(browser) {
 (async () => {
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined});
   try {
-    const results = await Promise.allSettled([checkDispatch(browser), checkExternal(browser), checkHistoryBeforeDispatch(browser),checkOldPending(browser,1280),checkOldPending(browser,390),checkOldPendingRecovery(browser),checkKnownRepeatedAndActive(browser),checkRepeatedHistoricalReceipt(browser),checkSplitFinal(browser)]);
+    const results = await Promise.allSettled([checkDispatch(browser), checkExternal(browser), checkHistoryBeforeDispatch(browser),checkOldPending(browser,1280),checkOldPending(browser,390),checkOldPendingRecovery(browser),checkKnownRepeatedAndActive(browser),checkRepeatedHistoricalReceipt(browser),checkSplitFinal(browser),checkFirstTurnReceipt(browser)]);
     for (const [index, result] of results.entries()) {
-      if (result.status === 'rejected') console.error(['dispatch','external','early history','old desktop','old mobile','old recovery','repeated/active','receipt ownership','split completion'][index], result.reason);
+      if (result.status === 'rejected') console.error(['dispatch','external','early history','old desktop','old mobile','old recovery','repeated/active','receipt ownership','split completion','first turn receipt'][index], result.reason);
     }
     assert(results.every(r => r.status === 'fulfilled'));
-    console.log('PASS Codex dispatch/history/SSE, repeated text, old-page cleanup on desktop/mobile, offline recovery, known prior rows and active queue preservation');
+    console.log('PASS Codex dispatch/history/SSE, first-turn ID change, repeated text, old-page cleanup on desktop/mobile, offline recovery, known prior rows and active queue preservation');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

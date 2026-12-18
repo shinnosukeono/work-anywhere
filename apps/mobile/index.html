@@ -3509,6 +3509,34 @@ SOFTWARE.
     rememberSent(threadId,text,jobId,show,priorUserIds,attachments);
     if(show&&stickToBottom)scrollToBottom(false);
   }
+  function adoptUserReceipt(threadId,cached,index,row,job,removeOnly){
+    const old=cached.messages[index];
+    claimSentRow(threadId,old.text,row.id,job);
+    const node=selectedThread?.id===threadId&&[...$('messages').children].find(n=>n.dataset.messageId===old.id);
+    if(removeOnly){if(node)node.remove();cached.messages.splice(index,1)}
+    else{if(node)node.dataset.messageId=row.id;cached.messages[index]=row}
+  }
+  // Before Codex writes its first history, the bridge can return job:user.
+  // Older CLIs use rollout line IDs instead. Only compare aligned user turns
+  // when both histories start at the beginning and the old ID has disappeared.
+  function reconcileCodexReceipts(threadId,page){
+    const cached=cachedThreadEntry(threadId);
+    if(!cached||cached.partial||cached.nextCursor||page.next_cursor)return;
+    const previous=cached.messages.filter(m=>m.role==='user'&&!m.pending);
+    const users=page.messages.filter(m=>m.role==='user');
+    const ids=new Set(users.map(m=>m.id));
+    const receiptJob=id=>/^([0-9a-f]{32}):user$/.exec(id)?.[1];
+    const lineId=id=>/:line:\d+$/.test(id);
+    for(let i=0;i<Math.min(previous.length,users.length);i++){
+      const old=previous[i],row=users[i];
+      if(row.id===old.id)continue;
+      if(ids.has(old.id)||old.text!==row.text||!sameMessageAssets(old.attachments,row.attachments))break;
+      const job=lineId(row.id)?receiptJob(old.id):lineId(old.id)?receiptJob(row.id):null;
+      if(!job)break;
+      const alreadyShown=previous.some(m=>m.id===row.id);
+      adoptUserReceipt(threadId,cached,cached.messages.indexOf(old),row,job,alreadyShown);
+    }
+  }
   function reconcilePending(threadId,incoming,historicalIds=null){
     const cached=cachedThreadEntry(threadId);if(!cached)return;
     const known=new Set(cached.messages.filter(item=>!item.pending).map(item=>item.id));
@@ -3519,12 +3547,8 @@ SOFTWARE.
       const exact=cached.messages.findIndex(local=>eligible(local)&&local.id==='local:'+item.id.replace(/:user$/,''));
       const index=exact>=0?exact:cached.messages.findIndex(local=>eligible(local)&&(!alreadyKnown||Array.isArray(local.priorUserIds))&&local.text===item.text&&sameMessageAssets(local.attachments,item.attachments));
       if(index<0)continue;
-      const local=cached.messages[index];
-      claimSentRow(threadId,local.text,item.id,local.id.slice(6));
-      const node=selectedThread?.id===threadId&&[...$('messages').children].find(node=>node.dataset.messageId===local.id);
+      adoptUserReceipt(threadId,cached,index,item,cached.messages[index].id.slice(6),historicalIds||alreadyKnown);
       known.add(item.id);
-      if(historicalIds||alreadyKnown){if(node)node.remove();cached.messages.splice(index,1)}
-      else{if(node)node.dataset.messageId=item.id;cached.messages[index]=item}
     }
   }
   // Older desktop receipts can fall outside the first history page after a reload.
@@ -7107,6 +7131,7 @@ SOFTWARE.
           if(data.messages[i].streaming&&(!runningNow||i<lastIdx))data.messages[i]={...data.messages[i],streaming:false};
         }
       }
+      if(!older&&cliBridge()&&selectedThread?.provider==='codex')reconcileCodexReceipts(id,data);
       reconcilePending(id,data.messages);
       if(!older&&data.next_cursor)setTimeout(()=>void reconcileOlderPending(id,data.next_cursor),0);
       if(automatic)renderThreadSubtitle();
