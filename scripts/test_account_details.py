@@ -91,6 +91,27 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn('identity', result)
         self.assertNotIn('secret', json.dumps(result))
 
+    def test_gemini_unified_metadata_does_not_claim_background_auth_succeeded(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'GEMINI_API_KEY': '', 'GOOGLE_API_KEY': ''}):
+            store = Path(folder) / '.gemini/antigravity-cli'
+            store.mkdir(parents=True)
+            (store / 'antigravity-oauth-token-unified').write_text(json.dumps({
+                'auth_method': 'consumer', 'unified': True, 'id_token_email': 'new@example.com',
+                'token': {'access_token': 'secret-access', 'refresh_token': 'secret-refresh'}}))
+            result = a.read_gemini(folder)
+            self.assertEqual(result['identity'], 'new@example.com')
+            self.assertNotIn('secret', json.dumps(result))
+            blocked = a.read_gemini(folder, signed_out=True)
+            self.assertEqual(blocked['state'], 'unknown')
+            self.assertIn('后台 CLI 未通过登录检查', blocked['note'])
+            self.assertNotIn('identity', blocked)
+            legacy = store / 'antigravity-oauth-token'
+            legacy.write_text(json.dumps({'auth_method': 'consumer', 'id_token_email': 'old@example.com'}))
+            self.assertEqual(a.read_gemini(folder)['identity'], 'old@example.com')
+            legacy.write_text('invalid')
+            with self.assertRaises(ValueError):
+                a.read_gemini(folder)
+
     def wait_read(self, cache):
         until = time.monotonic() + 2
         while cache.running and time.monotonic() < until: time.sleep(.005)

@@ -112,15 +112,27 @@ def read_claude(binary, cwd):
 def read_gemini(home=None, signed_out=False):
     # agy usage exposes quotas, not a subscription tier. Only the named email field is read;
     # the token object is never decoded, returned, copied or used to contact an internal API.
-    if signed_out:
-        return {'state': 'signed_out'}
     if os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY'):
+        if signed_out:
+            return {'state': 'signed_out'}
         return {'state': 'unknown', 'note': '检测到 API 配置，请在 Antigravity 中确认当前登录方式'}
-    path = Path(home or Path.home()) / '.gemini/antigravity-cli/antigravity-oauth-token'
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except FileNotFoundError:
-        return {'state': 'unknown', 'note': '未找到本机 Antigravity 登录记录'}
+    store = Path(home or Path.home()) / '.gemini/antigravity-cli'
+    # Match the background CLI's legacy record first; never substitute another
+    # account when that record exists but is invalid. Unified sign-in stores the
+    # same public account metadata under a second name in agy 1.6.1.
+    for name in ('antigravity-oauth-token', 'antigravity-oauth-token-unified'):
+        try:
+            data = json.loads((store / name).read_text(encoding='utf-8'))
+            break
+        except FileNotFoundError:
+            continue
+    else:
+        return {'state': 'signed_out'} if signed_out else {
+            'state': 'unknown', 'note': '未找到本机 Antigravity 登录记录'}
+    if signed_out:
+        if name.endswith('-unified'):
+            return {'state': 'unknown', 'note': '已找到 Antigravity 统一登录记录，但后台 CLI 未通过登录检查，请检查 CLI 登录兼容性'}
+        return {'state': 'signed_out'}
     identity = text(data.get('id_token_email'))
     if data.get('auth_method') not in ('consumer', 'enterprise') or not identity:
         return {'state': 'unknown', 'note': '当前登录方式未提供账号信息'}

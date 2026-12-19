@@ -123,13 +123,15 @@ def gemini_subprocess_env(home=None):
     """Bypass locked Linux DBus GNOME keyring when agy already has a file-based OAuth token.
 
     On headless Linux hosts where org.gnome.keyring runs locked, agy blocks waiting for a GUI unlock
-    every hour before falling back to ~/.gemini/antigravity-cli/antigravity-oauth-token. Disabling
-    DBus only when the file token already exists avoids that stall without breaking desktop keyrings.
+    every hour before falling back to a legacy or unified OAuth file under ~/.gemini/antigravity-cli.
+    Disabling DBus only when a file token already exists avoids that stall without breaking desktop keyrings.
     """
     if not sys.platform.startswith('linux'):
         return None
     base = Path(home) if home is not None else Path.home()
-    if not (base / '.gemini' / 'antigravity-cli' / 'antigravity-oauth-token').is_file():
+    store = base / '.gemini' / 'antigravity-cli'
+    if not any((store / name).is_file() for name in
+               ('antigravity-oauth-token', 'antigravity-oauth-token-unified')):
         return None
     env = os.environ.copy()
     env['DBUS_SESSION_BUS_ADDRESS'] = 'disabled:'

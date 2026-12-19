@@ -537,6 +537,8 @@ class AccountTests(unittest.TestCase):
                 token.write_text('{}')
                 env = gemini_subprocess_env(home)
                 self.assertEqual(env['DBUS_SESSION_BUS_ADDRESS'], 'disabled:')
+                token.rename(token.with_name('antigravity-oauth-token-unified'))
+                self.assertEqual(gemini_subprocess_env(home)['DBUS_SESSION_BUS_ADDRESS'], 'disabled:')
             with patch('claude_account.sys.platform', 'darwin'):
                 self.assertIsNone(gemini_subprocess_env(home))
 
