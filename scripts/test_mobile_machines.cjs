@@ -161,11 +161,49 @@ const lists={
  // Unread marks of 218 survive while 217 is on screen and its list refreshes.
  await page.evaluate(()=>queueSync({projects:true}));await page.waitForTimeout(300);
  assert.ok(JSON.parse(await page.evaluate(()=>localStorage.getItem('working996-unread:218')))[id(2)]);
+ // Returning to a visible tab must not abort the first new background check.
+ const checks218=()=>requests.filter(r=>r.path==='/api/codex/projects'&&r.machine==='218').length;
+ const beforeResume=checks218();
+ await page.evaluate(()=>{
+  window.abortedChecks=[];
+  const original=window.fetch;
+  window.fetch=function(url,options){
+   if(String(url).startsWith('/api/codex/projects'))options.signal?.addEventListener('abort',()=>abortedChecks.push(url));
+   return original.apply(this,arguments);
+  };
+  Object.defineProperty(document,'hidden',{value:true,configurable:true});
+  document.dispatchEvent(new Event('visibilitychange'));
+  delete document.hidden;
+  document.dispatchEvent(new Event('visibilitychange'));
+ });
+ await page.waitForFunction(()=>!machinePollBusy);
+ assert.ok(checks218()>beforeResume,'resume checks the other machine');
+ assert.deepEqual(await page.evaluate(()=>abortedChecks),[],'resume must cancel old reads before starting a new poll');
+ assert.equal(await dot(page,'218'),'online');
+ // Count only failed reads, once per machine. Suspensions preserve the previous state.
  offline.add('218');await page.evaluate(()=>pollOtherMachines());
+ assert.equal(await dot(page,'218'),'pending');
+ assert.equal(await dot(page,'217'),'online');
+ const cancelPoll=async()=>page.evaluate(async()=>{
+  const check=pollOtherMachines();cancelSuspendedReads();await check;
+ });
+ await cancelPoll();
+ assert.equal(await dot(page,'218'),'pending');
+ await page.evaluate(()=>pollOtherMachines());
+ assert.equal(await dot(page,'218'),'pending','cancelled poll must not count');
+ await page.evaluate(()=>pollOtherMachines());
  assert.equal(await switchText(page,'218'),'218');
  assert.equal(await label(page,'218'),'218 · 离线');
  assert.equal(await dot(page,'218'),'offline');
  offline.delete('218');
+ await page.evaluate(()=>pollOtherMachines());
+ assert.equal(await dot(page,'218'),'online');
+ await cancelPoll();
+ assert.equal(await dot(page,'218'),'online','suspension alone must not change a green light');
+ offline.add('218');await page.evaluate(()=>pollOtherMachines());
+ assert.equal(await dot(page,'218'),'pending');
+ offline.delete('218');
+ await page.waitForFunction(()=>document.querySelector('#machineSwitch [data-machine="218"]').dataset.state==='online',null,{timeout:6000});
 
  // Switching to 218 keeps the finished session and unread marker in its project.
  await page.locator('#machineSwitch button[data-machine="218"]').click();
@@ -187,7 +225,11 @@ const lists={
  // The first machine offline on a first visit: its 503 still lists the machines, so the user can reach the other one.
  machines=both;offline.add('217');requests=[];
  page=await openPage();await page.goto('http://workanywhere.test/');
- await page.waitForFunction(()=>document.querySelector('#connection').textContent==='217 未连接');
+ await page.waitForFunction(()=>!projectBusy&&document.querySelector('#machineSwitch [data-machine="217"]')?.dataset.state==='pending');
+ assert.equal(await page.locator('#connection').isVisible(),false);
+ await page.evaluate(()=>loadProjects(false));assert.equal(await dot(page,'217'),'pending');
+ await page.evaluate(()=>loadProjects(false));
+ assert.equal(await page.locator('#connection').textContent(),'217 未连接');
  assert.equal(await page.locator('#machineSwitch').isVisible(),true,'switch drawn from the 503');
  assert.equal(await page.locator('#machineSwitch button').count(),2);
  assert.equal(await switchText(page,'217'),'217');
@@ -231,6 +273,26 @@ const lists={
  releasePost();postHold=null;await page.waitForTimeout(300);
  assert.equal(await page.evaluate(()=>trackedJobs['c'.repeat(32)]?.machine),'217');
  assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-swr-thread:218')?.includes('Which')??false),false,'no sent text on 218 cache');
+ await page.close();
+
+ // Two selected desktop devices: partial and total failures stay scoped, even on cancellation.
+ withForm=false;
+ for(const list of Object.values(lists))list.desktop_ui=true;
+ page=await openPage();await page.goto('http://workanywhere.test/');
+ await page.waitForFunction(()=>!projectBusy&&!machinePollBusy&&document.querySelectorAll('#machineSwitch [data-state="online"][aria-pressed="true"]').length===2);
+ const states=()=>page.locator('#machineSwitch .machine-dot').evaluateAll(dots=>dots.map(d=>d.dataset.state));
+ offline.add('218');await page.evaluate(()=>loadProjects(true));
+ assert.deepEqual(await states(),['online','pending']);
+ await page.evaluate(async()=>{const read=loadProjects(true);cancelSuspendedReads();await read});
+ assert.deepEqual(await states(),['online','pending']);
+ offline.add('217');
+ for(const expected of [['pending','pending'],['pending','offline'],['offline','offline']]){
+  await page.evaluate(()=>loadProjects(true));
+  assert.deepEqual(await states(),expected);
+ }
+ offline.clear();await page.evaluate(()=>loadProjects(true));
+ assert.deepEqual(await states(),['online','online']);
+ assert.equal(await page.locator('#connection').isVisible(),false);
  await page.close();
 
  assert.deepEqual(errors,[]);

@@ -127,6 +127,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  // An offline device shows a status line and a button that immediately retries the list.
  offline=true;await page.evaluate(()=>loadProjects(false));
  const device=page.locator('#machineSwitch button');
+ assert.equal(await device.getAttribute('data-state'),'pending');
+ assert.equal(await page.locator('#connection').isVisible(),false);
+ offline=false;await page.evaluate(()=>loadProjects(false));
+ assert.equal(await device.getAttribute('data-state'),'online');
+ offline=true;
+ for(const expected of ['pending','pending','offline']){
+  await page.evaluate(()=>loadProjects(false));
+  assert.equal(await device.getAttribute('data-state'),expected);
+ }
  assert.equal(await page.locator('#connection').isVisible(),true,'offline status is shown alongside the retry button');
  assert.equal(await device.getAttribute('aria-label'),'217 · 离线，点按重试');
  offline=false;const before=listHits;

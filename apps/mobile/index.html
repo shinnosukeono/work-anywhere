@@ -3847,6 +3847,11 @@ SOFTWARE.
     const anyMulti=single||activeMachineIds().some(id=>machinePayloads.get(id)?.data?.provider==='multi')||primary.provider==='multi'||workspaceTools.length>1;
     document.documentElement.classList.toggle('desktop-multi',Boolean(primary.desktop_ui));
     setWorkspaceMode(anyMulti?'multi':(primary.provider||'codex'));
+    // A cold desktop can learn its mode after adoptMachines. Match its normal default
+    // selection before the background poll can check an already active device again.
+    if(multiMachine()&&!oneMachineAtATime()&&!machinesSelectionInitialized&&!selectedMachines.size){
+      selectedMachines=new Set(machines.map(m=>m.id));
+    }
     projectDeviceLabel=single?primary.device||'':primary.device||projectDeviceLabel||'';
     syncNewManageProjects();
     const bar=$('providerSwitch');bar.classList.remove('hidden');
@@ -4656,6 +4661,7 @@ SOFTWARE.
   // the first machine keeps the old key names, so nothing is lost when a second machine is added.
   let machines=[],currentMachine='',machineEpoch=0;const machineRequests=new Set(),machineNotes=new Map(),machinePayloads=new Map(),machineActivities=new Map();
   const machineIdentityLabels=new Map(),machineDeviceLabels=new Map();
+  const offlineThreshold=3,machineFailures=new Map();
   let selectedMachines=new Set(),machinesSelectionInitialized=false;
   // A guest device may require a desktop task payload even in a single-machine CLI workspace.
   // Only the user's own catalog determines how the device buttons and Agent filters behave.
@@ -6585,6 +6591,7 @@ SOFTWARE.
     if(active&&active===currentMachine&&!next.some(m=>m.id===active)){const kept=machines.find(m=>m.id===active);if(kept)next.push(kept)}
     const prevIds=new Set(machines.map(m=>m.id));
     if(JSON.stringify(next)!==JSON.stringify(machines)){
+      for(const id of prevIds)if(!next.some(m=>m.id===id))machineFailures.delete(id);
       machines=next;try{localStorage.setItem('workanywhere-machines',JSON.stringify(next))}catch{}
       if($('settingsDialog').open)renderMachineNames();
       if($('inboxDialog').open&&activeInboxMsg&&!inboxDeliveryBusy&&!legacyInboxBusy){
@@ -6668,8 +6675,7 @@ SOFTWARE.
     const wasSelected=selectedMachines.has(id);
     if(wasSelected){
       if(selectedMachines.size<=1){
-        const entry=machinePayloads.get(id);
-        if(entry?.offline||connectionState==='offline')await loadProjects(false);
+        if(failedChecks(id)||connectionState==='offline')await loadProjects(false);
         return;
       }
       selectedMachines.delete(id);
@@ -6718,31 +6724,21 @@ SOFTWARE.
     row.classList.toggle('hidden',!list.length);
     $('connection').hidden=list.length>0&&connectionState!=='offline';
     bar.replaceChildren(...list.map(machine=>{
-      // single: the CLI workspace with several machines, the one on screen pressed. Its dot shows its last list read; another
-      // machine's dot, what is running or finished there, or that it is offline come from the background poll. The CLI's
-      // machine on screen shows no counts: the list and the tool bar do.
       const multi=multiMachine(),cli=oneMachineAtATime(),single=multi&&cli;
       const selected=!multi||machineShown(machine.id);
       const keyId=multi?machine.id:currentMachine;
       const entry=machinePayloads.get(keyId),note=cli&&selected?null:machineNotes.get(machine.id);
-      let state='unknown';
-      if(single){
-        state=selected?(['online','pending','offline'].includes(connectionState)?connectionState:'unknown'):note?(note.offline?'offline':'online'):'unknown';
-      }else if(!multi){
-        state=['online','pending','offline'].includes(connectionState)?connectionState:(entry?(entry.offline?'offline':'online'):'pending');
-      }else if(selected){
-        if(entry&&!entry.cached)state=entry.offline?'offline':'online';
-        else if(projectBusy)state='pending';
-        else if(entry?.cached)state='online';
-        else state=note?(note.offline?'offline':'online'):'pending';
-      }else{
-        state=note?(note.offline?'offline':'online'):'unknown';
-      }
+      const failures=failedChecks(keyId);
+      let state=selected?'pending':'unknown';
+      if(failures)state=failures>=offlineThreshold?'offline':'pending';
+      else if(selected&&(single||!multi))state=connectionState||state;
+      else if(note||(selected&&entry&&!entry.cached))state='online';
       const running=!cli&&selected&&entry?entry.projects.reduce((c,p)=>c+p.threads.filter(isRunning).length,0):(note?.running||0);
       const unread=!cli&&selected?Object.keys(activityStateFor(keyId).unread).length:(note?.unread||0);
       const dispLabel=machineLabel(machine.id)||machine.label||projectDeviceLabel||'这台电脑';
       const button=document.createElement('button'),dot=document.createElement('span'),parts=[[dispLabel,'']];
       if(state==='offline')parts.push(['离线','offline']);
+      else if(failures)parts.push(['连接不稳定，正在重试','pending']);
       else{if(running)parts.push(['运行 '+running,'running']);if(unread)parts.push([unread+' 新','unread'])}
       const isSharedMachine=isSharedDevice(machine)||machinePayloads.get(machine.id)?.data?.shared;
       button.className='machine-pill';button.dataset.origin=isSharedMachine?'shared':'own';button.dataset.state=state;
@@ -6750,10 +6746,14 @@ SOFTWARE.
       const textWrap=document.createElement('span');textWrap.className='machine-text';textWrap.textContent=dispLabel;button.append(textWrap);
       if(unread||running){const badge=document.createElement('span');badge.className='machine-pill-badge';badge.setAttribute('aria-hidden','true');badge.textContent=unread?(unread>9?'9+':String(unread)):'•';button.append(badge)}
       button.type='button';button.dataset.machine=machine.id;button.setAttribute('aria-pressed',String(selected));
-      button.title=parts.map(([text])=>text).join(' · ')+(parts.length>1?'':{online:' · 已连接',pending:' · 正在连接'}[state]||'')+(single?selected&&state==='offline'?'，点按重试':'':state==='offline'?'，点按重试':multi?'（可多选）':'');
+      const retry=selected&&failures>0&&(!multi||single||selectedMachines.size===1);
+      button.title=parts.map(([text])=>text).join(' · ')+(parts.length>1?'':{online:' · 已连接',pending:' · 正在连接'}[state]||'')+(retry?'，点按重试':multi&&!single?'（可多选）':'');
       button.setAttribute('aria-label',button.title);
-      // Pressing the machine on screen retries it when it is offline, as the status line did.
-      button.onclick=()=>{if(single){if(selected){if(connectionState==='offline')void loadProjects(false)}else void switchMachine(machine.id);return}if(!multi){if(state==='offline')void loadProjects(false);return}void toggleMachine(machine.id)};
+      button.onclick=()=>{
+        if(retry)void loadProjects(false);
+        else if(single&&!selected)void switchMachine(machine.id);
+        else if(multi&&!single)void toggleMachine(machine.id);
+      };
       return button;
     }));
     if(typeof requestAnimationFrame==='function')requestAnimationFrame(syncMachineBanner);else syncMachineBanner();
@@ -6778,31 +6778,60 @@ SOFTWARE.
     if(Math.abs(event.deltaY)>Math.abs(event.deltaX)){event.preventDefault();bar.scrollLeft+=event.deltaY}
   },{passive:false});
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',syncMachineBanner);
-  let machinePollBusy=false;
-  async function pollOtherMachines(){
-    if(paneHost)return;
-    if(machinePollBusy||document.hidden||!multiMachine())return;
+  // A device's first two failed catalog reads are transient. A cancelled read says
+  // nothing about reachability, and must neither increment nor reset the streak.
+  function failedChecks(id){return machineFailures.get(id||machines[0]?.id||'')||0}
+  function retryingMachine(id){const count=failedChecks(id);return count>0&&count<offlineThreshold}
+  function cancelledCheck(error){return error.stale||error.auth||authRedirecting}
+  async function readMachineProjects(id,source){
+    const epoch=machineEpoch;
+    const key=data=>id||data?.machine||data?.machines?.[0]?.id||machines[0]?.id||'';
+    const obsolete=()=>source==='poll'&&(epoch!==machineEpoch||machineShown(id)||!machines.some(m=>m.id===id));
+    let data;
+    try{
+      data=await api('/api/codex/projects',source==='current'?{}:{machine:id});
+    }catch(error){
+      if(!cancelledCheck(error)&&!obsolete()){
+        const machine=key(error.data);
+        machineFailures.set(machine,Math.min(offlineThreshold,failedChecks(machine)+1));
+      }
+      throw error;
+    }
+    if(obsolete())throw Object.assign(new Error('设备已切换'),{stale:true});
+    machineFailures.delete(key(data));
+    return {id,data};
+  }
+  let machinePollBusy=false,machineRetryTimer=null;
+  async function pollOtherMachines(retryOnly=false){
+    if(paneHost||authRedirecting||machinePollBusy||document.hidden||!multiMachine())return;
     machinePollBusy=true;
     try{
       for(const machine of machines){
-        if(machineShown(machine.id))continue;
-        let note;
+        if(document.hidden||authRedirecting)break;
+        if(machineShown(machine.id)||(retryOnly&&!retryingMachine(machine.id)))continue;
+        let data;
         try{
-          const data=await api('/api/codex/projects',{machine:machine.id}),next=data.projects||[];
-          if(!isSharedDevice(machine)&&pendingDeviceMode()){
-            rememberDeviceMode(data,machine.id);
-            if(singleDeviceMode===false)queueSync({projects:true});
-          }
-          if(machineShown(machine.id))continue;
-          const state=activityStateFor(machine.id);applyActivity(next,state);storeActivity(state,machine.id);
-          note={running:next.reduce((count,project)=>count+project.threads.filter(isRunning).length,0),unread:Object.keys(state.unread).length};
-        }catch{note={offline:true}}
-        machineNotes.set(machine.id,note);
+          ({data}=await readMachineProjects(machine.id,'poll'));
+        }catch{continue}
+        if(!isSharedDevice(machine)&&pendingDeviceMode()){
+          rememberDeviceMode(data,machine.id);
+          if(singleDeviceMode===false)queueSync({projects:true});
+        }
+        if(machineShown(machine.id))continue;
+        const next=data.projects||[],state=activityStateFor(machine.id);
+        applyActivity(next,state);storeActivity(state,machine.id);
+        machineNotes.set(machine.id,{running:next.reduce((count,project)=>count+project.threads.filter(isRunning).length,0),unread:Object.keys(state.unread).length});
       }
-    }finally{machinePollBusy=false;renderMachineSwitch()}
+    }finally{
+      machinePollBusy=false;renderMachineSwitch();
+      // Recheck only uncertain devices instead of waiting for the next minute's sweep.
+      clearTimeout(machineRetryTimer);
+      if(!document.hidden&&machines.some(m=>!machineShown(m.id)&&retryingMachine(m.id))){
+        machineRetryTimer=setTimeout(()=>void pollOtherMachines(true),3000);
+      }
+    }
   }
   setInterval(()=>void pollOtherMachines(),60000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pollOtherMachines()});
   async function loadProjects(background=false){
     if(authRedirecting||projectBusy||(background&&document.hidden))return;
     void loadUsage(!background);
@@ -6817,7 +6846,7 @@ SOFTWARE.
       // workspace reads every machine picked. Until the page knows which workspace this is (a first visit), it reads the
       // machine on screen the CLI way, and its answer tells.
       const cli=cliBridge(),single=oneMachineAtATime(),ids=single?[currentMachine]:activeMachineIds();
-      const results=await Promise.allSettled(ids.map(id=>api('/api/codex/projects',single?{}:{machine:id}).then(data=>({id,data}))));
+      const results=await Promise.allSettled(ids.map(id=>readMachineProjects(id,single?'current':'selected')));
       if(single&&results[0].status==='rejected')throw results[0].reason;
       // A stale desktop preference can start a multi-device read on a CLI account.
       // Resolve navigation before adopting the saved selection or merging any project lists.
@@ -6860,10 +6889,10 @@ SOFTWARE.
             }catch{}
             if(id===currentMachine||!primaryData)primaryData=data;
           }else{
+            if(cancelledCheck(res.reason))continue;
             lastErr=res.reason;
             const prev=machinePayloads.get(id);
-            machinePayloads.set(id,{data:prev?.data||res.reason?.data||{},projects:prev?.projects||[],offline:true,cached:false});
-            machineNotes.set(id,{offline:true});
+            machinePayloads.set(id,{data:prev?.data||res.reason?.data||{},projects:prev?.projects||[],cached:false});
             if(namesVersion===machineNamesVersion&&Array.isArray(res.reason?.data?.machines))adoptMachines(res.reason.data.machines,res.reason.status===404?null:res.reason.data.machine);
             // The cloud answers with the archive even while the computer is offline; drawn at once, as the CLI does.
             if([applyArchived(res.reason?.data?.archived_projects),mergePins(res.reason?.data?.pinned_threads)].some(Boolean)){persistArchived();if(projects.length)redrawArchive()}
@@ -6871,7 +6900,7 @@ SOFTWARE.
         }
         const afterIds=activeMachineIds().filter(id=>!ids.includes(id));
         if(afterIds.length){
-          const extra=await Promise.allSettled(afterIds.map(id=>api('/api/codex/projects',{machine:id}).then(data=>({id,data}))));
+          const extra=await Promise.allSettled(afterIds.map(id=>readMachineProjects(id,'selected')));
           for(let i=0;i<afterIds.length;i++){
             const id=afterIds[i],res=extra[i];
             if(res.status==='fulfilled'){
@@ -6884,12 +6913,13 @@ SOFTWARE.
               const st=activityStateFor(id);
               machineNotes.set(id,{running:tagged.reduce((c,p)=>c+p.threads.filter(isRunning).length,0),unread:Object.keys(st.unread).length});
             }else{
-              machinePayloads.set(id,{data:res.reason?.data||{},projects:[],offline:true,cached:false});
-              machineNotes.set(id,{offline:true});
+              if(cancelledCheck(res.reason))continue;
+              lastErr=res.reason;
+              if(!machinePayloads.has(id))machinePayloads.set(id,{data:res.reason?.data||{},projects:[],cached:false});
             }
           }
         }
-        if(!anyOk&&lastErr)throw lastErr;
+        if(!anyOk){if(lastErr)throw lastErr;return}
         rebuildMergedProjects();
         if(primaryData){
           try{localStorage.setItem('workanywhere-workspace-provider',primaryData.provider||'codex');localStorage.setItem('workanywhere-desktop-ui',primaryData.desktop_ui?'1':'')}catch{}
@@ -6898,6 +6928,7 @@ SOFTWARE.
         // A cold page learns desktop multi-device mode from its first response.
         // Fetch the other selected sources now instead of leaving them pending until a later poll.
         if(activeMachineIds().some(id=>!ids.includes(id)&&!afterIds.includes(id)))queueSync({projects:true});
+        if(lastErr&&activeMachineIds().some(retryingMachine))retrySync({projects:true});
         const scopedNext=visibleProjects();
         const fingerprint=JSON.stringify([
           activeMachineIds(),
@@ -6933,14 +6964,18 @@ SOFTWARE.
       if(changed||!background)refreshNewProjects();
       void prefetchRecent();
     }catch(error){
-      if(error.stale||error.auth||authRedirecting)return;
+      if(cancelledCheck(error))return;
       if(namesVersion===machineNamesVersion&&Array.isArray(error.data?.machines)){adoptMachines(error.data.machines,error.status===404?null:error.data.machine);if(cliBridge()?epoch!==machineEpoch:error.status===404){queueSync({projects:true});return}}
       // CLI workspace: a 404 from the machine still on screen (a relayed device just removed) is retried after a pause, like an offline one.
       // The cloud answers with the archive even while the computer is offline.
       if(error.data?.providers)configureWorkspace(error.data);
       if(([applyArchived(error.data?.archived_projects),mergePins(error.data?.pinned_threads)].some(Boolean))&&projects.length){persistArchived();redrawArchive()}
-      setConnection(offlineMachineText(),'offline');renderMachineSwitch();
-      if(!background&&!projects.length)$('projects').textContent=cliMode()?'电脑未连接。':'打开装有 Codex 的电脑后点击刷新。';
+      const offline=activeMachineIds().every(id=>failedChecks(id)>=offlineThreshold);
+      setConnection(offline?offlineMachineText():'正在重试连接…',offline?'offline':'pending');
+      if(!projects.length){
+        projectFingerprint='';
+        $('projects').textContent=offline?(cliMode()?'电脑未连接。':'打开装有 Codex 的电脑后点击刷新。'):'正在重试连接…';
+      }
       retrySync({projects:true})}
     finally{projectBusy=false;scheduleSync()}
   }
@@ -9759,7 +9794,13 @@ SOFTWARE.
     if(streamNeedCatchup){cancelSuspendedReads();queueSync({projects:true,history:true,jobs:true})}
     startEvents(streamNeedCatchup);
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelSuspendedReads();eventStream?.close();eventStream=null;streamNeedCatchup=true}else resumeEvents()});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){cancelSuspendedReads();eventStream?.close();eventStream=null;streamNeedCatchup=true}
+    else{
+      // resumeEvents cancels suspended reads. Start fresh checks only after that cleanup.
+      resumeEvents();void pollOtherMachines();
+    }
+  });
   window.addEventListener('pagehide',()=>{cancelSuspendedReads();eventStream?.close();eventStream=null;streamNeedCatchup=true});
   window.addEventListener('pageshow',()=>resumeEvents());
   // Resume handlers must cancel stale reads before preferences issue a new GET.
