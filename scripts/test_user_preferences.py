@@ -22,6 +22,39 @@ class PreferenceTests(unittest.TestCase):
         body = None if patch is None else {'settings': patch, 'initialize': initialize}
         return self.fixture.call_json('/api/preferences', body, user=user)
 
+    def test_account_avatar_revision_and_explicit_reset(self):
+        self.fixture.use({'jontyhuang': self.fixture.machine('217'), 'other': self.fixture.machine('218')})
+        route = '/api/preferences/avatar'
+        def read(user='jontyhuang'):
+            return self.fixture.call_json(route, user=user)
+        def save(choice, rev, user='jontyhuang'):
+            return self.fixture.call_json(route, dict(expected_user='jontyhuang', revision=rev, choice=choice), user=user)
+        self.assertEqual(read()[1]['choice'], None)
+        self.assertEqual(read('unknown')[0], 401)
+        self.assertEqual(save('tabby', 0, 'other')[0], 409)
+        self.assertEqual(save('tabby', 0)[1]['revision'], 1)
+        self.assertEqual(save('tabby', 0)[1]['revision'], 1)
+        self.assertEqual(save('sun', 0)[0], 409)
+        self.assertEqual(read('other')[1]['choice'], None)
+        self.assertEqual(self.call()[1]['revision'], 0)
+        self.assertEqual(self.store.avatar_response('jontyhuang', known='1')[1],
+                         {'user': 'jontyhuang', 'revision': 1, 'unchanged': True})
+        self.assertEqual(save('coder', 1)[1]['revision'], 2)
+        self.assertEqual(save('panda', 0)[0], 409)
+        self.assertEqual(PreferenceStore(self.store.directory).avatar_response('jontyhuang')[1]['choice'], 'coder')
+        with patch('user_preferences.os.replace', side_effect=OSError('disk unavailable')):
+            self.assertEqual(save('orbit', 2)[0], 503)
+        self.assertEqual(read()[1]['revision'], 2)
+
+    def test_avatar_is_limited_to_known_choices_and_square_jpeg_thumbnails(self):
+        path = '/api/preferences/avatar'
+        for value in ('fake', {}, 'https://example.org/photo.jpg', 'data:image/svg+xml,<svg/>',
+                      'data:image/jpeg;base64,/9j/AA==', 'data:image/jpeg;base64,%%%%', 'x' * 100000):
+            with self.subTest(value=str(value)[:40]):
+                body = dict(expected_user='jontyhuang', revision=0, choice=value)
+                self.assertEqual(self.fixture.call_json(path, body)[0], 400)
+        self.assertEqual(self.fixture.call_json(path)[1]['revision'], 0)
+
     def test_initialization_once_and_persistence_on_reload(self):
         self.assertEqual(self.call()[1]['revision'], 0)
         first = self.call({'theme': 'classic', 'sendMode': 'confirm'}, initialize=True)[1]

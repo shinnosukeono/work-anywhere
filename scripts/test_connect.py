@@ -225,6 +225,23 @@ class Connect(unittest.TestCase):
         for path in ('/register','/login','/reset-password'):
             self.req(path,status=303)
 
+    def test_avatar_password_only_shared(self):
+        path = '/connect/api/preferences/avatar'
+        self.req(path, status=401)
+        for name in ('alice', 'second'):
+            self.req('/connect/api/auth/register', dict(email=name+'@example.test', password='sample long password'), user=name)
+        profile = self.req(path)
+        self.assertEqual(profile['revision'], 0)
+        payload = dict(expected_user=profile['user'], revision=0, choice='orbit')
+        self.req(path, payload, status=409, user='second')
+        self.req(path, payload, status=403, Origin='https://other.example.test')
+        self.assertEqual(self.req(path, payload)['revision'], 1)
+        self.assertEqual(self.req(path)['choice'], 'orbit')
+        self.assertIsNone(self.req(path, user='second')['choice'])
+        self.assertTrue(self.req(path, **{'X-Avatar-Revision': '1'})['unchanged'])
+        self.req(path, dict(payload, choice='sun'), status=409)
+        self.assertEqual(self.req(path, dict(payload, revision=1, choice='coder'))['choice'], 'coder')
+
     def test_password_only_shared(self):
         auth = '/connect/api/auth/'
         data = dict(email='Simple@example.test',password='sample long password')

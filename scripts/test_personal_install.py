@@ -227,6 +227,11 @@ record.write_text(json.dumps(dict(auth_method='consumer',id_token_email='test@ex
         self.call(projects, Cookie=cookie, Host='foreign.test', status=403)
         self.call(projects + '?machine=other', Cookie=cookie, status=404)
         self.assertIn(b'Work Anywhere', self.call('/', Cookie=cookie))
+        avatar_path = '/api/preferences/avatar'
+        self.call(avatar_path, status=401)
+        profile = self.call(avatar_path, Cookie=cookie)
+        self.call(avatar_path, dict(expected_user=profile['user'], revision=0, choice='mint'), Cookie=cookie)
+        self.assertEqual(self.call(avatar_path, Cookie=cookie)['choice'], 'mint')
         data = self.call(projects, Cookie=cookie)
         self.assertEqual([p['id'] for p in data['providers']], ['claude'])
         self.assertEqual(data['projects'][0]['threads'][0]['id'], sid)

@@ -14,6 +14,7 @@ from auth import Auth
 from store import Store
 from relay import Relay, device_key, tools
 from wire import MAX_BODY
+from user_preferences import MAX_AVATAR_BODY, PreferenceStore
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / 'static'
@@ -59,6 +60,7 @@ def create(origin, state, demo=False, base_path=''):
     auth = Auth(db, origin, state/'test-mail.txt' if demo else None, base_path=base_path,
                 require_email_code=require_email_code)
     relay = Relay(auth)
+    profiles = PreferenceStore(state/'profiles')
     # Releases replace these files atomically. Read them on demand so updating
     # the UI or client installer never requires dropping live device sockets.
     for name in ('workspace.html', 'index.html', 'install.sh', 'install.ps1'):
@@ -121,6 +123,20 @@ def create(origin, state, demo=False, base_path=''):
         user = db.browser(auth.token(req))
         return web.json_response(dict(username=user['email'] if user else None, remembered=bool(user),
                                       providers=list(auth.providers), demo=demo, require_email_code=require_email_code))
+
+    async def avatar(req):
+        # A Connect profile belongs to the portal account, across all of its paired devices.
+        user = auth.require(req)['id']
+        raw = None
+        if req.method == 'POST':
+            if not req.content_length or req.content_length > MAX_AVATAR_BODY:
+                raise web.HTTPBadRequest(text='头像大小无效')
+            raw = await req.read()
+            if auth.require(req)['id'] != user:
+                raise web.HTTPForbidden(text='账号已更改')
+        status, result = await asyncio.to_thread(profiles.avatar_response, user, raw,
+                                                 req.headers.get('X-Avatar-Revision'))
+        return web.json_response(result, status=status)
 
     async def accounts(req):
         return await auth.handle(req, req.match_info['op'], await form(req))
@@ -198,6 +214,8 @@ def create(origin, state, demo=False, base_path=''):
         web.post(base_path+'/api/auth/{op:login|register|reset|code|logout}', accounts),
         web.get(base_path+'/oauth/{provider:github|google}', auth.oauth),
         web.get(base_path+'/oauth/{provider:github|google}/callback', auth.oauth),
+        web.get(base_path+'/api/preferences/avatar', avatar),
+        web.post(base_path+'/api/preferences/avatar', avatar),
         web.get(base_path+'/api/devices', listing),
         web.post(base_path+'/api/devices/{op:invite|confirm|cancel|revoke|rename}', devices),
         web.post(base_path+'/link/claim', claim), web.get(base_path+'/link/approval', approval),
