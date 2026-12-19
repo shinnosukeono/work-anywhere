@@ -542,6 +542,43 @@ class AccountTests(unittest.TestCase):
             with patch('claude_account.sys.platform', 'darwin'):
                 self.assertIsNone(gemini_subprocess_env(home))
 
+    def test_terminal_login_change_refreshes_cached_signout_without_five_minute_wait(self):
+        with tempfile.TemporaryDirectory() as folder:
+            account = GeminiAccount('agy', folder, home=folder)
+            account.usage = {'signedOut': True, 'stale': True}
+            account.usage_at = account.models_at = time.time()
+            def refreshed():
+                account.usage = {'stale': False, 'rateLimitsByLimitId': {}}
+            with patch.object(account, '_read_usage', side_effect=refreshed) as usage, \
+                 patch.object(account, '_read_models') as models:
+                account.refresh()
+                usage.assert_not_called()
+                token = Path(folder) / '.gemini/antigravity-cli/antigravity-oauth-token-unified'
+                token.parent.mkdir(parents=True)
+                token.write_text('fixture login metadata changed')
+                account.refresh()
+                self.assertFalse(account.usage['stale'])
+                self.assertNotIn('signedOut', account.usage)
+                self.assertEqual(usage.call_count, 1)
+                self.assertEqual(models.call_count, 1)
+                account.refresh()
+                self.assertEqual(usage.call_count, 1, 'unchanged login retains normal polling interval')
+                token.unlink()
+                account.refresh()
+                self.assertEqual(usage.call_count, 2, 'logout also invalidates the cached quota')
+
+    def test_login_changed_during_quota_read_is_checked_on_the_next_round(self):
+        with tempfile.TemporaryDirectory() as folder:
+            token = Path(folder) / '.gemini/antigravity-cli/antigravity-oauth-token-unified'
+            token.parent.mkdir(parents=True)
+            token.write_text('first')
+            account = GeminiAccount('agy', folder, home=folder)
+            with patch.object(account, '_read_usage', side_effect=lambda: token.write_text('second')) as usage, \
+                 patch.object(account, '_read_models'):
+                account.refresh()
+                account.refresh()
+                self.assertEqual(usage.call_count, 2)
+
 
 if __name__ == '__main__':
     unittest.main()

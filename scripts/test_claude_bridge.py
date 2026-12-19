@@ -30,6 +30,21 @@ class BridgeTests(unittest.TestCase):
     def submit(self, tid=None, **kwargs):
         return self.bridge.post_turn(tid, {'text': 'hello', 'confirmed': True, **kwargs})
 
+    def test_gemini_account_reader_uses_configured_cli(self):
+        config_path = Path(self.tmp.name) / 'config.json'
+        config = json.loads(config_path.read_text())
+        config.update(gemini_enabled=True, gemini='/configured/agy')
+        config_path.write_text(json.dumps(config))
+        with patch.dict(os.environ, WORKANYWHERE_CONFIG=str(config_path)), \
+             patch('account_details.read_gemini', return_value={'state': 'ready'}) as read:
+            spec = importlib.util.spec_from_file_location('bridge_gemini_account_test',
+                Path(__file__).resolve().parents[1] / 'services/bridge/claude_bridge.py')
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.GEMINI_ACCOUNT.usage = {'signedOut': True}
+            self.assertEqual(module.ACCOUNT_DETAILS.readers['gemini']()['state'], 'ready')
+        read.assert_called_once_with(binary='/configured/agy', signed_out=True)
+
     def command_process(self, events):
         writes = []
         class Input(io.StringIO):

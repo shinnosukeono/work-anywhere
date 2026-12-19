@@ -112,6 +112,45 @@ class AccountTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 a.read_gemini(folder)
 
+    def test_gemini_native_account_wins_over_old_record_and_cached_signout(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'GEMINI_API_KEY': '', 'GOOGLE_API_KEY': ''}):
+            store = Path(folder) / '.gemini/antigravity-cli'
+            store.mkdir(parents=True)
+            for name, email in [('antigravity-oauth-token', 'old@example.com'),
+                                ('antigravity-oauth-token-unified', 'new@example.com')]:
+                (store / name).write_text(json.dumps({'auth_method': 'consumer', 'id_token_email': email}))
+            before = {p.name: p.read_bytes() for p in store.iterdir()}
+            done = subprocess.CompletedProcess([], 0, 'Signed in as new@example.com (Google OAuth).\n', '')
+            with patch.object(a.subprocess, 'run', return_value=done) as run:
+                result = a.read_gemini(folder, signed_out=True, binary='/configured/agy')
+            self.assertEqual(result['identity'], 'new@example.com')
+            self.assertEqual(result['state'], 'ready')
+            self.assertNotIn('plan', result)
+            self.assertEqual(run.call_args.args[0], ['/configured/agy', '--log-file', os.devnull, 'login', '--status'])
+            self.assertEqual(before, {p.name: p.read_bytes() for p in store.iterdir()})
+
+    def test_gemini_native_failures_never_fall_back_to_another_account(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'GEMINI_API_KEY': '', 'GOOGLE_API_KEY': ''}):
+            store = Path(folder) / '.gemini/antigravity-cli'
+            store.mkdir(parents=True)
+            (store / 'antigravity-oauth-token').write_text(json.dumps({'auth_method': 'consumer', 'id_token_email': 'old@example.com'}))
+            for code, output, state in [(1, "Error: not signed in; run 'agy login' to sign in", 'signed_out'),
+                                        (1, 'flag not defined: secret-from-cli', 'unknown'),
+                                        (2, 'secret-from-cli', 'unknown')]:
+                with self.subTest(code=code, output=output), patch.object(a.subprocess, 'run',
+                        return_value=subprocess.CompletedProcess([], code, '', output)):
+                    result = a.read_gemini(folder, binary='agy')
+                self.assertEqual(result['state'], state)
+                self.assertNotIn('identity', result)
+                self.assertNotIn('secret', json.dumps(result))
+            with patch.object(a.subprocess, 'run', side_effect=subprocess.TimeoutExpired('agy', 8)):
+                self.assertEqual(a.read_gemini(folder, binary='agy')['state'], 'unknown')
+            with patch.object(a.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, 'secret-unrecognized-format', '')):
+                result = a.read_gemini(folder, binary='agy')
+                self.assertEqual(result['state'], 'ready')
+                self.assertIsNone(result['identity'])
+                self.assertNotIn('secret', json.dumps(result))
+
     def wait_read(self, cache):
         until = time.monotonic() + 2
         while cache.running and time.monotonic() < until: time.sleep(.005)

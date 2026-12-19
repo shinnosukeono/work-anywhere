@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import subprocess
 import threading
 import time
@@ -109,13 +110,35 @@ def read_claude(binary, cwd):
     return claude_details(data)
 
 
-def read_gemini(home=None, signed_out=False):
+def read_gemini(home=None, signed_out=False, binary=None):
     # agy usage exposes quotas, not a subscription tier. Only the named email field is read;
     # the token object is never decoded, returned, copied or used to contact an internal API.
     if os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY'):
         if signed_out:
             return {'state': 'signed_out'}
         return {'state': 'unknown', 'note': '检测到 API 配置，请在 Antigravity 中确认当前登录方式'}
+    if binary is not None:
+        # The CLI owns account selection (including keyring and unified login).
+        # A legacy file can belong to a different account; it is not a fallback
+        # when the native status command fails. Cached quota failures are older
+        # evidence and must not override a fresh successful native check.
+        from claude_account import gemini_subprocess_env
+        try:
+            run = subprocess.run([str(binary), '--log-file', os.devnull, 'login', '--status'],
+                cwd=home or Path.home(), stdin=subprocess.DEVNULL, capture_output=True,
+                text=True, encoding='utf-8', errors='replace', timeout=8,
+                env=gemini_subprocess_env(home),
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except (OSError, subprocess.SubprocessError):
+            return {'state': 'unknown', 'note': 'Antigravity 登录状态读取失败，请稍后重试'}
+        if run.returncode == 1 and 'not signed in' in (run.stdout + run.stderr).lower():
+            return {'state': 'signed_out'}
+        if run.returncode != 0:
+            return {'state': 'unknown', 'note': 'Antigravity 登录状态读取失败，请稍后重试'}
+        found = re.fullmatch(r'Signed in as ([^\s@]+@[^\s@]+\.[^\s@]+) \(Google OAuth\)\.', run.stdout.strip())
+        return {'state': 'ready', 'identity': text(found[1]) if found else None,
+                'source': 'Antigravity CLI 当前登录状态',
+                'note': '订阅级别未知：当前 Antigravity 未提供此信息'}
     store = Path(home or Path.home()) / '.gemini/antigravity-cli'
     # Match the background CLI's legacy record first; never substitute another
     # account when that record exists but is invalid. Unified sign-in stores the

@@ -78,7 +78,7 @@ CODEX_ACCOUNT = CodexAccount(native_sessions.codex_binary) if MULTI and 'codex' 
 ACCOUNT_DETAILS = AccountDetails({
     **({'claude': lambda: read_claude(CONFIG['claude'], str(ROOT))} if 'claude' in ENABLED else {}),
     **({'codex': lambda: read_codex(native_sessions.codex_binary)} if CODEX_ACCOUNT else {}),
-    **({'gemini': lambda: read_gemini(signed_out=bool(GEMINI_ACCOUNT.usage.get('signedOut')))} if GEMINI_ACCOUNT is not None else {}),
+    **({'gemini': lambda: read_gemini(binary=CONFIG['gemini'], signed_out=bool(GEMINI_ACCOUNT.usage.get('signedOut')))} if GEMINI_ACCOUNT is not None else {}),
 })
 
 

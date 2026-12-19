@@ -155,17 +155,35 @@ def parse_gemini_models(text):
 
 
 class GeminiAccount:
-    def __init__(self, binary, cwd):
+    def __init__(self, binary, cwd, home=None):
         self.binary, self.cwd = binary, cwd
+        self.home = Path(home) if home is not None else Path.home()
+        self.auth_signature = self._auth_signature()
         self.usage = {'rateLimitsByLimitId': {}, 'error': 'Gemini 额度正在读取'}
         self.usage_at = 0
         self.models, self.default_model, self.models_at = [], None, 0
+
+    def _auth_signature(self):
+        # Watch metadata only, never credentials. Terminal sign-ins happen
+        # outside the web login callback and must invalidate old quota errors.
+        result = []
+        for name in ('antigravity-oauth-token', 'antigravity-oauth-token-unified'):
+            try:
+                record = (self.home / '.gemini/antigravity-cli' / name).stat()
+                result.append((record.st_ino, record.st_size, record.st_mtime_ns))
+            except OSError:
+                result.append(None)
+        return tuple(result)
 
     def refresh_soon(self):
         """Read the quota on the monitor's next round, e.g. once a Gemini task has used some."""
         self.usage_at = 0
 
     def refresh(self):
+        signature = self._auth_signature()
+        if signature != self.auth_signature:
+            self.auth_signature = signature
+            self.usage_at = self.models_at = 0
         now = time.time()
         if now - self.usage_at >= GEMINI_USAGE_INTERVAL:
             self.usage_at = now
