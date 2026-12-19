@@ -13,17 +13,28 @@ async function check(browser, width) {
   page.setDefaultTimeout(7000);
   const errors = [], posts = [];
   let user = 'alice';
+  const profiles=new Map();
   page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>{
     window.EventSource=class extends EventTarget{close(){}};
     localStorage.setItem('workanywhere-provider','codex');
   });
-  await page.route('**/*',route=>{
+  await page.route(/^https?:/,route=>{
     const request=route.request(), path=new URL(request.url()).pathname;
     if(request.method()==='POST')posts.push([path,request.postData()]);
     if(path==='/')return route.fulfill({contentType:'text/html',body:fs.readFileSync('apps/mobile/index.html')});
     if(path==='/assets/markdown-it.min.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('apps/mobile/vendor/markdown-it.min.js')});
     if(path.endsWith('/attachments/'+asset.id))return route.fulfill({path:photo});
+    if(path==='/api/preferences/avatar'){
+      const data=profiles.get(user)||{user,revision:0,choice:null};
+      if(request.method()==='POST'){
+        const body=request.postDataJSON();
+        assert.equal(body.expected_user,user);
+        assert.equal(body.revision,data.revision);
+        profiles.set(user,{user,revision:data.revision+1,choice:body.choice});
+      }
+      return route.fulfill({json:profiles.get(user)||data});
+    }
     if(path==='/api/preferences')return route.fulfill({json:{user,revision:1,settings:{
       theme:width===768?'gemini-dark':'gemini-light',sendMode:'fast',runningSend:'queued',fastDelivery:'queue'}}});
     if(path==='/api/codex/models')return route.fulfill({json:{models:[{id:'default',name:'Default',provider:'codex'}]}});
@@ -37,7 +48,7 @@ async function check(browser, width) {
       {id:'u2',role:'user',text:'x'.repeat(175),attachments:[asset]}],next_cursor:null}});
     return route.fulfill({json:{}});
   });
-  const ready=()=>page.waitForFunction(name=>accountPreferencesUser===name&&!preferenceBusy&&projects.length,user);
+  const ready=()=>page.waitForFunction(name=>accountPreferencesUser===name&&!preferenceBusy&&avatarSync?.owner===name&&!avatarSync.busy&&projects.length,user);
   const profile=page.locator('#profileAvatar');
   const selected=()=>page.locator('.avatar-swatch[aria-pressed=true]').getAttribute('data-choice');
   await page.goto(site+'#settings');
@@ -76,6 +87,7 @@ async function check(browser, width) {
   const tabby=await cssImage(profile);
   assert.match(tabby,/data:image\/svg/);
   assert.equal(await cssImage(page.locator('.avatar-preview .my-avatar')),tabby);
+  await ready();await page.evaluate(()=>localStorage.removeItem(avatarKey()));
   await page.reload();await ready();
   assert(await page.locator('#prefs-appearance').isVisible());
   assert.equal(await selected(),'tabby');
@@ -131,7 +143,15 @@ async function check(browser, width) {
   await page.click('#resetAvatar');
   assert.equal(await selected(),'coder');
   assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-message-avatar:alice')),null);
-  assert(!posts.some(([path,body])=>/avatar|image\/jpeg|redpanda\.png/.test(path+(body||''))));
+  await ready();
+  assert.equal(profiles.get('alice').choice,'coder');
+  assert(!profiles.has('bob'));
+  const updates=posts.filter(([path])=>path==='/api/preferences/avatar').map(([,body])=>JSON.parse(body).choice);
+  assert.equal(updates[0],'tabby');
+  assert.match(updates[1],/^data:image\/jpeg;base64,/);
+  assert(updates[1].length<=90000);
+  assert.equal(updates.at(-1),'coder');
+  assert(!posts.some(([path,body])=>path!=='/api/preferences/avatar'&&/image\/jpeg|redpanda\.png/.test(body||'')));
   assert.deepEqual(errors,[]);
   await page.close();
 }

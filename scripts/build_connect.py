@@ -81,6 +81,7 @@ def build(output):
     for module in ('server.py', 'auth.py', 'store.py', 'relay.py', 'wire.py', 'requirements.txt',
                    'static/index.html', 'static/connect.js', 'static/connect.css', 'static/storage.js'):
         files.append((module, (SOURCE/module).read_bytes()))
+    files.append(('user_preferences.py', (base.ROOT/'services/api/user_preferences.py').read_bytes()))
     files.extend([('workspace_routes.py', (base.PERSONAL/'workspace_routes.py').read_bytes()),
                   ('static/workspace.html', html.encode()), ('static/install.sh', installer),
                   ('static/install.ps1', windows_installer(extra))])

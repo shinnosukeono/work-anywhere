@@ -23,6 +23,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       const page = await ctx.newPage();
       page.setDefaultTimeout(6500);
       const errors = [];
+      const avatar={user:'alice',revision:0,choice:null};
       page.on('pageerror', e => {errors.push(e.message);console.error(e.message,e.stack)});
       await page.addInitScript(() => {
         window.EventSource = class extends EventTarget {
@@ -43,6 +44,10 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         }
         if(path.endsWith('/file'))return route.fulfill({json:{name:'notes.md',text:'# Separate file pane',markdown:true}});
         if (path === '/api/health') return route.fulfill({json: {ok: true, user: 'alice'}});
+        if (path === '/api/preferences/avatar') {
+          if(route.request().method()==='POST'){avatar.choice=route.request().postDataJSON().choice;avatar.revision++}
+          return route.fulfill({json:avatar});
+        }
         if (path === '/api/preferences') return route.fulfill({json: {user: 'alice', revision: 1, settings: {theme: 'gemini-light', sendMode, runningSend: 'queued', fastDelivery: 'queue'}}});
         if (path === '/api/machines') return route.fulfill({json: {machines: [{id: '217', label: 'dev-217'}]}});
         if (path === '/api/codex/projects') {
