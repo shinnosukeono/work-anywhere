@@ -135,6 +135,14 @@ def gemini_subprocess_env(home=None):
         return None
     env = os.environ.copy()
     env['DBUS_SESSION_BUS_ADDRESS'] = 'disabled:'
+    # agy 1.6.1 selects its remote/file credential loader from SSH markers.
+    # A headless systemd bridge has none and otherwise reads a different login
+    # even with DBus disabled. Scope this selector to Gemini child processes,
+    # only for an existing unified file and no graphical session. It does not
+    # create an SSH connection or change the user's credentials.
+    if ((store / 'antigravity-oauth-token-unified').is_file()
+            and not any(env.get(key) for key in ('SSH_CONNECTION', 'SSH_CLIENT', 'DISPLAY', 'WAYLAND_DISPLAY'))):
+        env['SSH_CONNECTION'] = '127.0.0.1 0 127.0.0.1 0'
     return env
 
 

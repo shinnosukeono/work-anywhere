@@ -567,6 +567,24 @@ class AccountTests(unittest.TestCase):
                 account.refresh()
                 self.assertEqual(usage.call_count, 2, 'logout also invalidates the cached quota')
 
+    def test_unified_file_login_uses_headless_loader_without_changing_parent_environment(self):
+        with tempfile.TemporaryDirectory() as folder, patch('claude_account.sys.platform', 'linux'), \
+             patch.dict(os.environ, {'SSH_CONNECTION': '', 'SSH_CLIENT': '', 'DISPLAY': '', 'WAYLAND_DISPLAY': ''}):
+            store = Path(folder) / '.gemini/antigravity-cli'
+            store.mkdir(parents=True)
+            (store / 'antigravity-oauth-token').write_text('{}')
+            self.assertFalse(claude_account.gemini_subprocess_env(folder).get('SSH_CONNECTION'))
+            (store / 'antigravity-oauth-token-unified').write_text('{}')
+            env = claude_account.gemini_subprocess_env(folder)
+            self.assertEqual(env['SSH_CONNECTION'], '127.0.0.1 0 127.0.0.1 0')
+            self.assertEqual(os.environ['SSH_CONNECTION'], '')
+            for key in ('SSH_CONNECTION', 'SSH_CLIENT', 'DISPLAY', 'WAYLAND_DISPLAY'):
+                with self.subTest(key=key), patch.dict(os.environ, {key: 'existing'}):
+                    env = claude_account.gemini_subprocess_env(folder)
+                    self.assertEqual(env[key], 'existing')
+                    if key != 'SSH_CONNECTION':
+                        self.assertFalse(env.get('SSH_CONNECTION'))
+
     def test_login_changed_during_quota_read_is_checked_on_the_next_round(self):
         with tempfile.TemporaryDirectory() as folder:
             token = Path(folder) / '.gemini/antigravity-cli/antigravity-oauth-token-unified'
