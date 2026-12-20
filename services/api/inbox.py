@@ -1,4 +1,5 @@
 """Cross-user message forwarding and inbox storage for Work Anywhere."""
+import base64
 import json
 import os
 import re
@@ -188,6 +189,16 @@ class InboxMixin:
         delivery = re.fullmatch(r'/api/inbox/dispatches/([0-9a-f]{32})', path)
         if delivery:
             self.send_json(200, dispatch_receipt(self, delivery[1], _forward_store())); return True
+        if path in ("/api/inbox/sealed", "/api/inbox/sealed/summary"):
+            me = self.workspace()[0]
+            with STORE_LOCK:
+                messages = [m for m in _load_inbox(me) if m.get('sealed') and m.get('sealed_to') == me]
+            result = {'user': me, 'users': sorted(set(_known_users()) - {me}),
+                      'unread': sum(not m.get('read') for m in messages)}
+            if path == '/api/inbox/sealed':
+                result['messages'] = messages
+            self.send_json(200, result)
+            return True
         if path == "/api/inbox/users":
             me = self.workspace()[0]
             known = _known_users()
@@ -253,6 +264,31 @@ class InboxMixin:
         if path == '/api/inbox/prepare':
             body = self._inbox_post_json(max_len=65536)
             if body is not None: self.send_json(200, prepare_forward(self, body, _forward_store()))
+            return True
+        if path == "/api/inbox/sealed":
+            # A read-only snapshot. Never submit it to a model, fetch source
+            # messages on the server, or accept plaintext notes or routing rules.
+            body = self._inbox_post_json(max_len=90000)
+            if body is None:
+                return True
+            sender = self.workspace()[0]
+            recipient = body.get('to')
+            sealed = body.get('sealed')
+            if (set(body) != {'to', 'request_id', 'sealed'} or not isinstance(recipient, str)
+                    or not isinstance(sealed, str) or not re.fullmatch(r'[A-Za-z0-9_-]{39,87419}', sealed)):
+                raise ForwardError(400, '加密消息格式无效')
+            try:
+                raw = base64.urlsafe_b64decode(sealed + '=' * (-len(sealed) % 4))
+            except ValueError:
+                raise ForwardError(400, '加密消息格式无效') from None
+            if not 29 <= len(raw) <= 65536 + 28 or base64.urlsafe_b64encode(raw).rstrip(b'=').decode() != sealed:
+                raise ForwardError(400, '加密消息格式无效')
+            message, created = _forward_store().send_text(sender, recipient, body['request_id'], {
+                'text': '加密消息', 'human_notice': True, 'sealed': sealed,
+                'sealed_id': body['request_id'], 'sealed_to': recipient,
+            }, eligible=set(_known_users()) - {sender})
+            self.send_json(200, {'ok': True, 'id': message['id'], 'to': recipient,
+                                 'replayed': not created, 'deleted': message.get('deleted', False)})
             return True
         if path == "/api/inbox/send":
             body = self._inbox_post_json(max_len=132000)

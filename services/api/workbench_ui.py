@@ -32,18 +32,24 @@ PAIRING = r"""<style>
 """
 
 
-def mobile(mobile_root):
+def mobile(mobile_root, *, hosted=False):
     # Keep these overrides confined to the personal release. Fail on layout drift.
     page = (mobile_root / 'index.html').read_text(encoding='utf-8')
+    style = (mobile_root / 'vendor/wa-personal.css').read_text(encoding='utf-8')
+    if hosted:
+        # Only the main site handles subscriptions and sealed inbox delivery.
+        for selector in ('#inboxButton, ', '#forwardSettings, ', '#pushSettings, '):
+            if style.count(selector) != 1:
+                raise ValueError('Check hosted UI compatibility: ' + selector)
+            style = style.replace(selector, '')
     overrides = [
         ('</head>', '<script>const hostedServices=false;</script><style>\n'
-         + (mobile_root / 'vendor/wa-personal.css').read_text(encoding='utf-8') + '\n</style></head>'),
+         + style + '\n</style></head>'),
         ("if(!paneHost){\n    void loadInbox();", "if(!paneHost&&hostedServices){\n    void loadInbox();"),
         ('async function loadTeamShares(silent=false){', 'async function loadTeamShares(silent=false){if(!hostedServices)return;'),
         ("if(!paneHost&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){",
          "if(hostedServices&&!paneHost&&'serviceWorker' in navigator){"),
         ('async function loadRelays(){', 'async function loadRelays(){if(!hostedServices)return;'),
-        ('async function renderPush(){', 'async function renderPush(){if(!hostedServices)return;'),
         ("valid(permissionChoices.default))||'full'", "valid(permissionChoices.default))||'ask'"),
         ('const available=mergedProviderInfo(primary,single);',
          "const available=mergedProviderInfo(primary,single).filter(p=>p.ready||p.status==='signed_out');"),
@@ -51,6 +57,8 @@ def mobile(mobile_root):
         ("d.username==='yuhao'", 'false'),
         ('https://research.oridock.com', 'https://disabled.invalid'),
     ]
+    if not hosted:
+        overrides.append(('async function renderPush(){', 'async function renderPush(){if(!hostedServices)return;'))
     for original, replacement in overrides:
         if original not in page:
             raise ValueError('Check personal UI compatibility: ' + original)
@@ -60,7 +68,7 @@ def mobile(mobile_root):
 
 def workbench(mobile_root, *, hosted=False):
     # Every tab addresses one immutable device, even when another tab switches devices.
-    html = mobile(mobile_root).decode()
+    html = mobile(mobile_root, hosted=hosted).decode()
     vendor = mobile_root / 'vendor'
     page = '__WA_BASE__/d/__WA_DEVICE_ID__'
     start = html.index('  const $=id=>document.getElementById(id);')
@@ -105,7 +113,7 @@ def workbench(mobile_root, *, hosted=False):
         const frame=document.createElement('iframe');"""),
         ("frame.src=url;body.replaceChildren(frame);", "frame.src=context.objectUrl||url;body.replaceChildren(frame);"),
         ("(await read('/api/devices')).devices.filter(d=>", "(await read('/api/devices')).devices.filter(d=>"
-         "(waTransport.encrypted?d.id===connect.id:!d.encrypted)&&"),
+         "(waTransport.encrypted?(d.encrypted===true||d.encrypted===1):!d.encrypted)&&"),
         ("function machineUrl(path,id=currentMachine){return ",
          "function machineUrl(path,id=currentMachine){return (path.startsWith('/api/codex/')||path==='/api/preferences'||path==='/api/sidebar'?'"
          +page+"':'__WA_BASE__') + ("),

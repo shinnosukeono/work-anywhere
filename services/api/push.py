@@ -310,6 +310,15 @@ class Notifier:
         names = self.names_for(login) if self.names_for else {}
         for machine in self.machines_for(login):
             code, listing = self.fetch(machine, "/projects")
+            if code == 423 and machine.get('_owner') == login and machine['id'] in ('217', '218', '130'):
+                # Enrolled agents refuse the ordinary catalog. This optional signal
+                # carries no workspace data, even for a previously subscribed browser.
+                code, signal = self.fetch(machine, '/e2ee/notice')
+                valid = (code == 200 and isinstance(signal, dict)
+                         and all(isinstance(signal.get(k), str) and len(signal[k]) == 32
+                                 for k in ('session', 'change')))
+                found[machine['id']] = (signal['session'], signal['change']) if valid else None
+                continue
             if code != 200 or not isinstance(listing, dict):
                 found[machine["id"]] = None
                 continue
@@ -345,7 +354,11 @@ class Notifier:
                 if then is not None:
                     after[source] = then
                 continue
-            if then is not None:
+            if isinstance(now, tuple):
+                if isinstance(then, tuple) and then[0] == now[0] and then[1] != now[1]:
+                    notices.append(dict(kind='secure', title='Work Anywhere', body='加密工作台有新动态',
+                                        id=secrets.token_hex(6), at=time.time()))
+            elif isinstance(then, dict):
                 notices += changes(then, now)
             after[source] = now
         for source, then in (before or {}).items():
@@ -409,12 +422,13 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
   const quiet=windows.some(client=>client.visibilityState==='visible');
   if(!notices.length)notices=[{id:'update',title:'Work Anywhere',body:'会话有新动态'}];
-  for(const notice of notices.slice(-3))await self.registration.showNotification(notice.title,{body:notice.body,tag:String(notice.id),renotify:!quiet,silent:quiet,data:{thread:notice.thread||'',machine:notice.machine||''}});
+  for(const notice of notices.slice(-3))await self.registration.showNotification(notice.title,{body:notice.body,tag:String(notice.id),renotify:!quiet,silent:quiet,data:{thread:notice.thread||'',machine:notice.machine||'',secure:notice.kind==='secure'}});
 })()));
 self.addEventListener('notificationclick',event=>{
   event.notification.close();
   const data=event.notification.data||{},query=data.thread?'?'+new URLSearchParams({thread:data.thread,machine:data.machine||''}):'';
   event.waitUntil((async()=>{
+    if(data.secure){await self.clients.openWindow('/secure');return}
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
     for(const client of windows){if('focus' in client){await client.focus();client.postMessage({type:'open-thread',thread:data.thread||'',machine:data.machine||''});return}}
     await self.clients.openWindow('/'+query);

@@ -1,8 +1,11 @@
-"""Exercise two distinct SSH bridge handlers behind the real main API, with test keys only."""
+"""Exercise three distinct SSH bridge handlers behind the real main API, with test keys only."""
 import base64
 import hashlib
 import http.client
 import importlib.util
+import io
+import shutil
+import urllib.error
 import json
 import os
 import pty
@@ -22,6 +25,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 import build_hosted_e2ee as kit
+import deploy_bridge_patch_when_idle as deploy
 
 ROOT = kit.ROOT
 INFO = b'Work Anywhere Connect/e2ee/v1'
@@ -34,6 +38,57 @@ def load(path, **env):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
+
+
+class HostedInstall(unittest.TestCase):
+    def test_idle_upgrade_checks_and_restores_the_extension(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            live = home/'.local/share/workanywhere'
+            data = home/'.config/workanywhere'
+            data.mkdir(parents=True)
+            (data/'token').write_text('fixture')
+            (data/'state.json').write_text('{"jobs":{}}')
+            (data/'config.json').write_text(json.dumps(dict(
+                device_name='130', state_file=str(data/'state.json'), token_file=str(data/'token'))))
+            (data/'e2ee-required').touch()
+            (live/'wa_hosted').mkdir(parents=True)
+            shutil.copyfile(ROOT/'services/bridge/claude_bridge.py',live/'claude_bridge.py')
+            route = live/'wa_hosted/workspace_routes.py'
+            route.write_bytes(b'# old version')
+            package = home/'kit'
+            kit.build(package)
+            kit.stage(package, '130', live)
+            candidate = package/'candidate'
+            def answer(req, timeout):
+                if req.full_url.endswith('/projects'):
+                    raise urllib.error.HTTPError(req.full_url,423,'Locked',{},None)
+                self.assertTrue(req.full_url.endswith('/e2ee'))
+                return io.BytesIO(b'{"active":true,"device":"130"}')
+            with patch.dict(os.environ,HOME=tmp), patch.object(deploy.time,'sleep'), \
+                    patch.object(deploy.subprocess,'run') as restart, \
+                    patch.object(deploy.urllib.request,'urlopen',side_effect=answer):
+                with self.assertRaisesRegex(RuntimeError,'idle restart'):
+                    deploy.main(candidate,'hot')
+                route.write_bytes(b'# other version')
+                with self.assertRaisesRegex(RuntimeError,'Live code changed'):
+                    deploy.main(candidate)
+                restart.assert_not_called()
+                route.write_bytes(b'# old version')
+                restart.side_effect = [RuntimeError('restart failed'), None]
+                with self.assertRaisesRegex(RuntimeError,'restart failed'):
+                    deploy.main(candidate)
+                self.assertEqual(route.read_bytes(),b'# old version')
+                self.assertFalse((live/'wa_hosted/__main__.py').exists())
+                self.assertTrue((data/'e2ee-required').exists())
+                restart.side_effect = None
+                deploy.main(candidate)
+                self.assertEqual(restart.call_args.args[0],['/bin/bash', str(live/'restart-bridge.sh')])
+                receipt = json.loads((candidate/'result.json').read_bytes())
+                self.assertTrue(receipt['encrypted'])
+                self.assertEqual(receipt['sha256'],json.loads((candidate/'manifest.json').read_bytes())['sha256'])
+                self.assertEqual(route.read_bytes(),(ROOT/'services/personal/workspace_routes.py').read_bytes())
+                self.assertEqual((Path(receipt['backup'])/'wa_hosted/workspace_routes.py').read_bytes(),b'# old version')
 
 
 class Hosted(unittest.TestCase):
@@ -54,7 +109,7 @@ class Hosted(unittest.TestCase):
         self.addCleanup(sys.path.remove,str(self.kit))
         self.devices, self.keys, self.scopes = {}, {}, {}
         entries = []
-        for name in ('217','218'):
+        for name in ('217','218','130'):
             home = self.root/name
             data = home/'.config/workanywhere'
             data.mkdir(parents=True, mode=0o700)
@@ -85,7 +140,12 @@ class Hosted(unittest.TestCase):
                     self.headers['X-WorkAnywhere-User']='jontyhuang'
                 return super().workspace(**kwargs)
         self.port = self.start(TestProxy)
-        self.origin = api.ALLOWED_ORIGIN = 'http://127.0.0.1:'+str(self.port)
+        self.origin = api.ALLOWED_ORIGIN = TestProxy.allowed_origin = 'http://127.0.0.1:'+str(self.port)
+        import inbox
+        for attr, value in [('WORKSPACES_FILE', self.registry), ('INBOX_DIR', self.root/'inbox')]:
+            override = patch.object(inbox, attr, value)
+            override.start()
+            self.addCleanup(override.stop)
 
     def cli(self,name,action):
         return subprocess.run([sys.executable,'-I',str(self.kit/'wa_hosted'),action],
@@ -94,9 +154,9 @@ class Hosted(unittest.TestCase):
     def activate(self,name):
         (self.root/name/'.config/workanywhere/e2ee/required').write_text('{}')
 
-    def request(self,path,data=None,*,user='jontyhuang',origin=None,expected=200,stream=False):
+    def request(self,path,data=None,*,user='jontyhuang',origin=None,expected=200,stream=False,mime='application/octet-stream'):
         conn=http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
-        headers={'X-WorkAnywhere-User':user, 'Origin':origin or self.origin,'Content-Type':'application/octet-stream'}
+        headers={'X-WorkAnywhere-User':user, 'Origin':origin or self.origin,'Content-Type':mime}
         conn.request('GET' if data is None else 'POST',path,data,headers)
         result=conn.getresponse()
         self.assertEqual(result.status,expected)
@@ -220,6 +280,93 @@ class Hosted(unittest.TestCase):
         self.request('/api/codex/projects?machine='+name,expected=423)
         self.assertNotEqual(self.cli(name,'status').returncode,0)
 
+    def test_encrypted_single_session_deletion_and_busy_protection(self):
+        tid = '12345678-5555-4321-8888-223456789012'
+        for n,b in self.devices.items():
+            self.activate(n)
+            b.STATE['threads'][tid] = dict(id=tid,provider='claude',title='private-'+n,cwd=str(self.root/n))
+        path = 'codex/threads/'+tid+'/delete'
+        b = self.devices['130']
+        b.STATE['jobs']['active'] = dict(thread_id=tid,status='waiting')
+        self.get('130',path,{},status=409)
+        self.assertIn(tid,b.STATE['threads'])
+        b.STATE['jobs']['active']['status'] = 'completed'
+        self.get('130',path,{'all':True},status=400)
+        self.assertEqual(self.get('130',path+'?machine=local',{}),dict(thread_id=tid,deleted=True))
+        self.get('130',path,{},status=404)
+        self.assertNotIn(tid,b.STATE['threads'])
+        self.assertIn(tid,self.devices['217'].STATE['threads'])
+        self.assertIn(tid,self.devices['218'].STATE['threads'])
+        self.request('/api/codex/threads/'+tid+'?machine=130',expected=423)
+
+    def test_sealed_inbox_is_recipient_only_and_retries_are_idempotent(self):
+        path = '/api/inbox/sealed'
+        def post(packet, expected=200, *, url=path, user='jontyhuang'):
+            return json.loads(self.request(url,json.dumps(packet).encode(),mime='application/json',
+                                           user=user,expected=expected))
+        envelope = dict(to='guest',request_id=secrets.token_hex(16),sealed=secrets.token_urlsafe(64))
+        for extra in (dict(to='jontyhuang'),dict(to='unknown'),dict(text='private-plaintext'),
+                      dict(note='private-note'),dict(sealed='bad'),dict(sealed='A'*41),dict(request_id=None)):
+            post({**envelope,**extra},400)
+        first = post(envelope)
+        self.assertFalse(first['replayed'])
+        self.assertEqual(post(envelope),{**first,'replayed':True})
+        post({**envelope,'sealed':secrets.token_urlsafe(64)},409)
+        self.assertEqual(json.loads(self.request(path))['messages'],[])
+        def inbox():
+            return json.loads(self.request(path,user='guest'))
+        message, = inbox()['messages']
+        self.assertEqual(message['sealed'],envelope['sealed'])
+        self.assertEqual(message['text'],'加密消息')
+        self.assertEqual(message['sealed_to'],'guest')
+        self.assertTrue(message['human_notice'])
+        self.assertEqual(inbox()['unread'],1)
+        summary = json.loads(self.request(path+'/summary',user='guest'))
+        self.assertEqual(summary['unread'],1)
+        self.assertNotIn('messages',summary)
+        url = '/api/inbox/'+first['id']
+        post({},404,url=url+'/delete')
+        post({},user='guest',url=url+'/read')
+        self.assertEqual(inbox()['unread'],0)
+        post({},user='guest',url=url+'/delete')
+        self.assertEqual(inbox()['messages'],[])
+        self.assertTrue(post(envelope)['deleted'])
+        self.assertEqual(inbox()['messages'],[])
+
+    def test_generic_activity_requires_local_consent_and_no_workspace_metadata(self):
+        n = '130'
+        self.activate(n)
+        b = self.devices[n]
+        def signal():
+            conn=http.client.HTTPConnection('127.0.0.1',self.entries[2]['bridge_port'],timeout=5)
+            try:
+                conn.request('GET','/e2ee/notice',headers={'X-Voiceide-Bridge-Token':Path(self.entries[2]['bridge_token_file']).read_text()})
+                res=conn.getresponse()
+                self.assertEqual(res.status,200)
+                return json.load(res)
+            finally:
+                conn.close()
+        self.assertEqual(signal(),{})
+        path='codex/private-notices'
+        self.assertFalse(self.get(n,path)['enabled'])
+        self.get(n,path,{'enabled':'yes'},status=400)
+        self.assertTrue(self.get(n,path,{'enabled':True})['enabled'])
+        start=signal()
+        self.assertEqual(set(start),{'session','change'})
+        b.STATE['jobs']['secret-job']=dict(status='running',thread_id='private-thread')
+        self.assertEqual(signal(),start)
+        b.STATE['jobs']['secret-job']['approvals']=[dict(status='pending',id='private-approval',created_at=123)]
+        approval=signal()
+        self.assertNotEqual(approval['change'],start['change'])
+        self.assertEqual(signal(),approval)
+        b.STATE['jobs']['secret-job']['status']='completed'
+        end=signal()
+        self.assertNotEqual(end['change'],approval['change'])
+        self.assertNotIn('private',json.dumps(end))
+        self.assertEqual(signal(),end)
+        self.get(n,path,{'enabled':False})
+        self.assertEqual(signal(),{})
+
     def test_legacy_stream_closes_on_activation(self):
         entry=self.entries[0]
         conn=http.client.HTTPConnection('127.0.0.1',entry['bridge_port'],timeout=5)
@@ -261,8 +408,22 @@ class Hosted(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('WA_UI'),'Set WA_UI=1 for real browser checks')
     def test_web(self):
-        for name in self.keys:
+        for rank,name in enumerate(self.keys):
             self.activate(name)
+            b=self.devices[name]
+            tid='11111111-2222-4333-8444-555555555555'
+            item=dict(id=tid,title='Identical title',provider='claude',model='default',
+                      cwd=str(self.root/name),updated_at=100-rank,last_message_at=10+rank,
+                      status={'type':'idle'},messages=[dict(id='sample',role='user',text='private-message-'+name)])
+            b.STATE['threads'][tid]=item
+            def listing(*args, original=b.snapshot, item=item, b=b, **kwargs):
+                result=original()
+                if item['id'] in b.STATE['threads']:
+                    row=dict(item,can_delete=True)
+                    row.pop('messages')
+                    result['projects'][0]['threads']=[row]
+                return result
+            b.snapshot=listing
         subprocess.run(['node',Path(__file__).with_suffix('.cjs'),self.origin],input=json.dumps(self.keys),
                        text=True,timeout=70,check=True)
 

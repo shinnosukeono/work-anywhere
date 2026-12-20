@@ -165,6 +165,33 @@ class NotifierTest(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
+    def test_encrypted_notices_never_forward_identifiers_or_content(self):
+        self.machines[0]['_owner']='jonty'
+        self.store.add('jonty', SUB)
+        signal = {}
+        def fetch(machine, path):
+            if path == '/projects':
+                return 423, {}
+            self.assertEqual(path, '/e2ee/notice')
+            return 200, dict(signal)
+        self.notifier.fetch=fetch
+        self.notifier.poll()
+        signal.update(session='a'*32, change='b'*32)
+        self.notifier.poll()
+        self.assertEqual(len(self.sent), 0)
+        signal['change']='c'*32
+        self.notifier.poll()
+        self.notifier.poll()
+        self.assertEqual(len(self.sent), 1)
+        notice, = self.store.take('jonty', SUB['endpoint'])
+        self.assertEqual(set(notice), {'id','title','kind','body','at'})
+        self.assertEqual(notice['kind'], 'secure')
+        self.assertNotIn('217', notice['body'])
+        signal['session']='d'*32
+        signal['change']='e'*32
+        self.notifier.poll()
+        self.assertEqual(len(self.sent), 1)
+
     def test_notices_use_account_machine_names_and_keep_routing_ids(self):
         self.notifier.names_for = lambda login: {'217': '主机', '217/130': '实验室'}
         state = self.notifier.look('jonty')

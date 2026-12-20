@@ -23,13 +23,16 @@ def build(out):
     shutil.copyfile(__file__, out/'stage.py')
     shutil.copyfile(ROOT/'scripts/check_hosted_candidate.py', out/'check.py')
     current = (ROOT/'services/bridge/claude_bridge.py').read_bytes()
-    hook = current[current.index(b'    @staticmethod\n    def encryption_required():'):current.index(b'    def authorized(self):')]
+    hook = current[current.index(b'    @staticmethod\n    def notification_events():'):current.index(b'    def authorized(self):')]
     (out/'handler.txt').write_bytes(hook)
 
 
 def patch(source, hook):
     # Older live bridges use do_POST, newer ones use _do_POST inside an update guard.
     if b'def encryption_request(self)' in source:
+        existing = hook[hook.index(b'    @staticmethod\n    def encryption_required():'):]
+        if b'def notification_events(' not in source and source.count(existing) == 1:
+            source = source.replace(existing, hook)
         if hook not in source or source.count(b'if self.encryption_request():') != 2:
             raise ValueError('Unrecognized existing encryption handler')
         return source
@@ -61,8 +64,20 @@ def stage(directory, name, bridge):
     (target/'claude_bridge.py').write_bytes(candidate)
     files = {'claude_bridge.py': hashlib.sha256(candidate).hexdigest()}
     original = {'claude_bridge.py': hashlib.sha256(source).hexdigest()}
-    manifest = dict(machine=name, release='e2ee-'+files['claude_bridge.py'][:10], label='hosted-e2ee',
+    # The extension has its own route allowlist. Updating the handler alone
+    # would leave an installed device unable to use newly supported operations.
+    (target/'wa_hosted').mkdir(mode=0o700)
+    for path in sorted((directory/'wa_hosted').glob('*.py')):
+        key = 'wa_hosted/' + path.name
+        data = path.read_bytes()
+        (target/key).write_bytes(data)
+        files[key] = hashlib.sha256(data).hexdigest()
+        original[key] = hashlib.sha256((bridge/key).read_bytes()).hexdigest() if (bridge/key).exists() else None
+    release = hashlib.sha256(json.dumps(files,sort_keys=True).encode()).hexdigest()[:10]
+    manifest = dict(machine=name, release='e2ee-'+release, label='hosted-e2ee',
                     files=list(files), expected=original, sha256=files)
+    if name == '130':
+        manifest['restart'] = 'script'
     (target/'manifest.json').write_text(json.dumps(manifest, indent=2))
     print(name, 'baseline', original['claude_bridge.py'], 'candidate', files['claude_bridge.py'])
 
@@ -71,7 +86,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group(required=True)
     options.add_argument('--build', type=Path)
-    options.add_argument('--stage', choices=['217','218'])
+    options.add_argument('--stage', choices=['217','218','130'])
     args = parser.parse_args()
     if args.build:
         build(args.build)

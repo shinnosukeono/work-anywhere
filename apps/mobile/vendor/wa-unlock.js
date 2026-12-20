@@ -11,6 +11,22 @@ let waTransport;
   }
   function launch(transport){
     waTransport=transport;
+    if(transport.encrypted){
+      transport.hosted=Boolean(panel.dataset.device);
+      // Only the catalog and last-reply reads can cross the current device boundary.
+      // Re-read the saved key so forgetting a peer takes effect on the next refresh.
+      transport.readPeer=async(device,path,signal)=>{
+        if(!device.encrypted||device.id===id||!/^[a-f0-9]{24}$/.test(device.id)||
+           !/^\/api\/codex\/(?:projects\?tasks=1|threads\/[0-9a-f-]{36}\?limit=1&queue=separate)$/.test(path))throw Error();
+        const key=await connectPairing(device.id).catch(()=>null);
+        const locked=()=>Object.assign(Error('Locked'),{locked:true});
+        if(!key)throw locked();
+        const other='__WA_BASE__/d/'+device.id,peer=encryptedTransport(other,key);
+        const proof=await peer.request(other+'/api/e2ee/verify',{signal}).then(r=>r.ok?r.json():null).catch(()=>null);
+        if(proof?.verified!==true||transport.hosted&&(!device.device||proof.device!==device.device||proof.active!==true))throw locked();
+        return peer.request(other+path,{signal});
+      };
+    }
     panel.remove();
     document.documentElement.removeAttribute('data-wa-locked');
     if(transport.encrypted){

@@ -18,7 +18,15 @@ import subprocess
 import socket
 import tempfile
 import time
+import urllib.error
 import urllib.request
+
+
+# These modules are loaded as a package. They require a coordinated idle restart.
+HOSTED = {'wa_hosted/' + name + '.py' for name in (
+    '__init__', '__main__', 'e2ee', 'workspace_routes', 'user_preferences',
+    'project_archive', 'thread_pins', 'sidebar_sections',
+)}
 
 
 def _send(stream, value):
@@ -116,7 +124,11 @@ def _deploy(stage, mode, lock):
     if not re.fullmatch(r'[A-Za-z0-9_.-]+', manifest['release']):
         raise ValueError('Invalid release')
     names = manifest['files']
-    if not names or any(Path(name).name != name or not name.endswith('.py') for name in names):
+    extension = label == 'hosted-e2ee'
+    if extension and (set(names) != HOSTED | {'claude_bridge.py'} or 'sha256' not in manifest):
+        raise ValueError('Hosted bridge updates need a complete, checked extension')
+    if not names or any((Path(name).name != name or not name.endswith('.py'))
+                        and not (extension and name in HOSTED) for name in names):
         raise ValueError('Only staged Python modules may be installed')
     if set(names) - manifest['expected'].keys() or len(set(names)) != len(names):
         raise ValueError('Every updated module needs one expected digest')
@@ -128,8 +140,10 @@ def _deploy(stage, mode, lock):
         compile(data, name, 'exec')
 
     def verify_base():
+        if extension and any((base/'wa_hosted').is_symlink() for base in (stage, destination)):
+            raise ValueError('Invalid extension directory')
         for name, expected in manifest['expected'].items():
-            if Path(name).name != name:
+            if Path(name).name != name and not (extension and name in HOSTED):
                 raise ValueError('Invalid dependency path')
             path = destination / name
             actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
@@ -154,6 +168,21 @@ def _deploy(stage, mode, lock):
     def health():
         request = urllib.request.Request('http://127.0.0.1:%s/projects' % config.get('port', 18998),
             headers={'X-Voiceide-Bridge-Token': Path(config['token_file']).read_text().strip()})
+        if any(os.path.lexists(state_path.parent/marker) for marker in ('e2ee-required', 'e2ee/required')):
+            # A locked bridge must reject the normal catalog, including during upgrades.
+            try:
+                with urllib.request.urlopen(request, timeout=3):
+                    raise RuntimeError('Encrypted bridge exposed its ordinary catalog')
+            except urllib.error.HTTPError as error:
+                error.close()
+                if error.code != 423:
+                    raise
+            request.full_url = 'http://127.0.0.1:%s/e2ee' % config.get('port', 18998)
+            with urllib.request.urlopen(request, timeout=3) as response:
+                info = json.load(response)
+            if info.get('active') is not True or info.get('device') != config['device_name']:
+                raise RuntimeError('Encrypted bridge not ready')
+            return dict(encrypted=True)
         with urllib.request.urlopen(request, timeout=3) as response:
             listing = json.load(response)
         threads = [t for project in listing['projects'] for t in project['threads']]
@@ -182,6 +211,8 @@ def _deploy(stage, mode, lock):
         stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         backup = destination / ('backup-' + stamp + '-' + label + '-' + manifest['release'][:8])
         backup.mkdir(mode=0o700)
+        if extension:
+            (backup/'wa_hosted').mkdir(mode=0o700)
         for name in names:
             if (destination / name).exists():
                 shutil.copy2(destination / name, backup / name)
@@ -195,7 +226,9 @@ def _deploy(stage, mode, lock):
         print(json.dumps(result), flush=True)
 
     verify_base()
-    if mode != 'idle':
+    if extension and mode == 'hot':
+        raise RuntimeError('Hosted extension requires an idle restart')
+    if mode != 'idle' and not extension:
         result = hot_update(destination, changes, make_backup, health)
         if result is not None:
             return record(result)
@@ -227,6 +260,8 @@ def _deploy(stage, mode, lock):
         raise RuntimeError('A new task arrived during staging; no live files changed; retry when idle')
     verify_base()
     print('Backup:', backup, flush=True)
+    if extension:
+        (destination/'wa_hosted').mkdir(mode=0o700, exist_ok=True)
     try:
         for name in names:
             if (stage / name).read_bytes() != changes[name]:
@@ -250,7 +285,9 @@ def _deploy(stage, mode, lock):
         restart_bridge()
         print('Restored original code; current state retained.', flush=True)
         raise
-    record(dict(mode='idle', backup=str(backup), **details))
+    record(dict(mode='idle', backup=str(backup), sha256={
+        name: hashlib.sha256((destination/name).read_bytes()).hexdigest() for name in names
+    }, **details))
 
 
 if __name__ == '__main__':

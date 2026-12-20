@@ -25,7 +25,7 @@ def machines(handler):
     if login != 'jontyhuang':
         return {}
     return {hashlib.sha256(f'wa-ssh:{login}:{m["id"]}'.encode()).hexdigest()[:24]: m
-            for m in handler.own_machines() if m['id'] in ('217', '218')}
+            for m in handler.own_machines() if m['id'] in ('217', '218', '130')}
 
 
 def upstream(machine, method, target, body=None):
@@ -143,7 +143,7 @@ def get(handler, url, root):
     elif path == '/secure':
         selector(handler, entries, pinned, states)
     elif path == '/api/devices':
-        handler.send_json(200, dict(devices=[dict(id=k, label=m['label'], online=states[k]=='active', encrypted=True)
+        handler.send_json(200, dict(devices=[dict(id=k, label=m['label'], device=m['id'], online=states[k]=='active', encrypted=True, state=states[k])
                                              for k,m in entries.items()]))
     else:
         scope = page[1]

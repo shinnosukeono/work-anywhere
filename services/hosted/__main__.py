@@ -37,8 +37,8 @@ def main():
     private(DATA)
     config = json.loads((DATA/'config.json').read_text())
     name = config['device_name']
-    if name not in ('217','218') or Path(config['state_file']).parent != DATA:
-        raise ValueError('本安装程序仅适用于 217、218 的独立桥接')
+    if name not in ('217','218','130') or Path(config['state_file']).parent != DATA:
+        raise ValueError('本安装程序仅适用于 217、218、130 的独立桥接')
     dependencies()
     root = DATA/'e2ee'
     active = os.path.lexists(DATA/'e2ee-required') or os.path.lexists(root/'required')
@@ -79,7 +79,7 @@ def main():
                 raise ValueError('请先在主站加密工作台验证本机配对密钥，验证后 10 分钟内启用')
             if not sys.stdin.isatty() or not sys.stdout.isatty():
                 raise ValueError('请在本机终端确认切换')
-            print('请确认任务已结束并关闭旧工作台。切换会阻止云端直接读取会话、共享和消息推送。')
+            print('请确认任务已结束并关闭旧工作台。切换会停用明文接口、实时共享和带正文的推送。可在加密工作台另行开启通用提醒。')
             if input('输入本机设备名确认启用  ').strip() != name:
                 raise ValueError('已取消')
             if not 0 <= time.time()-proof.stat().st_mtime <= 600:

@@ -444,6 +444,9 @@
 #taskRefresh:not([hidden])+#activityClose{margin-left:0}
 #taskRefresh:disabled{opacity:.55}
 #activityDialog [hidden]{display:none!important}
+#allDevicesSearch{margin:10px 16px 0;width:calc(100% - 32px);min-height:42px;padding:8px 12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;font:inherit;font-size:16px}
+#activityDialog .tc-state a{display:inline-flex;align-items:center;min-height:40px;margin-left:8px;color:var(--accent);font-weight:600}
+#activityDialog:has(#allDevicesTab:not([hidden])) .activity-dialog-head{flex-wrap:wrap}
 #activityDialog.show-tasks{inset:min(8dvh,68px) 0 auto;width:min(534px,calc(100vw - 20px));max-height:84dvh;
   padding:0;overflow:hidden;display:flex;flex-direction:column;border-radius:21px;background:var(--card)}
 #activityDialog.show-tasks:not([open]){display:none}
@@ -568,6 +571,7 @@
     .settings-entry:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     @media(hover:hover){.settings-entry:hover:not(:disabled){background:var(--surface-hover)}}
     #forwardSettings{margin-bottom:20px}
+    #secureNoticeRow[hidden]{display:none}
     #accountsDialog{width:min(92vw,480px)}#accountsDialog .settings-head{margin-bottom:8px}
     .account-experiment{font-size:11px;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 5px;vertical-align:middle}
     .account-device{display:flex;align-items:center;gap:10px;margin:18px 0 6px}.account-device label{flex:none;font-size:13px;color:var(--ink-2)}
@@ -1337,6 +1341,15 @@ html[data-theme="orange"] #recentTasks .thread.active{background:#f0d8c8;color:#
 .bubble.user .forward-select-label{justify-content:flex-end}
 .forward-select{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 .bubble.forward-selected{outline:2px solid var(--accent);outline-offset:3px}
+#sealedDialog{width:min(94vw,490px);max-height:86dvh;overflow:auto}
+#sealedDialog [hidden]{display:none!important}
+#sealedDialog h2{overflow-wrap:anywhere}
+#sealedDialog :is(input,select){width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--field-bg);color:var(--ink);font-size:16px}
+#sealedPreview{margin:12px 0;max-height:38dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;user-select:text;font:inherit;line-height:1.6}
+#sealedDialog .dialog-actions{flex-wrap:wrap}
+#sealedDialog button{min-height:44px}
+#sealedDelete,#sealedError{color:var(--warn)}
+#sealedError:empty{display:none}
 #inboxDialog,#forwardDialog{width:min(94vw,560px);max-height:84dvh;overflow:auto}
 #inboxClose,#forwardClose{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;min-height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink-2)}
 #inboxClose svg,#forwardClose svg{width:18px;height:18px}
@@ -2593,7 +2606,7 @@ SOFTWARE.
         <div id="hostedEncryption" class="settings-links hidden">
           <a href="/secure" class="settings-entry" style="text-decoration:none">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-            <span><strong>加密工作台</strong><small>查看 217 和 218 的加密状态，配对或解锁设备</small></span>
+            <span><strong>加密工作台</strong><small>查看 217、218 和 130 的加密状态，配对或解锁设备</small></span>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>
           </a>
         </div>
@@ -2606,7 +2619,9 @@ SOFTWARE.
             <div class="machine-name-note"><span id="machineNameStatus" role="status">名称会同步到你的其他设备。</span><button id="machineNameReset" type="button" class="secondary hidden">恢复默认名称</button></div>
           </form>
         </section>
-        <section id="pushSettings" class="relay-settings cli-only" aria-labelledby="pushTitle"><h3 id="pushTitle">手机通知</h3><p class="relay-hint">需要审批或任务完成时通知我。</p><div class="push-row"><span id="pushStatus" class="push-status" role="status">未开启</span><button id="pushToggle" class="primary" type="button">开启通知</button></div></section>
+        <section id="pushSettings" class="relay-settings cli-only" aria-labelledby="pushTitle"><h3 id="pushTitle">手机通知</h3><p class="relay-hint" id="pushHint">需要审批或任务完成时通知我。</p>
+          <label class="settings-extension-toggle" id="secureNoticeRow" hidden><input type="checkbox" id="secureNotice" disabled><span>允许本机发出无内容提醒</span></label>
+          <p id="secureNoticeStatus" class="relay-hint" role="status" hidden></p><div class="push-row"><span id="pushStatus" class="push-status" role="status">未开启</span><button id="pushToggle" class="primary" type="button">开启通知</button></div></section>
         <details id="relaySettings" class="relay-settings cli-only" aria-labelledby="relayTitle"><summary id="relayTitle">内网设备<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></summary><p class="relay-hint">选择一台已接入且能免密 SSH 登录目标设备的电脑作为中转。</p><ul id="relayList" class="relay-list"></ul><form id="relayForm" class="relay-form"><input id="relayLabel" maxlength="20" placeholder="名称，如 130" aria-label="名称" required><input id="relayAddress" placeholder="SSH 地址，如 用户名@IP" aria-label="SSH 地址" autocomplete="off" autocapitalize="off" spellcheck="false" required><select id="relayVia" aria-label="中转电脑"></select><button id="relayAdd" class="primary" type="submit">添加</button></form><p id="relayStatus" class="settings-note" role="status"></p></details>
       </section>
     </div>
@@ -2677,11 +2692,13 @@ SOFTWARE.
 <dialog id="activityDialog" tabindex="-1" aria-label="任务中心与近期会话">
   <div class="activity-dialog-head">
     <button type="button" id="taskTab" class="activity-tab" aria-controls="taskItems" aria-pressed="false">任务<span id="taskCount" hidden></span></button>
+    <button type="button" hidden id="allDevicesTab" class="activity-tab" aria-pressed="false" aria-controls="taskItems">全部会话</button>
     <h2 id="activityTitle"><button type="button" id="recentTab" class="activity-tab" aria-pressed="true" aria-controls="activityItems">近期会话</button></h2>
     <button type="button" id="taskRefresh" hidden aria-label="刷新任务" title="刷新任务"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg></button>
     <button id="activityClose" type="button" aria-label="关闭任务列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </div>
   <div id="taskTools" hidden><span id="taskStatus" role="status"></span><select id="taskFilter" aria-label="筛选任务设备"></select></div>
+  <input id="allDevicesSearch" type="search" autocomplete="off" hidden placeholder="搜索设备、项目或会话" aria-label="搜索设备、项目或会话">
   <div id="taskItems" hidden></div>
   <div id="activityItems"></div>
 </dialog>
@@ -2711,6 +2728,20 @@ SOFTWARE.
 <dialog id="deleteConfirmDialog" tabindex="-1" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteContext deleteConfirmDescription deleteError"><h2 id="deleteConfirmTitle">删除会话？</h2><p id="deleteContext"></p><p id="deleteConfirmDescription"></p><p id="deleteError" role="alert"></p><div class="dialog-actions"><button id="deleteCancel" class="secondary" type="button">取消</button><button id="deleteConfirm" class="primary" type="button">确认删除</button></div></dialog>
 <aside id="filePreviewPane" aria-label="文件预览" hidden></aside><div id="filePreviewResizer" role="separator" aria-label="调整文件预览宽度" aria-orientation="vertical" tabindex="0" hidden></div>
 <dialog id="filePreviewDialog" aria-labelledby="filePreviewTitle"><section id="filePreviewContent"><header class="file-preview-header"><strong id="filePreviewTitle">文件预览</strong><button type="button" id="filePreviewDownload"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><span>下载原文件</span></button><button type="button" id="filePreviewClose" aria-label="关闭文件预览">✕</button></header><div id="filePreviewSource"></div><nav class="file-preview-toolbar" aria-label="文件预览操作"><button type="button" id="filePreviewMode" hidden>查看源码</button><span id="fileImageZoom" role="group" aria-label="图片缩放" hidden><button type="button" id="fileImageZoomOut" aria-label="缩小图片">−</button><output id="fileImageZoomValue" aria-live="polite"></output><button type="button" id="fileImageZoomIn" aria-label="放大图片">＋</button><button type="button" id="fileImageFit">适应窗口</button></span><button type="button" id="filePreviewRefresh">刷新</button><button type="button" id="filePreviewExpand">全屏预览</button></nav><p id="filePreviewFeedback" role="status" aria-live="polite"></p><p id="filePreviewLayoutHint" hidden>聊天空间较窄，可收起列表或全屏预览；原聊天窗格保持不变。</p><div id="filePreviewBody" class="markdown"></div></section></dialog>
+<dialog id="sealedDialog" aria-labelledby="sealedTitle" aria-describedby="sealedHint">
+  <h2 id="sealedTitle"></h2>
+  <p id="sealedHint" class="relay-hint"></p>
+  <select id="sealedTo" aria-label="接收用户" hidden></select>
+  <div id="sealedPreview" hidden></div>
+  <input id="sealedCode" type="password" maxlength="48" placeholder="阅读码" aria-label="阅读码" autocomplete="off" autocapitalize="none" spellcheck="false" hidden>
+  <p id="sealedError" role="alert"></p>
+  <div class="dialog-actions">
+    <button id="sealedDelete" type="button" class="secondary" hidden>删除</button>
+    <button id="sealedClose" type="button" class="secondary">关闭</button>
+    <button id="sealedCopy" type="button" class="primary" hidden>复制阅读码</button>
+    <button id="sealedSend" type="button" class="primary" hidden></button>
+  </div>
+</dialog>
 <dialog id="forwardDialog" tabindex="-1" aria-labelledby="forwardTitle"><div class="settings-head"><h2 id="forwardTitle">转发给其他用户</h2><button id="forwardClose" type="button" aria-label="关闭转发"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="forwardContent"><label class="field" for="forwardTo">接收用户</label><select id="forwardTo"></select><p id="forwardHistoryNote" class="goal-cap-note" role="status"></p><label class="field" for="forwardNote">附言（可选）</label><input id="forwardNote" type="text" maxlength="500" placeholder="可以补充一句说明…" autocomplete="off"><label class="field" for="forwardPreview">转发内容</label><textarea id="forwardPreview" rows="5" readonly aria-label="源消息只读预览"></textarea><p id="forwardPrepareStatus" class="goal-cap-note" role="status"></p><div id="forwardPackage" aria-label="转发附件清单"></div><button id="forwardPrepare" class="secondary" type="button">重新准备附件</button><div id="forwardError" class="compose-error" role="alert"></div></div><div class="dialog-actions"><button id="forwardCancel" class="secondary" type="button">取消</button><button id="forwardSend" class="primary" type="button">确认转发</button></div></dialog>
 <dialog id="planDialog" tabindex="-1" aria-labelledby="planTitle"><div class="settings-head"><h2 id="planTitle">计划模式</h2><button id="planClose" type="button" aria-label="关闭计划模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="plan-tabs"><div class="plan-tab-group" role="tablist" aria-label="计划周期"><button id="planTabDaily" class="plan-tab" type="button" role="tab" aria-selected="true">今日计划</button><button id="planTabWeekly" class="plan-tab" type="button" role="tab" aria-selected="false">本周计划</button></div><span id="planPeriodLabel" class="plan-period"></span></div><section class="plan-summary" aria-label="整体执行进度"><div class="plan-summary-top"><span id="planOverallPct" class="plan-summary-pct">0%</span><span id="planSummaryMeta" class="plan-summary-meta">暂无计划项</span></div><div class="plan-bar-track"><div id="planBarRunning" class="plan-bar-running" style="width:0%"></div><div id="planBarDone" class="plan-bar-done" style="width:0%"></div></div></section><div class="plan-composer"><textarea id="planInput" rows="2" placeholder="输入每日/每周计划（支持多行批量添加，每行一条任务）…"></textarea><div class="plan-composer-actions"><button id="planAddBtn" class="secondary" type="button">+ 添加计划</button><button id="planArrangeBtn" class="secondary" type="button">AI 安排项目</button><button id="planRunAllBtn" class="primary" type="button">全部自动执行</button></div><p id="planStatus" class="plan-status" role="status"></p></div><div id="planTaskList" class="plan-list"></div></dialog>
 <dialog id="inboxDialog" tabindex="-1" aria-labelledby="inboxTitle"><div class="settings-head"><h2 id="inboxTitle">收到的消息</h2><button id="inboxClose" type="button" aria-label="关闭消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="inboxListView"><section id="superAgentPanel" class="super-agent-card" aria-label="我的专属 小助理"><label class="super-agent-head"><input id="superAgentEnabled" type="checkbox" checked><span class="super-agent-head-text"><span class="super-agent-head-title">我的专属 小助理<span id="superAgentPill" class="super-agent-pill" data-on="1">托管中</span></span><span class="super-agent-sub">仅管理你自己的项目仓库：Agent 间自动多轮迭代直到得出结论，遇阻塞自动停止并提醒人类处理</span><span id="superAgentRoleLine" class="super-agent-role"></span></span></label><div id="superAgentOpts" class="super-agent-opts"><div class="super-agent-ask-row"><input id="superAgentAskInput" type="text" maxlength="2000" placeholder="给你的 小助理 提需求（自动本地处理或联系对应负责人 Agent）…" autocomplete="off"><button id="superAgentAskBtn" class="primary" type="button">派给秘书</button></div><label class="super-agent-check"><input id="superAgentAutoReply" type="checkbox" checked><span>执行完成后自动把结果转发给对方</span></label><label class="super-agent-check"><input id="superAgentAllowNew" type="checkbox" checked><span>无匹配已有会话时自动在对应仓库新建会话</span></label><div class="super-agent-rules-row"><input id="superAgentRules" type="text" maxlength="600" placeholder="私人秘书偏好（可选），如：前端任务优先给 work-anywhere" autocomplete="off"><button id="superAgentSave" class="secondary" type="button">保存</button></div><p id="superAgentStatus" class="super-agent-status" role="status"></p><details id="superAgentTeam" class="super-agent-repos"><summary class="super-agent-repos-head"><span id="superAgentTeamTitle">团队角色分工</span></summary><div id="superAgentTeamList" class="super-agent-repo-list"></div></details><details id="superAgentRepos" class="super-agent-repos"><summary class="super-agent-repos-head"><span id="superAgentReposTitle">我的项目仓库摘要 (0)</span><button id="superAgentRefreshSum" class="secondary" type="button">刷新摘要</button></summary><div id="superAgentRepoList" class="super-agent-repo-list"></div></details></div></section><div id="inboxList" class="inbox-list"></div></div><div id="inboxDetailView" class="hidden"><div class="inbox-detail-meta"><strong id="inboxDetailFrom"></strong><span id="inboxDetailTime"></span></div><div id="inboxAgentBanner" class="inbox-agent-banner hidden"></div><div id="inboxDetailNote" class="inbox-detail-note hidden"></div><div id="inboxDetailBody" class="inbox-detail-body markdown"></div><div class="inbox-dispatch"><div id="inboxTargetControls"><label class="field" for="inboxTargetMachine">目标机器</label><select id="inboxTargetMachine"></select><label class="field" for="inboxTargetThread">转发到会话执行</label><select id="inboxTargetThread"></select><label class="field" for="inboxTargetModel">模型（留空使用目标默认）</label><input id="inboxTargetModel" type="text" maxlength="100" autocomplete="off"><p id="inboxDeliveryStatus" role="status"></p><button id="inboxDeliveryCheck" class="secondary" type="button" hidden>核对回执</button><button id="inboxDeliveryAgain" class="secondary" type="button" hidden>另发一次</button><a id="inboxDeliveryOpen" target="_blank" rel="noopener noreferrer" hidden>打开目标会话</a></div><p id="inboxNoMachine" class="hidden">尚未绑定电脑，仍可查看和下载附件。<a href="/">绑定电脑</a>后可发送到会话执行。</p><div id="inboxError" class="compose-error" role="alert"></div><div class="inbox-dispatch-actions"><button id="inboxBack" class="secondary" type="button">‹ 返回列表</button><button id="inboxCopy" class="secondary" type="button">复制</button><button id="inboxDelete" class="secondary" type="button">删除</button><button id="inboxAutoRoute" class="secondary" type="button">AI 自动分派</button><button id="inboxDispatch" class="primary" type="button">发送到会话执行</button></div></div></div></dialog>
@@ -3180,8 +3211,41 @@ const uiText = initLanguage({
   "检查更新": ["Check for updates","更新を確認"],
   "空闲时更新": ["Update when idle","待機時に更新"],
   "网页会在下次打开或刷新时使用新版，正在进行的聊天不会被强制刷新。": ["The new version loads when you reopen or refresh the page. Active chats stay open.","次に開くか再読み込みすると新版になります。進行中のチャットはそのままです。"],
+  "全部会话": ["All chats", "すべての会話"],
+  "搜索设备、项目或会话": ["Search devices, projects or chats", "デバイス、プロジェクト、会話を検索"],
+  "需要解锁": ["Locked", "ロック中"],
+  "等待配对": ["Pairing required", "ペアリング待ち"],
+  "没有匹配的会话": ["No matching chats", "一致する会話はありません"],
+  "在此浏览器中解锁其他设备并勾选「记住密钥」，即可合并查看。": ["To see other devices here, unlock them in this browser and select Remember key.", "このブラウザで他のデバイスをロック解除し、鍵の保存を選択すると、会話をまとめて表示できます。"],
+  "允许本机发出无内容提醒": ["Allow alerts without message content from this computer", "このパソコンから内容を含まない通知を許可"],
+  "开启后，中转服务只知道有新动态。已订阅的浏览器只收到通用提醒，不含标题或正文。": ["The relay sees activity changes. Subscribed browsers get a generic alert without chat titles or messages.", "中継サーバーには更新があったことだけが伝わります。登録したブラウザには会話名や本文を含まない通知が届きます。"],
+  "本机任务结束或需要审批时提醒。": ["Get alerts when a task finishes or needs approval on this computer.", "このパソコンでタスクが終了したときや承認が必要なときに通知します。"],
+  "此设备不会发送提醒。": ["Alerts are off for this computer.", "このパソコンからの通知はオフです。"],
+  "无法确认提醒状态，请重新打开设置。": ["Could not check alerts. Reopen Settings.", "通知の状態を確認できません。設定を開き直してください。"],
+  "此浏览器已订阅": ["This browser is subscribed", "このブラウザは通知を登録済みです"],
+  "此浏览器未订阅": ["This browser is not subscribed", "このブラウザは通知を未登録です"],
+  "阅读码": ["Reading code", "閲覧コード"],
+  "复制阅读码": ["Copy reading code", "閲覧コードをコピー"],
+  "请手动复制阅读码": ["Copy the reading code manually", "閲覧コードを手動でコピーしてください"],
+  "加密转发": ["Encrypted forwarding", "暗号化して転送"],
+  "只分享所选文字，不含附件。对方需要单独的阅读码，不能操作原会话。": ["Share selected text only, without attachments. The recipient needs a separate reading code and cannot control the chat.", "選択したテキストのみを共有します。添付ファイルは含みません。受信者には別途閲覧コードが必要で、元の会話を操作することはできません。"],
+  "加密并发送": ["Encrypt and send", "暗号化して送信"],
+  "请选择文字，内容不能超过 64 KB。": ["Select up to 64 KB of text.", "64 KB 以内のテキストを選択してください。"],
+  "暂无可用接收人": ["No recipients available", "選択できる宛先がありません"],
+  "已加密发送": ["Encrypted message sent", "暗号化して送信しました"],
+  "浏览器无法加密，未发送。": ["Browser encryption failed. Nothing was sent.", "暗号化できなかったため送信しませんでした。"],
+  "未确认送达。重试会使用同一份密文。": ["Delivery unconfirmed. Retrying sends the same encrypted copy.", "配信を確認できません。再試行では同じ暗号文を送信します。"],
+  "请通过另一条可信渠道把阅读码交给接收人。关闭后无法找回。": ["Share this code with the recipient over a separate trusted channel. You cannot recover it after closing.", "別の信頼できる手段で閲覧コードを受信者に渡してください。閉じると再表示できません。"],
+  "加密消息": ["Encrypted message", "暗号化されたメッセージ"],
+  "输入发送人单独提供的阅读码。请勿输入设备配对密钥。": ["Enter the reading code sent separately by the sender. Never enter a device pairing key.", "送信者から別途受け取った閲覧コードを入力してください。デバイスのペアリング鍵は入力しないでください。"],
+  "解密阅读": ["Decrypt and read", "復号して読む"],
+  "只读副本": ["Read-only copy", "読み取り専用のコピー"],
+  "无法解密，请核对阅读码和消息。": ["Could not decrypt. Check the reading code and message.", "復号できません。閲覧コードとメッセージを確認してください。"],
+  "删除这份加密消息？": ["Delete this encrypted message?", "この暗号化メッセージを削除しますか？"],
+  "删除失败，请重试": ["Could not delete. Try again.", "削除できませんでした。もう一度お試しください。"],
+  "向指定用户分享只读文字副本": ["Share a read-only copy of selected text with one user", "指定したユーザーに読み取り専用のテキストを共有"],
   "加密工作台": ["Encrypted workspace","暗号化ワークスペース"],
-  "查看 217 和 218 的加密状态，配对或解锁设备": ["Check encryption, pair or unlock 217 and 218","217 と 218 の暗号化状態の確認、ペアリング、ロック解除"],
+  "查看 217、218 和 130 的加密状态，配对或解锁设备": ["Check encryption, pair or unlock 217, 218 and 130","217、218、130 の暗号化状態の確認、ペアリング、ロック解除"],
   "服务器名称": ["Server name","サーバー名"],
   "选择服务器": ["Select server","サーバーを選択"],
   "显示名称": ["Display name","表示名"],
@@ -4622,6 +4686,8 @@ const uiText = initLanguage({
 <script>
   window.waBootRecovery?.started();
   const $=id=>document.getElementById(id);
+  const sealedWorkspace=typeof waTransport!=='undefined'&&waTransport.encrypted===true;
+  const sealedHosted=sealedWorkspace&&waTransport.hosted===true;
   const paneHost=window.frameElement?.waPane||null;
   if(paneHost)document.documentElement.classList.add('chat-window');
   const splitMedia=window.matchMedia('(min-width: 901px) and (any-pointer: fine)');
@@ -9221,7 +9287,8 @@ const uiText = initLanguage({
       recent:'M20 12a8 8 0 1 1-8-8 8 8 0 0 1 8 8M12 8v4l3 2',
       failed:'M20 12a8 8 0 1 1-8-8 8 8 0 0 1 8 8M9 9l6 6m0-6-6 6'
     };
-    let epoch=0,timer,devices=[],fetching=false,catalogError=false,painted='';
+    let epoch=0,timer,devices=[],fetching=false,catalogError=false,painted='',allSessions=false;
+    const search=$('allDevicesSearch'),allTab=$('allDevicesTab');
     const previews=new Map(),requests=new Set();
     const active=()=>dialog.open&&!list.hidden;
     function node(tag,cls,text){
@@ -9241,7 +9308,9 @@ const uiText = initLanguage({
       requests.add(ctrl);
       try{
         const prefix=connect.base+(device?'/d/'+device.id:'');
-        const response=await fetch(prefix+path,{signal:ctrl.signal,cache:'no-store'});
+        const response=sealedWorkspace&&device&&device.id!==connect.id
+          ?await waTransport.readPeer(device,path,ctrl.signal)
+          :await fetch(prefix+path,{signal:ctrl.signal,cache:'no-store'});
         if(response.status===401)requireLogin();
         if(!response.ok)throw Object.assign(Error(uiText('读取失败')),{status:response.status});
         return await response.json();
@@ -9269,7 +9338,12 @@ const uiText = initLanguage({
           const form=!ended&&(!connect||device.id===connect.id)&&Boolean(formNotices[machineKey('form:'+t.id,connect?'':device.id)]);
           const goalLabel=GOAL_STATUS_LABELS[g]||uiText('目标待确认');
           let kind,label,tone='muted',time=updated,detail='',icon;
-          if(approval||form||['blocked','budgetLimited','usageLimited'].includes(g)){
+          if(allSessions){
+            if(t.archived)continue;
+            kind='sessions';icon=busy?'running':'recent';time=lastMessageTime(t)||updated;
+            label=approval?uiText('待审批'):queued?uiText('排队中'):busy?uiText('运行中'):'';
+            tone=approval?'warn':busy?'accent':'muted';
+          }else if(approval||form||['blocked','budgetLimited','usageLimited'].includes(g)){
             kind='attention';tone='warn';
             label=approval?uiText('待审批'):form?uiText('待回答'):goalLabel;
             time=approval?(timeMillis(info.approval_since)||timeMillis(t.approval_at)):form?updated:goalTime;
@@ -9298,10 +9372,10 @@ const uiText = initLanguage({
           const title=t.title||uiText('未命名会话'),tokens=formatGoalTokens(goal?.tokens_used);
           const goalText=goal?[label===goalLabel?uiText('目标'):goalLabel,goal.objective||uiText('未命名目标'),
             tokens?tokens+' tokens':''].filter(Boolean).join(' · '):'';
-          rows.set(key,{key,device:{id:device.id},id:t.id,kind,tone,label,time,icon:icon||kind,
-            title:approval&&info.approval_title||title,goalText,
+          rows.set(key,{key,device:{id:device.id,encrypted:device.encrypted,device:device.device},id:t.id,kind,tone,label,time,icon:icon||kind,
+            title:!allSessions&&approval&&info.approval_title||title,goalText:allSessions?'':goalText,
             context:[device.label,providerNames[provider]||provider,p.name].filter(Boolean).join(' · '),
-            stamp:detail||relativeTime(time),copy:approval&&info.approval_title?title:
+            stamp:detail||relativeTime(time),copy:allSessions?'':approval&&info.approval_title?title:
               kind==='ended'&&info.outcome==='completed'?info.reply||'':'',
             previewKey:JSON.stringify([key,time,updated,kind]),canPreview:kind==='recent'||kind==='ended'&&tone==='ok'});
         }
@@ -9311,7 +9385,8 @@ const uiText = initLanguage({
     function enter(row){
       if(connect&&row.device.id!==connect.id){
         if(directBusy){$('taskStatus').textContent=uiText('正在发送，请稍后切换设备');return}
-        const url=connect.base+'/d/'+row.device.id+'?thread='+encodeURIComponent(row.id);
+        // Fragments stay in the browser. Never disclose an encrypted thread ID in an HTTP query.
+        const url=connect.base+'/d/'+row.device.id+(sealedWorkspace?'#thread=':'?thread=')+encodeURIComponent(row.id);
         // A device switch reloads the document. Leave any open drafts in their own tab.
         if($('reply').value||$('quickReply').value||composerAttachments().length||closedThreadDrafts.size){
           window.open(url,'_blank','noopener');
@@ -9369,7 +9444,9 @@ const uiText = initLanguage({
     function paint(){
       if(!active())return;
       const all=devices.flatMap(d=>d.rows||[]),chosen=devices.filter(d=>!filter.value||filter.value===d.id);
-      const rows=chosen.flatMap(d=>d.rows||[]),online=devices.filter(d=>d.state==='ready').length;
+      const query=allSessions?search.value.trim().toLocaleLowerCase():'';
+      const rows=chosen.flatMap(d=>d.rows||[]).filter(r=>!query||(r.title+' '+r.context).toLocaleLowerCase().includes(query));
+      const online=devices.filter(d=>d.state==='ready').length;
       const fragment=document.createDocumentFragment();
       const waiting=all.filter(r=>r.kind==='attention').length;
       $('taskCount').hidden=!waiting;$('taskCount').textContent=String(waiting);
@@ -9382,11 +9459,20 @@ const uiText = initLanguage({
       painted=signature;
       for(const d of chosen){
         if(d.state==='ready')continue;
+        if(d.state==='locked'||d.state==='prepared'){
+          const line=node('div','tc-state',d.label+' · '+uiText(d.state==='locked'?'需要解锁':'等待配对'));
+          const link=node('a','',uiText('解锁设备'));
+          link.href=connect.base+'/d/'+d.id;link.target='_blank';link.rel='noopener';
+          line.append(link);fragment.append(line);continue;
+        }
         const state=d.state==='loading'?uiText('正在连接…'):d.state==='offline'?uiText('离线'):uiText('读取失败');
         const last=d.state==='offline'&&d.seen?uiText(' · 最后在线 ')+relativeTime(timeMillis(d.seen)):'';
         fragment.append(node('div','tc-state'+(d.state==='loading'?'':' warn'),d.label+' · '+state+last));
       }
-      for(const [kind,title] of Object.entries(headings)){
+      if(allSessions&&chosen.some(d=>d.state==='locked')){
+        fragment.append(node('div','tc-state',uiText('在此浏览器中解锁其他设备并勾选「记住密钥」，即可合并查看。')));
+      }
+      for(const [kind,title] of Object.entries(allSessions?{sessions:uiText('全部会话')}:headings)){
         const group=rows.filter(r=>r.kind===kind).sort((a,b)=>kind==='attention'?(a.time||Infinity)-(b.time||Infinity):b.time-a.time);
         if(!group.length)continue;
         const section=node('section','tc-group'),heading=node('h3','',title);
@@ -9397,7 +9483,7 @@ const uiText = initLanguage({
         fragment.append(section);
       }
       if(!rows.length&&!fetching)fragment.append(node('div','activity-empty',catalogError?uiText('请重试刷新'):
-        chosen.some(d=>d.state==='ready')?uiText('暂无待处理或近期任务'):uiText('暂无可同步的设备')));
+        chosen.some(d=>d.state==='ready')?uiText(allSessions?'没有匹配的会话':'暂无待处理或近期任务'):uiText('暂无可同步的设备')));
       const focus=list.contains(document.activeElement)?document.activeElement.dataset.key:null;
       const scroll=list.scrollTop;
       list.replaceChildren(fragment);list.scrollTop=scroll;
@@ -9413,7 +9499,8 @@ const uiText = initLanguage({
         const prior=new Map(devices.map(d=>[d.id,d]));
         devices=targets.map(d=>{
           const old=d.online!==false&&prior.get(d.id);
-          return {id:d.id,label:d.label,seen:d.seen,state:d.online===false?'offline':old?.state==='ready'?'ready':'loading',rows:old?.rows};
+          return {id:d.id,label:d.label,device:d.device,encrypted:d.encrypted,seen:d.seen,
+            state:d.state==='prepared'?'prepared':d.online===false?'offline':old?.state==='ready'?'ready':'loading',rows:old?.rows};
         });
         const selected=filter.value;
         if(filter.options.length!==devices.length+1||devices.some((d,i)=>filter.options[i+1].value!==d.id||filter.options[i+1].text!==d.label)){
@@ -9421,12 +9508,12 @@ const uiText = initLanguage({
         }
         if(devices.some(d=>d.id===selected)&&filter.value!==selected)filter.value=selected;
         paint();
-        await Promise.all(devices.filter(d=>d.state!=='offline').map(async d=>{
+        await Promise.all(devices.filter(d=>!['offline','prepared'].includes(d.state)).map(async d=>{
           try{
             const data=await read('/api/codex/projects?tasks=1',d);
             if(round!==epoch)return;
             d.rows=collect(d,data);d.state='ready';
-          }catch(e){d.rows=[];d.state=e.data?.online===false?'offline':'failed'}
+          }catch(e){d.rows=[];d.state=e.locked?'locked':e.data?.online===false?'offline':'failed'}
           if(round===epoch)paint();
         }));
         if(round===epoch&&previews.size){
@@ -9439,10 +9526,15 @@ const uiText = initLanguage({
         if(round===epoch){fetching=false;paint();timer=setTimeout(load,12000)}
       }
     }
-    function show(tasks){
+    function show(tasks,all=false){
       reset();
+      allSessions=all&&sealedWorkspace;
+      if(sealedWorkspace){
+        allTab.hidden=false;allTab.setAttribute('aria-pressed',String(allSessions));
+        search.hidden=!allSessions;search.value='';
+      }
       dialog.classList.toggle('show-tasks',tasks);
-      $('taskTab').setAttribute('aria-pressed',String(tasks));
+      $('taskTab').setAttribute('aria-pressed',String(tasks&&!allSessions));
       $('recentTab').setAttribute('aria-pressed',String(!tasks));
       list.hidden=$('taskTools').hidden=refresh.hidden=!tasks;$('activityItems').hidden=tasks;
       if(!dialog.open)dialog.showModal();
@@ -9452,6 +9544,10 @@ const uiText = initLanguage({
     }
     $('taskCenterButton').onclick=$('taskTab').onclick=()=>show(true);
     $('recentTab').onclick=()=>show(false);
+    if(sealedWorkspace){
+      allTab.onclick=()=>show(true,true);
+      search.oninput=()=>{list.scrollTop=0;paint()};
+    }
     filter.onchange=()=>{list.scrollTop=0;paint()};
     refresh.onclick=()=>void load();
     dialog.addEventListener('close',()=>{if(!dialog.open)reset()});
@@ -10509,12 +10605,35 @@ const uiText = initLanguage({
   const homeScreenApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
   function b64urlBytes(text){const raw=atob(text.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-text.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0))}
   async function pushSubscription(){if(!pushSupported())return null;const registration=await navigator.serviceWorker.getRegistration('/');return registration?registration.pushManager.getSubscription():null}
+  let noticeRequest=0;
+  async function privateNotices(enabled){
+    const field=$('secureNotice'),status=$('secureNoticeStatus'),seq=++noticeRequest;
+    field.disabled=true;status.hidden=false;status.textContent=uiText('正在读取…');
+    try{
+      const data=await api('/api/codex/private-notices',enabled===undefined?{}:{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled})});
+      if(seq!==noticeRequest)return;
+      if(typeof data.enabled!=='boolean')throw Error();
+      field.checked=data.enabled;field.disabled=false;
+      status.textContent=uiText(data.enabled?'本机任务结束或需要审批时提醒。':'此设备不会发送提醒。');
+    }catch{
+      if(seq!==noticeRequest)return;
+      field.checked=false;status.textContent=uiText('无法确认提醒状态，请重新打开设置。');
+    }
+  }
+  if(sealedHosted)$('secureNotice').onchange=e=>void privateNotices(e.target.checked);
   async function renderPush(){
     const status=$('pushStatus'),button=$('pushToggle');button.disabled=false;button.hidden=false;
+    if(sealedHosted){
+      $('pushHint').textContent=uiText('开启后，中转服务只知道有新动态。已订阅的浏览器只收到通用提醒，不含标题或正文。');
+      $('secureNoticeRow').hidden=false;
+      void privateNotices();
+    }
     if(!pushSupported()){status.textContent=appleMobile()&&!homeScreenApp()?uiText('iPhone 需要先在 Safari 里点「分享 → 添加到主屏幕」，再从主屏幕打开 Work Anywhere 开启通知'):uiText('这个浏览器不支持通知');button.hidden=true;return}
     if(Notification.permission==='denied'){status.textContent=uiText('通知被浏览器禁止了，请在系统设置里允许本网站发通知');button.hidden=true;return}
     const subscription=await pushSubscription().catch(()=>null);
-    status.textContent=subscription?uiText('已开启：等你批准、任务结束时通知这台设备'):uiText('未开启');
+    status.textContent=sealedHosted?uiText(subscription?'此浏览器已订阅':'此浏览器未订阅'):
+      subscription?uiText('已开启：等你批准、任务结束时通知这台设备'):uiText('未开启');
     button.textContent=subscription?uiText('关闭通知'):uiText('开启通知');button.dataset.on=subscription?'1':'';
   }
   $('pushToggle').onclick=async()=>{
@@ -12227,7 +12346,12 @@ const uiText = initLanguage({
   }
   async function loadInbox(){
     try{
-      const data=await api('/api/inbox');
+      if(sealedHosted&&!$('inboxDialog').open){
+        const data=await api('/api/inbox/sealed/summary');
+        if(!$('inboxDialog').open){inboxUnread=Number(data.unread)||0;renderInboxBadge()}
+        return;
+      }
+      const data=await api(sealedHosted?'/api/inbox/sealed':'/api/inbox');
       inboxMessages=Array.isArray(data.messages)?data.messages:[];
       inboxUnread=Number(data.unread)||0;
       renderInboxBadge();
@@ -12241,6 +12365,137 @@ const uiText = initLanguage({
       }
     }catch{}
   }
+  // A one-message read-only copy. Device pairing keys and workspace APIs are
+  // deliberately absent here. Only the recipient and sealed bytes go to the inbox.
+  const privateShare=(()=>{
+    const dialog=$('sealedDialog'),preview=$('sealedPreview'),to=$('sealedTo'),error=$('sealedError');
+    const code=$('sealedCode'),send=$('sealedSend'),done=$('sealedClose'),copy=$('sealedCopy'),remove=$('sealedDelete');
+    const hint=$('sealedHint'),title=$('sealedTitle'),encode=s=>new TextEncoder().encode(s);
+    const aad=(from,to,id)=>encode(JSON.stringify(['wa-inbox-v1',from,to,id]));
+    let turn=0,busy=false;
+    function pack(bytes){
+      let binary='';
+      for(let i=0;i<bytes.length;i+=4096)binary+=String.fromCharCode(...bytes.subarray(i,i+4096));
+      return btoa(binary).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+    }
+    function unpack(s){
+      const bytes=Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+      if(pack(bytes)!==s)throw Error();
+      return bytes;
+    }
+    function clear(){
+      turn++;
+      preview.textContent=error.textContent=code.value=hint.textContent='';
+      to.replaceChildren();
+      to.onchange=send.onclick=remove.onclick=code.onkeydown=null;
+      to.disabled=false;send.disabled=true;copy.disabled=false;
+      copy.textContent=uiText('复制阅读码');
+      for(const el of [preview,to,code,copy,remove,send])el.hidden=true;
+    }
+    function state(working){
+      busy=working;send.disabled=done.disabled=remove.disabled=working;
+    }
+    dialog.oncancel=e=>{if(busy)e.preventDefault()};
+    dialog.onclose=()=>{if(!dialog.open)clear()};
+    window.addEventListener('pagehide',()=>{if(dialog.open){dialog.close();clear();state(false)}});
+    done.onclick=()=>dialog.close();
+    copy.onclick=async()=>{
+      try{await copyReply(code.value);copy.textContent=uiText('已复制')}
+      catch{code.select();error.textContent=uiText('请手动复制阅读码')}
+    };
+    async function compose(text){
+      clear();
+      const epoch=turn;
+      title.textContent=uiText('加密转发');
+      preview.hidden=false;preview.textContent=text;
+      hint.textContent=uiText('只分享所选文字，不含附件。对方需要单独的阅读码，不能操作原会话。');
+      send.hidden=false;send.textContent=uiText('加密并发送');
+      dialog.showModal();
+      const bytes=encode(text);
+      if(!text.trim()||bytes.length>65536){
+        error.textContent=uiText('请选择文字，内容不能超过 64 KB。');return;
+      }
+      let account;
+      try{
+        account=await api('/api/inbox/sealed/summary');
+        if(epoch!==turn||!dialog.open)return;
+        if(!account.user||!account.users?.length)throw Error();
+      }catch{if(turn===epoch)error.textContent=uiText('暂无可用接收人');return}
+      to.hidden=false;
+      to.replaceChildren(new Option(uiText('请选择接收用户'),''),...account.users.map(name=>new Option(name,name)));
+      to.onchange=()=>send.disabled=!to.value;to.focus();
+      let packet=null;
+      send.onclick=async()=>{
+        if(busy||!to.value||turn!==epoch)return;
+        state(true);error.textContent='';to.disabled=true;
+        try{
+          if(!packet){
+            const raw=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
+            const id=newAttachmentId(),recipient=to.value;
+            const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']);
+            const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(account.user,recipient,id)},key,bytes);
+            const envelope=new Uint8Array(iv.length+ciphertext.byteLength);
+            envelope.set(iv);envelope.set(new Uint8Array(ciphertext),12);
+            packet={request_id:id,to:recipient,sealed:pack(envelope)};
+            if(turn!==epoch||!dialog.open){raw.fill(0);return}
+            code.value='WA1-'+pack(raw);raw.fill(0);
+          }
+          const receipt=await api('/api/inbox/sealed',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify(packet),signal:AbortSignal.timeout(20000)});
+          if(turn!==epoch||!dialog.open)return;
+          if(!receipt.ok||receipt.to!==packet.to||!receipt.id||receipt.deleted)throw Error();
+          title.textContent=uiText('已加密发送');
+          preview.textContent='';preview.hidden=send.hidden=true;
+          clearForwardSelection();
+        }catch{
+          if(!packet){
+            to.disabled=false;error.textContent=uiText('浏览器无法加密，未发送。');return;
+          }
+          error.textContent=uiText('未确认送达。重试会使用同一份密文。');
+          send.textContent=uiText('重试');
+        }finally{state(false)}
+        code.type='text';code.readOnly=true;code.hidden=copy.hidden=false;
+        hint.textContent=uiText('请通过另一条可信渠道把阅读码交给接收人。关闭后无法找回。');
+        copy.focus();
+      };
+    }
+    function read(msg){
+      clear();const epoch=turn;
+      title.textContent=uiText('加密消息')+' · '+msg.from;
+      hint.textContent=uiText('输入发送人单独提供的阅读码。请勿输入设备配对密钥。');
+      code.type='password';code.readOnly=false;
+      code.hidden=remove.hidden=send.hidden=false;
+      send.textContent=uiText('解密阅读');send.disabled=false;
+      dialog.showModal();code.focus();
+      code.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send.click()}};
+      send.onclick=async()=>{
+        if(busy||epoch!==turn)return;
+        const secret=code.value.trim();code.value='';error.textContent='';state(true);
+        try{
+          if(!/^WA1-[A-Za-z0-9_-]{43}$/.test(secret))throw Error();
+          const key=await crypto.subtle.importKey('raw',unpack(secret.slice(4)),'AES-GCM',false,['decrypt']);
+          const data=unpack(msg.sealed);
+          const content=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.subarray(0,12),
+            additionalData:aad(msg.from,msg.sealed_to,msg.sealed_id)},key,data.subarray(12));
+          if(epoch!==turn||!dialog.open)return;
+          preview.textContent=new TextDecoder('utf-8',{fatal:true}).decode(content);
+          preview.hidden=false;code.hidden=send.hidden=true;hint.textContent=uiText('只读副本');
+          if(!msg.read)void api('/api/inbox/'+msg.id+'/read',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(loadInbox).catch(()=>{});
+        }catch{error.textContent=uiText('无法解密，请核对阅读码和消息。');code.focus()}
+        finally{state(false)}
+      };
+      remove.onclick=async()=>{
+        if(busy||!confirm(uiText('删除这份加密消息？')))return;
+        state(true);
+        try{
+          await api('/api/inbox/'+msg.id+'/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});
+          dialog.close();void loadInbox();
+        }catch{error.textContent=uiText('删除失败，请重试')}
+        finally{state(false)}
+      };
+    }
+    return {compose,read};
+  })();
   let forwardSelection=null,forwardDialogSource=null,forwardDialogEpoch=0,forwardPostingEpoch=null,forwardProtocolVersion=0,forwardPrepareSupported=false,forwardPreparingEpoch=null,forwardPrepared=null;
   let forwardLocalKey=0;
   function forwardMessageKey(item){return item.dataset.messageId||(item.dataset.forwardKey||=(++forwardLocalKey).toString())}
@@ -12259,6 +12514,10 @@ const uiText = initLanguage({
     let hint=uiText('选择会话和消息，发给其他用户');
     if(!available)hint=split?uiText('请先在分屏中打开会话'):uiText('暂无可转发的会话');
     else if(current)hint=split?uiText('从当前分屏选择消息发给其他用户'):uiText('从当前会话选择消息发给其他用户');
+    if(sealedHosted){
+      $('forwardSettingsTitle').textContent=uiText('加密转发');
+      if(available)hint=uiText('向指定用户分享只读文字副本');
+    }
     $('forwardSettingsHint').textContent=hint;
   }
   $('forwardSettings').onclick=()=>{
@@ -12312,7 +12571,10 @@ const uiText = initLanguage({
     if(!forwardSelection)return;
     const items=forwardSelection.order.filter(key=>forwardSelection.keys.has(key)).map(key=>forwardSelection.messages.get(key));
     if(!items.length||items.some(item=>!item))return;
-    void openForwardDialog(items.map((item,index)=>uiText('[消息 ')+(index+1)+' · '+(item.role==='user'?uiText('用户'):uiText('助手'))+']\n'+item.text).join('\n\n'));
+    if(sealedHosted&&!items.some(item=>item.text?.trim()))return void privateShare.compose('');
+    const snapshot=items.map((item,index)=>uiText('[消息 ')+(index+1)+' · '+(item.role==='user'?uiText('用户'):uiText('助手'))+']\n'+item.text).join('\n\n');
+    if(sealedHosted)return void privateShare.compose(snapshot);
+    void openForwardDialog(snapshot);
   };
   function renderForwardUsers(data,epoch,final=false){
     if(epoch!==forwardDialogEpoch||!$('forwardDialog').open)return;
@@ -12467,16 +12729,17 @@ const uiText = initLanguage({
       const top=document.createElement('div');top.className='inbox-item-top';
       if(!msg.read){const dot=document.createElement('span');dot.className='inbox-item-dot';top.append(dot)}
       const from=document.createElement('span');from.className='inbox-item-from';from.textContent=uiText('来自 ')+msg.from;top.append(from);
-      if(msg.human_notice){const hb=document.createElement('span');hb.className='inbox-human-badge';hb.textContent=uiText('需要人类处理');top.append(hb)}
+      if(msg.sealed){const hb=document.createElement('span');hb.className='inbox-human-badge';hb.textContent=uiText('只读副本');top.append(hb)}
+      else if(msg.human_notice){const hb=document.createElement('span');hb.className='inbox-human-badge';hb.textContent=uiText('需要人类处理');top.append(hb)}
       else if(msg.auto_reply){const ab=document.createElement('span');ab.className='inbox-auto-badge';ab.textContent=msg.collab_round>1?uiText('第')+msg.collab_round+uiText('轮回传'):uiText('自动回传');top.append(ab)}
       if(msg.source_title){const src=document.createElement('span');src.textContent='· '+msg.source_title;top.append(src)}
       const tm=document.createElement('span');tm.className='inbox-item-time';tm.textContent=relativeTime(timeMillis(msg.created_at));top.append(tm);
       card.append(top);
       if(msg.note){const n=document.createElement('div');n.className='inbox-item-note';n.textContent=uiText('附言：')+msg.note;card.append(n)}
-      const prev=document.createElement('div');prev.className='inbox-item-preview';prev.textContent=msg.text;card.append(prev);
+      const prev=document.createElement('div');prev.className='inbox-item-preview';prev.textContent=msg.sealed?uiText('加密消息'):msg.text;card.append(prev);
       const agTxt=agentStatusText(msg.agent);
       if(agTxt){const tag=document.createElement('div');tag.className='inbox-agent-tag';tag.dataset.st=msg.agent.status||'';tag.textContent=agTxt;if(msg.agent.reason)tag.title=msg.agent.reason;card.append(tag)}
-      card.onclick=()=>openInboxDetail(msg);
+      card.onclick=()=>msg.sealed?privateShare.read(msg):openInboxDetail(msg);
       list.append(card);
     }
   }
@@ -12763,7 +13026,9 @@ const uiText = initLanguage({
       inboxDeliveryBusy=false;btn.disabled=false;btn.textContent=uiText('AI 自动分派');renderInboxDelivery();
     }
   };
-  $('inboxButton').onclick=()=>{renderSuperAgentPanel();renderInboxList();$('inboxDialog').showModal();$('inboxDialog').focus({preventScroll:true});void loadInbox();void loadSuperAgent()};
+  $('inboxButton').onclick=()=>{if(sealedHosted){
+    $('superAgentPanel').hidden=true;renderInboxList();$('inboxDialog').showModal();void loadInbox();return;
+  }renderSuperAgentPanel();renderInboxList();$('inboxDialog').showModal();$('inboxDialog').focus({preventScroll:true});void loadInbox();void loadSuperAgent()};
   $('inboxClose').onclick=()=>{if(!inboxDeliveryBusy){inboxDeliveryEpoch++;$('inboxDialog').close()}};
   $('inboxBack').onclick=()=>{if(!inboxDeliveryBusy){inboxDeliveryEpoch++;renderInboxList()}};
   $('inboxCopy').onclick=async()=>{if(!activeInboxMsg)return;try{await copyReply(activeInboxMsg.text);$('inboxCopy').textContent=uiText('已复制');setTimeout(()=>$('inboxCopy').textContent=uiText('复制'),1500)}catch{$('inboxError').textContent=uiText('复制失败')}};
@@ -12832,7 +13097,9 @@ const uiText = initLanguage({
   let threadDbLoaded=loadStoredThreads();
   // The reopened session is requested alongside the list instead of after it.
   if(hydratedFromSwr)bootHistory=loadHistory(false,true);
-  const notified=typeof location==='undefined'?new Map():new URLSearchParams(location.search);if(notified.has('thread'))history.replaceState(null,'',location.pathname);
+  const notified=typeof location==='undefined'?new Map():new URLSearchParams(
+    sealedWorkspace?location.hash.slice(1):location.search);
+  if(notified.has('thread'))history.replaceState(null,'',location.pathname);
   // An embedded chat shares the tab's drafts. Resolve its owner before opening
   // the first thread even when projects arrive before account preferences.
   const initialProjects=loadProjects();
@@ -12847,7 +13114,7 @@ const uiText = initLanguage({
     if(location.hash==='#settings'&&!preferencesPage.open)$('settingsButton').click();
   });
   if(paneHost)Promise.all([initialProjects,syncAccountPreferences()]).then(connectChatPane);
-  else initialProjects.then(()=>{void pollOtherMachines();void openFromNotification(notified.get('thread'),notified.get('machine'));if(cliBridge())pushSubscription().then(subscription=>subscription&&api('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:subscription.toJSON()})})).catch(()=>{});const saved=paneSession.getItem('working996-job'),savedMachine=paneSession.getItem('working996-job-machine');if(saved&&/^[0-9a-f]{32}$/.test(saved)&&(savedMachine===null||savedMachine===currentMachine)&&(!trackedJobs[saved]||trackedJobs[saved].machine===currentMachine)){jobId=saved;jobIsNew=paneSession.getItem('working996-job-new')==='true';jobThreadId=paneSession.getItem('working996-job-thread')||null;jobProjectId=paneSession.getItem('working996-job-project')||null;if(jobIsNew){$('shell').classList.add('chat-open');setThreadHeading(uiText('新任务执行中'));$('threadProject').textContent=uiText('正在恢复进度');$('empty').classList.add('hidden');$('composerWrap').classList.add('hidden')}pollJob().then(()=>{if(jobId)queueSync({jobs:true})})}});
+  else initialProjects.then(()=>{void pollOtherMachines();void openFromNotification(notified.get('thread'),notified.get('machine'));if(cliBridge()&&!sealedWorkspace)pushSubscription().then(subscription=>subscription&&api('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:subscription.toJSON()})})).catch(()=>{});const saved=paneSession.getItem('working996-job'),savedMachine=paneSession.getItem('working996-job-machine');if(saved&&/^[0-9a-f]{32}$/.test(saved)&&(savedMachine===null||savedMachine===currentMachine)&&(!trackedJobs[saved]||trackedJobs[saved].machine===currentMachine)){jobId=saved;jobIsNew=paneSession.getItem('working996-job-new')==='true';jobThreadId=paneSession.getItem('working996-job-thread')||null;jobProjectId=paneSession.getItem('working996-job-project')||null;if(jobIsNew){$('shell').classList.add('chat-open');setThreadHeading(uiText('新任务执行中'));$('threadProject').textContent=uiText('正在恢复进度');$('empty').classList.add('hidden');$('composerWrap').classList.add('hidden')}pollJob().then(()=>{if(jobId)queueSync({jobs:true})})}});
   syncQuickModelUI();
   void loadModels();
   // Plan Mode (daily / weekly plans auto-scheduled & tracked by 小助理).
@@ -13009,6 +13276,10 @@ const uiText = initLanguage({
     void loadProjects(true);
     if(btn){btn.disabled=false;btn.textContent=uiText('全部自动执行')}
   });
+  if(!paneHost&&sealedHosted){
+    void loadInbox();
+    setInterval(()=>{if(!document.hidden)void loadInbox()},30000);
+  }
   if(!paneHost){
     void loadInbox();
     void loadSuperAgent();

@@ -182,6 +182,12 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
     }
     await page.waitForFunction(()=>document.getElementById('taskStatus').textContent==='1 / 1 台已同步');
     assert.equal(await page.locator('#activityDialog').evaluate(d=>d.open),true);
+    assert.equal(await page.isVisible('#allDevicesTab'),encrypted);
+    if(encrypted){
+      await page.click('#allDevicesTab');
+      await page.waitForSelector('#taskItems .tc-row');
+      assert.match(await page.innerText('#taskItems'),/请继续分析模型训练日志/);
+    }
     assert.equal(new URL(page.url()).pathname.startsWith(new URL(origin+'/d/').pathname),true);
     await page.goto(origin+'/');
     await page.waitForSelector('.online a');

@@ -28,6 +28,13 @@ async function push({ visible, notices }) {
   let done;
   handlers.push({ waitUntil: (promise) => { done = promise; } });
   await done;
+  if (shown[0]?.data.secure) {
+    const opened = [];
+    self.clients.openWindow = async url => opened.push(url);
+    handlers.notificationclick({notification:{data:shown[0].data,close(){}},waitUntil:p=>{done=p}});
+    await done;
+    assert.deepStrictEqual(opened,['/secure']);
+  }
   return shown;
 }
 
@@ -61,6 +68,8 @@ async function navigationAndAssets() {
     'a visible page still gets a (quiet) notification');
   shown = await push({ visible: false, notices: [notice] });
   assert.deepStrictEqual(shown.map((n) => [n.tag, n.silent, n.renotify, n.data.thread]), [['a1', false, true, 't1']]);
+  shown = await push({ visible: false, notices: [{kind:'secure',title:'Work Anywhere',body:'加密工作台有新动态',id:'generic'}] });
+  assert.deepStrictEqual(shown.map(n=>[n.data.secure,n.data.machine,n.data.thread]),[[true,'','']]);
   shown = await push({ visible: false, notices: null });
   assert.strictEqual(shown.length, 1, 'even without notices something is shown');
   console.log('push service worker: ok');

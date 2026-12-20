@@ -3,6 +3,7 @@
 function encryptedTransport(prefix, secret){
   const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
   const info='Work Anywhere Connect/e2ee/v1',max=32*1024*1024,limit=max+16384;
+  const panelHosted=()=>waTransport?.hosted===true;
   const encode=text=>encoder.encode(text);
   const invalid=()=>new Error('无法验证设备返回的数据，请检查配对密钥和设备连接');
   const join=(...parts)=>{
@@ -64,6 +65,18 @@ function encryptedTransport(prefix, secret){
     // including hosted-only features and requests for another device.
     if(['auth/session','auth/logout','devices','preferences/avatar'].some(p=>url==='__WA_BASE__/api/'+p)){
       return window.fetch(url,{...init,redirect:'error'});
+    }
+    if(panelHosted() && (
+      (init.method||'GET')==='GET'&&['/api/push/key','/api/inbox/sealed','/api/inbox/sealed/summary'].includes(url) ||
+      init.method==='POST'&&(/^\/api\/inbox\/[a-f0-9-]{36}\/(?:read|delete)$/.test(url)||
+        ['/api/push/subscribe','/api/push/unsubscribe','/api/inbox/sealed'].includes(url)))){
+      if(url==='/api/inbox/sealed'&&init.method==='POST'){
+        const packet=JSON.parse(init.body);
+        if(!packet||Object.keys(packet).sort().join(',')!=='request_id,sealed,to'||
+           typeof packet.to!=='string'||typeof packet.sealed!=='string'||typeof packet.request_id!=='string'||
+           !/^[a-f0-9]{32}$/.test(packet.request_id)||!/^[A-Za-z0-9_-]{39,87419}$/.test(packet.sealed))throw invalid();
+      }
+      return window.fetch(url,{...init,redirect:'error',cache:'no-store'});
     }
     const target=inner(url);
     const {response,open}=await exchange(target,init);

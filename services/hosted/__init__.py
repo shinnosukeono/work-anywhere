@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import sys
 import threading
 from email.message import Message
@@ -34,11 +35,39 @@ class Endpoint:
         self.root = root
         self.epoch = config['epoch']
         self.channel = Channel(config['key'])
+        self.notice_lock = threading.Lock()
+        self.notice_session = secrets.token_hex(16)
+        self.notice_change = secrets.token_hex(16)
+        self.notice_state = None
         self.preferences = PreferenceStore(root/'preferences')
         self.sections = SectionStore(root/'sidebar')
         self.archive = ArchiveStore(root/'archive')
         self.pins = PinStore(root/'pins')
         self.projects = PinStore(root/'project-pins', field='pinned_projects', newest_first=True)
+
+    def notifications(self, enabled=None):
+        # A device-local opt-in, independent of the browser's Web Push subscription.
+        marker = self.root/'notifications-enabled'
+        with self.notice_lock:
+            if enabled is not None:
+                if enabled:
+                    marker.touch(mode=0o600, exist_ok=True)
+                else:
+                    marker.unlink(missing_ok=True)
+                self.notice_state = None
+                self.notice_session = secrets.token_hex(16)
+            return marker.is_file()
+
+    def notice(self, sample):
+        # Only expose an opaque revision. Never return IDs, counts, event kinds or times.
+        with self.notice_lock:
+            if not (self.root/'notifications-enabled').is_file():
+                return {}
+            current = sample()
+            if self.notice_state is not None and current - self.notice_state:
+                self.notice_change = secrets.token_hex(16)
+            self.notice_state = current
+            return dict(session=self.notice_session, change=self.notice_change)
 
     def current(self):
         record = json.loads((self.root/'device.json').read_bytes())
@@ -52,7 +81,7 @@ def endpoint(root, name):
                 or path.stat().st_uid != os.getuid() or (root.stat().st_mode | path.stat().st_mode) & 0o077):
             raise ValueError()
         record = json.loads(path.read_bytes())
-        if not re.fullmatch('[a-f0-9]{32}', record['epoch']) or name not in ('217', '218'):
+        if not re.fullmatch('[a-f0-9]{32}', record['epoch']) or name not in ('217', '218', '130'):
             raise ValueError()
         if root not in ENDPOINTS or ENDPOINTS[root].epoch != record['epoch']:
             ENDPOINTS[root] = Endpoint(root, dict(record, device_name=name))
@@ -143,6 +172,21 @@ class Private(PreferenceMixin, SectionMixin):
     def dispatch(self):
         url = urlsplit(self.path)
         post = self.command == 'POST'
+        if self.path in ('/api/codex/private-notices', '/api/codex/private-notices?machine=local'):
+            if not callable(getattr(self.outer, 'notification_events', None)):
+                return self.send_json(409, {'error': '请先更新设备端'})
+            enabled = None
+            if post:
+                try:
+                    if not 1 <= int(self.headers['Content-Length']) <= 1024:
+                        raise ValueError
+                    value = json.loads(self.rfile.read())
+                    if not isinstance(value, dict) or set(value) != {'enabled'} or type(value['enabled']) is not bool:
+                        raise ValueError
+                    enabled = value['enabled']
+                except ValueError:
+                    return self.send_json(400, {'error': '无效的通知设置'})
+            return self.send_json(200, {'enabled': self.device.notifications(enabled)})
         if self.preferences_request(url.path, post=post) or self.sections_request(url.path, post=post):
             return
         pins = {'/api/codex/archive': (self.device.archive, 'project', 'archived', 'archived_projects'),
@@ -173,6 +217,13 @@ class Private(PreferenceMixin, SectionMixin):
 
 def intercept(outer, root, name, *, active):
     """Called only after validating the original SSH bridge token."""
+    if active and outer.command == 'GET' and outer.path == '/e2ee/notice':
+        try:
+            marker = endpoint(root, name).notice(outer.notification_events)
+        except (OSError, ValueError, KeyError, AttributeError):
+            marker = {}
+        outer.send_json(200, marker)
+        return True
     if outer.path not in ('/e2ee', '/e2ee/challenge'):
         if not active:
             return False

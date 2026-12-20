@@ -3611,6 +3611,20 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(200, {'relay': relay, 'relays': RELAYS.listing(detail=True)})
 
     @staticmethod
+    def notification_events():
+        # Called locally by the hosted extension, only after notification opt-in.
+        with LOCK:
+            events = set()
+            for jid, job in STATE['jobs'].items():
+                if job.get('status') in ('completed', 'failed', 'cancelled'):
+                    events.add(('end', jid))
+                elif job.get('status') in ('running', 'waiting'):
+                    for approval in job.get('approvals', ()):
+                        if approval.get('status') == 'pending':
+                            events.add(('approval', jid, approval.get('id'), approval.get('created_at')))
+            return events
+
+    @staticmethod
     def encryption_required():
         # A missing or unreadable key directory must not reopen the plain API.
         for path in (STATE_FILE.parent / 'e2ee-required', STATE_FILE.parent / 'e2ee/required'):

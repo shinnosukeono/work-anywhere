@@ -23,10 +23,13 @@ def check(stage):
     candidate = stage/'candidate/claude_bridge.py'
     record = json.loads((stage/'candidate/manifest.json').read_bytes())
     name = record['machine']
-    for key, path in (('expected',agent/candidate.name), ('sha256',candidate)):
-        if hashlib.sha256(path.read_bytes()).hexdigest()!=record[key][candidate.name]:
-            raise RuntimeError('Bridge or staged file changed')
-    sys.path[:0]=[str(stage),str(agent)]
+    for key, directory in (('expected',agent), ('sha256',candidate.parent)):
+        for module in record['files']:
+            path = directory/module
+            digest = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+            if digest!=record[key][module]:
+                raise RuntimeError('Bridge or staged file changed: '+module)
+    sys.path[:0]=[str(candidate.parent),str(agent)]
     sys.path.append(str(stage/'wa_hosted/deps'))
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -94,7 +97,13 @@ def check(stage):
             assert encrypted('/api/e2ee/verify')['active']
             assert encrypted('/api/codex/projects')['projects'][0]['name']=='temporary-fixture'
             assert encrypted('/api/codex/pin',b'{"thread":"test","pinned":true}')['pinned_threads']==['test']
-            print(name, 'isolated bridge candidate OK: pairing, projects, pins, replay, plaintext rejection')
+            assert not encrypted('/api/codex/private-notices?machine=local')['enabled']
+            assert encrypted('/api/codex/private-notices',b'{"enabled":true}')['enabled']
+            assert set(json.loads(request('/e2ee/notice')))=={'session','change'}
+            tid = '12345678-5555-4321-8888-223456789012'
+            bridge.STATE['threads'][tid] = dict(id=tid,provider='claude',title='temporary-fixture',cwd=tmp)
+            assert encrypted('/api/codex/threads/'+tid+'/delete?machine=local',b'{}')==dict(deleted=True,thread_id=tid)
+            print(name, 'isolated bridge candidate OK: pairing, projects, pins, notices, deletion, replay, plaintext rejection')
         finally:
             server.shutdown()
             server.server_close()
