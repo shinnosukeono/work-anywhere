@@ -39,6 +39,10 @@ class AttachmentStore:
                 CREATE TABLE IF NOT EXISTS message_text(
                 thread_id TEXT NOT NULL,message_id TEXT NOT NULL,text TEXT NOT NULL,
                 PRIMARY KEY(thread_id,message_id));
+                CREATE TABLE IF NOT EXISTS message_metadata(
+                thread_id TEXT NOT NULL,message_id TEXT NOT NULL,job_id TEXT NOT NULL,metadata TEXT NOT NULL,
+                PRIMARY KEY(thread_id,message_id));
+                CREATE INDEX IF NOT EXISTS message_metadata_job ON message_metadata(thread_id,job_id);
                 CREATE TABLE IF NOT EXISTS deliveries(
                 thread_id TEXT NOT NULL,prompt_sha256 TEXT NOT NULL,job_id TEXT NOT NULL,
                 delivery_mode TEXT NOT NULL,PRIMARY KEY(thread_id,prompt_sha256,job_id));""")
@@ -139,10 +143,15 @@ class AttachmentStore:
         return {'text':text,'input_text':model_text,'attachments':[self.public(a) for a in assets],
                 'image_paths':[a['path'] for a in assets if a['kind']=='image']}
 
-    def bind(self,attachments,thread_id,job_id,message_id='',text=None):
+    def bind(self,attachments,thread_id,job_id,message_id='',text=None,*,message_source=None,timestamp=None):
         if not all(isinstance(v,str) and len(v)<=256 and '\x00' not in v for v in (thread_id or '',job_id,message_id)):raise AttachmentError(400,'无效附件关联')
-        if not attachments:return
+        if not attachments and not message_source:return
         with closing(self._connect(write=True)) as db,db:
+            if message_source and message_id:
+                metadata={'message_source':message_source}
+                if timestamp is not None:metadata['timestamp']=timestamp
+                db.execute('INSERT OR IGNORE INTO message_metadata VALUES(?,?,?,?)',
+                           (thread_id,message_id,job_id,json.dumps(metadata,ensure_ascii=False)))
             for index,asset in enumerate(attachments):
                 asset_id=self._id(asset['id'])
                 if not db.execute('SELECT 1 FROM assets WHERE id=?',(asset_id,)).fetchone():raise AttachmentError(404,'附件不存在')
@@ -196,6 +205,8 @@ class AttachmentStore:
 
     def bind_message(self,job_id,thread_id,message_id):
         with closing(self._connect(write=True)) as db,db:
+            meta=db.execute('SELECT metadata FROM message_metadata WHERE thread_id=? AND job_id=? LIMIT 1',(thread_id,job_id)).fetchone()
+            if meta:db.execute('INSERT OR IGNORE INTO message_metadata VALUES(?,?,?,?)',(thread_id,message_id,job_id,meta['metadata']))
             rows=db.execute('SELECT DISTINCT asset_id,position FROM bindings WHERE job_id=?',(job_id,)).fetchall()
             for row in rows:db.execute('INSERT OR IGNORE INTO bindings VALUES(?,?,?,?,?)',(row['asset_id'],thread_id,job_id,message_id,row['position']))
             text=db.execute('SELECT m.text FROM message_text m JOIN bindings b ON b.thread_id=m.thread_id AND b.message_id=m.message_id WHERE b.job_id=? LIMIT 1',(job_id,)).fetchone()
@@ -212,9 +223,14 @@ class AttachmentStore:
         if not self.database.is_file():return messages
         enriched=[]
         with closing(self._connect()) as db:
+            has_metadata=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='message_metadata'").fetchone()
             for original in messages:
                 item=dict(original);message_id=item.get('id') or ''
                 for candidate in dict.fromkeys([message_id,message_id.rsplit(':',1)[-1]]):
+                    if has_metadata and item.get('role')=='user':
+                        meta=db.execute('SELECT metadata FROM message_metadata WHERE thread_id=? AND message_id=?',(thread_id,candidate)).fetchone()
+                        if meta:
+                            for key,value in json.loads(meta['metadata']).items():item.setdefault(key,value)
                     rows=db.execute('SELECT DISTINCT a.metadata,b.position FROM assets a JOIN bindings b ON a.id=b.asset_id WHERE b.thread_id=? AND b.message_id=? ORDER BY b.position',(thread_id,candidate)).fetchall()
                     if not rows:continue
                     item['attachments']=[json.loads(row['metadata']) for row in rows]

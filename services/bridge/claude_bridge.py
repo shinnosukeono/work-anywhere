@@ -201,7 +201,7 @@ def emit_stream_delta(thread_id, message_id, delta, phase='', role='assistant'):
         bucket = LIVE_STREAMS.setdefault(thread_id, {})
         entry = bucket.get(message_id)
         if entry is None:
-            entry = {'id': message_id, 'role': role, 'phase': phase, 'text': '', 'streaming': True}
+            entry = {'id': message_id, 'role': role, 'phase': phase, 'text': '', 'streaming': True, 'timestamp': time.time()}
             bucket[message_id] = entry
         cap = 8000 if role == 'command' else 30000
         remaining = cap - len(entry['text'])
@@ -210,12 +210,13 @@ def emit_stream_delta(thread_id, message_id, delta, phase='', role='assistant'):
         allowed = delta[:remaining]
         entry['text'] += allowed
         subscribers = [s for s in EVENT_SUBSCRIBERS if s.thread_id == thread_id]
-    payload = {'op': 'delta', 'thread_id': thread_id, 'id': message_id, 'role': entry['role'], 'phase': entry['phase'], 'delta': allowed}
+    payload = {'op': 'delta', 'thread_id': thread_id, 'id': message_id, 'role': entry['role'], 'phase': entry['phase'], 'delta': allowed, 'timestamp': entry['timestamp']}
     for subscriber in subscribers:
         subscriber.push('stream', payload)
 
 
 def emit_stream_done(thread_id, message_id, final_text=None, phase='final_answer', final_id=None, role='assistant'):
+    existing = None
     with STREAM_LOCK:
         bucket = LIVE_STREAMS.get(thread_id)
         if bucket:
@@ -225,7 +226,8 @@ def emit_stream_done(thread_id, message_id, final_text=None, phase='final_answer
             if not bucket:
                 LIVE_STREAMS.pop(thread_id, None)
         subscribers = [s for s in EVENT_SUBSCRIBERS if s.thread_id == thread_id]
-    payload = {'op': 'done', 'thread_id': thread_id, 'id': message_id, 'final_id': final_id or message_id, 'role': role, 'phase': phase}
+    payload = {'op': 'done', 'thread_id': thread_id, 'id': message_id, 'final_id': final_id or message_id, 'role': role, 'phase': phase,
+               'timestamp': (existing or {}).get('timestamp') or time.time()}
     if final_text is not None:
         cap = 8000 if role == 'command' else 30000
         payload['text'] = final_text[:cap]
@@ -253,6 +255,9 @@ def emit_stream_message(thread_id, message):
     else:
         payload = {'op': 'message', 'thread_id': thread_id, 'id': msg_id,
                    'role': role, 'phase': phase, 'text': text}
+    payload.update(native_sessions.message_time(message.get('timestamp')))
+    if message.get('message_source'):
+        payload['message_source'] = message['message_source']
     if message.get('attachments'):
         payload['attachments'] = message['attachments']
     for subscriber in subscribers:
@@ -316,6 +321,12 @@ def trim_messages():
         elif len(messages) > MAX_THREAD_MESSAGES:
             start = len(messages) - MAX_THREAD_MESSAGES
             del messages[:next((i for i in range(start, -1, -1) if messages[i].get('role') == 'user'), start)]
+
+
+def append_message(item, message):
+    """Keep the receipt time when a new bridge-owned message first arrives."""
+    message.setdefault('timestamp', time.time())
+    item['messages'].append(message)
 
 
 def save(changes=None, thread_ids=None, *, preserve_history=False):
@@ -654,9 +665,9 @@ def snapshot(*, tasks=False):
             thread['archived'] = True
         if item.get('continued_from'):
             thread['continued_from'] = item['continued_from']
+        thread['history_rev'] = native_sessions.MESSAGE_HISTORY_REV + (native_sessions.GEMINI_HISTORY_REV if provider == 'gemini' else 0)
         resume_info = None
         if provider == 'gemini':
-            thread['history_rev'] = native_sessions.GEMINI_HISTORY_REV
             resume_info = gemini_cli_resume(item)
         elif provider == 'codex':
             thread['can_compact_codex'] = bool(codex_session_id(item) and not item.get('archived'))
@@ -1079,6 +1090,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
         raise ValueError('当前 Codex 版本不支持附件历史关联，请升级 Codex 后重试；附件尚未发送')
     prepared = asset_store().prepare(text, payload.get('images'), payload.get('files'), forwarded=delivery is not None,
                                      forward_context=payload.get('forward_context') if delivery else None)
+    message_source = (payload.get('forward_context') or {}).get('source') if delivery else None
     original_text = text
     text, image_paths, attachments = prepared['input_text'], prepared['image_paths'], prepared['attachments']
     if busy and mode == 'steer':
@@ -1114,9 +1126,11 @@ def submit(thread_id, payload, project=None, *, delivery=None):
                              **({'mentions': mentions} if mentions else {}),
                              **({'goal_mode': True} if payload.get('goal_mode') else {}),
                              **({'draft_text': draft} if draft is not None else {}),
-                             **({'_forward_delivery': delivery['fingerprint']} if delivery else {})}
-    asset_store().bind(attachments, thread_id, job_id, job_id + ':user', text=original_text)
-    if attachments:asset_store().bind_message(job_id, thread_id, str(uuid.UUID(job_id)))
+                             **({'_forward_delivery': delivery['fingerprint']} if delivery else {}),
+                             **({'message_source': message_source} if message_source else {})}
+    asset_store().bind(attachments, thread_id, job_id, job_id + ':user', text=original_text,
+                       message_source=message_source, timestamp=sent_at)
+    if attachments or message_source:asset_store().bind_message(job_id, thread_id, str(uuid.UUID(job_id)))
     save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
     # A message meant for the running turn that could not go into it waits for the next turn instead, and says so.
     return {'job_id': job_id, 'thread_id': thread_id, 'status': 'waiting', 'attachments': attachments, 'attachment_schema': 1, **({'dispatch': 'starting'} if insert_only else {}), **({'steer': 'queued'} if busy and mode == 'steer' else {})}
@@ -1187,7 +1201,7 @@ def steer_running_job(thread_id, text, model, speed=None, thinking=None, permiss
         return None
     # Claude records the message under the id it was sent with, so history finds this copy in the session file.
     message_id, steer = str(uuid.uuid4()), handle['steer']
-    STATE['threads'][thread_id]['messages'].append({'id': message_id, 'role': 'user',
+    append_message(STATE['threads'][thread_id], {'id': message_id, 'role': 'user',
         'text': text if draft_text is None else draft_text, **({'attachments': attachments} if attachments else {})})
     item = STATE['threads'][thread_id]
     item['updated_at'] = item['last_message_at'] = time.time()
@@ -1500,7 +1514,7 @@ def execute(job):
         job['started_at'] = item['updated_at'] = time.time()
         if not compact_id:
             item['model'] = job['model']
-            item['messages'].append({'id': job['id'] + ':user', 'role': 'user', 'text': user_text(job), 'attachments': job.get('attachments', [])})
+            append_message(item, {'id': job['id'] + ':user', 'role': 'user', 'text': user_text(job), 'attachments': job.get('attachments', []), 'timestamp': job['created_at']})
         resume = item['resumable']
         save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
     provider = item.get('provider', 'claude')
@@ -1515,7 +1529,7 @@ def execute(job):
         resume = False
         with LOCK:
             item['resumable'] = False
-            item['messages'].append({'id': job['id'] + ':new-conversation', 'role': 'system', 'phase': None,
+            append_message(item, {'id': job['id'] + ':new-conversation', 'role': 'system', 'phase': None,
                                      'text': '原 Gemini 会话记录已不存在，已开新会话继续'})
             save({'history': True}, thread_ids={thread_id})
     cwd = Path(item.get('cwd', str(ROOT)))
@@ -2024,7 +2038,7 @@ def execute(job):
                         phase = citem.get('phase') or 'final_answer'
                         if text:
                             with LOCK:
-                                item['messages'].append({'id': msg_id, 'role': 'assistant',
+                                append_message(item, {'id': msg_id, 'role': 'assistant',
                                                          'phase': phase, 'text': text[:30000]})
                                 item['last_message_at'] = item['updated_at'] = time.time()
                                 save({'projects': True, 'history': True}, thread_ids={thread_id})
@@ -2036,7 +2050,7 @@ def execute(job):
                         summary = native_sessions.codex_command(citem) or ''
                         if summary:
                             with LOCK:
-                                item['messages'].append({'id': msg_id, 'role': 'command',
+                                append_message(item, {'id': msg_id, 'role': 'command',
                                                          'phase': 'command', 'text': summary})
                                 item['updated_at'] = time.time()
                         emit_stream_done(thread_id, msg_id, final_text=summary, phase='command', role='command')
@@ -2169,7 +2183,7 @@ def execute(job):
                                 text = gemini_steps.pop(step_index, '').strip()
                                 if text:
                                     with LOCK:
-                                        item['messages'].append({'id': msg_id, 'role': 'assistant',
+                                        append_message(item, {'id': msg_id, 'role': 'assistant',
                                                                  'phase': 'commentary', 'text': text[:30000]})
                                         item['last_message_at'] = item['updated_at'] = time.time()
                                         save({'projects': True, 'history': True}, thread_ids={thread_id})
@@ -2190,7 +2204,7 @@ def execute(job):
                                 clear_gemini_status()
                                 gemini_saved.add(msg_id)
                                 with LOCK:
-                                    item['messages'].append({**found, 'id': msg_id})
+                                    append_message(item, {**found, 'id': msg_id})
                                     item['last_message_at'] = item['updated_at'] = time.time()
                                     publish_changes({'projects': True}, thread_ids={thread_id})
                                 emit_stream_done(thread_id, msg_id, final_text=found['text'], phase=found['phase'], role=found['role'])
@@ -2201,7 +2215,7 @@ def execute(job):
                             if su.get('state') == 'DONE' and msg_id not in gemini_saved:
                                 gemini_saved.add(msg_id)
                                 with LOCK:
-                                    item['messages'].append({'id': msg_id, 'role': 'command', 'phase': 'command', 'text': '▶ system_message'})
+                                    append_message(item, {'id': msg_id, 'role': 'command', 'phase': 'command', 'text': '▶ system_message'})
                         # The prompt and the notes agy adds for the model are steps too; only actions are commands,
                         # and Gemini's own progress bookkeeping is hidden as it is in the history.
                         elif (step_type and step_type not in ('user_input', 'system_message')
@@ -2229,7 +2243,7 @@ def execute(job):
                                 if final_cmd and msg_id not in gemini_saved:
                                     gemini_saved.add(msg_id)
                                     with LOCK:
-                                        item['messages'].append({'id': msg_id, 'role': 'command',
+                                        append_message(item, {'id': msg_id, 'role': 'command',
                                                                  'phase': 'command', 'text': final_cmd[:4000]})
                                         item['updated_at'] = time.time()
                                 emit_stream_done(thread_id, msg_id, final_text=final_cmd, phase='command', role='command')
@@ -2288,7 +2302,7 @@ def execute(job):
                             if text.strip():
                                 if role == 'assistant':
                                     item['last_message_at'] = time.time()
-                                item['messages'].append({'id': f"{job['id']}:{'step' if role == 'assistant' else 'cmd'}:{index}", 'role': role,
+                                append_message(item, {'id': f"{job['id']}:{'step' if role == 'assistant' else 'cmd'}:{index}", 'role': role,
                                                          'phase': 'commentary' if role == 'assistant' else 'command', 'text': text.strip()[:30000]})
                 code = process.wait()
         else:
@@ -2391,7 +2405,7 @@ def execute(job):
                                 'text': '这一步需要批准，但这一轮已经结束，没有执行：' + what}
                         with LOCK:
                             job.setdefault('notes', []).append(note)
-                            item['messages'].append(dict(note))
+                            append_message(item, dict(note))
                             save({'history': True, 'jobs': True}, thread_ids={thread_id})
                         continue
                     def respond(decision, request_id=request_id, tool=tool, reply=reply):
@@ -2535,7 +2549,7 @@ def execute(job):
                             summary = native_sessions.command_text(info.get('summary') or f"▶ {info['name']}", info['name'],
                                                                    native_sessions.tool_output(part))
                             with LOCK:
-                                item['messages'].append({'id': info['msg_id'], 'role': 'command',
+                                append_message(item, {'id': info['msg_id'], 'role': 'command',
                                                          'phase': 'command', 'text': summary})
                                 item['updated_at'] = time.time()
                             emit_stream_done(thread_id, info['msg_id'], final_text=summary, phase='command', role='command')
@@ -2545,7 +2559,7 @@ def execute(job):
                     final_id = event.get('uuid') or claude_stream_id or (job['id'] + ':' + str(uuid.uuid4()))
                     if text:
                         with LOCK:
-                            item['messages'].append({'id': final_id, 'role': 'assistant',
+                            append_message(item, {'id': final_id, 'role': 'assistant',
                                                      'phase': phase, 'text': text[:30000]})
                             item['last_message_at'] = item['updated_at'] = time.time()
                             save({'projects': True, 'history': True}, thread_ids={thread_id})
@@ -2608,7 +2622,7 @@ def execute(job):
                     job['reply_snapshot'] = {key: last[key] for key in ('id', 'role', 'phase', 'text', 'attachments') if key in last}
             elif final:
                 item['last_message_at'] = time.time()
-                item['messages'].append({'id': job['id'] + ':final', 'role': 'assistant', 'phase': 'final_answer', 'text': final[:30000]})
+                append_message(item, {'id': job['id'] + ':final', 'role': 'assistant', 'phase': 'final_answer', 'text': final[:30000]})
                 if len(final) > forward_export.MAX_TEXT:
                     job['reply_export_error'] = {'status': 413, 'error': '最终回复超过转发正文预算，未转发截断内容'}
                 else:
@@ -2689,7 +2703,7 @@ def execute(job):
                 job['status'], ('turn_failed', job.get('error', '执行失败')))
             if compact_id and job['status'] == 'completed':
                 text = '已压缩上下文'
-            item['messages'].append({'id': job['id'] + ':end', 'role': 'system', 'phase': phase, 'text': text,
+            append_message(item, {'id': job['id'] + ':end', 'role': 'system', 'phase': phase, 'text': text,
                                      'completed_at': time.time()})
             save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
         for _, confirmed in list(steer_calls.values()):
@@ -3643,13 +3657,13 @@ class Handler(BaseHTTPRequestHandler):
                     m.get('role') == 'assistant' and m.get('text') == n.get('text') for m in messages)]
             # The bridge's own notes on its latest turn (a request it could not put to the user) are in no session file.
             messages += [n for n in notes if n['id'] not in shown_ids]
-            messages += [{'id': s['id'], 'role': 'user', 'text': user_text(s), 'attachments': s.get('attachments', [])} for s in steering if s['id'] not in shown_ids]
+            messages += [{'id': s['id'], 'role': 'user', 'text': user_text(s), 'attachments': s.get('attachments', []), **native_sessions.message_time(s.get('at'))} for s in steering if s['id'] not in shown_ids]
             # What the running turn waits on: the page shows each as a card with 允许 / 本会话都允许 / 拒绝.
             messages += [{'id': 'approval:' + a['id'], 'role': 'approval', 'text': a['title'], 'approval': a} for a in approvals]
             separate_queue = query.get('queue') == ['separate']
             if not separate_queue:
                 for job in waiting_jobs:
-                    messages += [{'id': job['id'] + ':user', 'role': 'user', 'text': user_text(job), 'attachments': job.get('attachments', [])},
+                    messages += [{'id': job['id'] + ':user', 'role': 'user', 'text': user_text(job), 'attachments': job.get('attachments', []), **native_sessions.message_time(job.get('created_at'))},
                                  {'id': job['id'] + ':waiting', 'role': 'system', 'text': '任务已收到，等待执行'}]
             # A session file has no record of a web stop or failure, so its latest such turn ends with the note here.
             note = (('turn_interrupted', '已停止') if latest_job and latest_job['status'] == 'cancelled' and latest_job.get('cancel_requested')

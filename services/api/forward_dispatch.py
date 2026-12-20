@@ -138,6 +138,8 @@ def build_packet(message, assets, delivery_id, target, instance, model=None):
     context = {'messages': [{'id': row['id'], 'role': row['role'], 'attachments': [remap[aid] for aid in row.get('attachments', [])],
                             'links': [{'href': link['href'], 'attachment_id': remap[link['attachment_id']]} for link in row.get('links', [])]}
                             for row in package['messages']]}
+    if message.get('auto_reply') is True and all(row['role'] == 'assistant' for row in package['messages']):
+        context['source'] = {'kind': 'agent_report', 'sender': message['from']}
     turn = {'text': text, 'images': images, 'files': files, 'forward_context': context}
     if model is not None: turn['model'] = model
     packet = {'version': 1, 'instance_id': instance, 'target': target, 'turn': turn}

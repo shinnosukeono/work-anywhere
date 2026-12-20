@@ -261,6 +261,7 @@ def _parse_antigravity_transcript_row(row, thread_id, line, full, tasks):
         records.append({'id': key, 'role': 'system', 'text': COMPACTED, 'phase': None, '_order': line})
     for record in records:
         record['_step'] = row['step_index']
+        record.update(message_time(row.get('created_at')))
     return records
 
 
@@ -290,6 +291,22 @@ def timestamp(value):
         return datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
     except (ValueError, TypeError, AttributeError):
         return 0
+
+
+def message_time(value):
+    """A source timestamp in epoch seconds; missing/invalid dates stay unknown."""
+    if isinstance(value, bool):
+        return {}
+    stamp = timestamp(value)
+    return {'timestamp': stamp} if 0 < stamp < 253402300800 else {}
+
+
+def stamp_messages(messages, value):
+    fields = message_time(value)
+    if fields:
+        for message in messages:
+            if not message.get('timestamp'):
+                message.update(fields)
 
 
 def allowed_root(value):
@@ -1247,15 +1264,15 @@ def _claude_messages(nodes, last, outputs):
         order += waiting
     messages = []
     for uid in order:
-        _, role, meta, text, stop, shown, tools, _, _, shown_id = nodes[uid]
+        _, role, meta, text, stop, shown, tools, _, stamp, shown_id = nodes[uid]
         if role not in ('user', 'assistant') or meta:
             continue
         if text or shown_id:
             phase = 'final_answer' if stop == 'end_turn' else 'commentary'
-            messages.append({'id': shown_id or uid, 'role': shown, 'text': text, 'phase': phase if shown == 'assistant' else None})
+            messages.append({'id': shown_id or uid, 'role': shown, 'text': text, 'phase': phase if shown == 'assistant' else None, **message_time(stamp)})
         for tool_id, name, summary in tools:
             messages.append({'id': 'tool:' + tool_id, 'role': 'command', 'text': command_text(summary, name, outputs.get(tool_id)),
-                             'phase': 'command'})
+                             'phase': 'command', **message_time(stamp)})
     return messages
 
 
@@ -1332,7 +1349,7 @@ def codex_fork_history(source, branch):
     return parents
 
 
-def codex_completed_user(done, messages, questions):
+def codex_completed_user(done, messages, questions, at=None):
     # Newer Codex writes the receipt on item_completed after the response_item.
     # Keep separate submissions with identical text and handle image-only input.
     if done.get('type') != 'UserMessage':
@@ -1345,8 +1362,9 @@ def codex_completed_user(done, messages, questions):
     if last.get('id') == receipt:
         return True
     if last.get('role') == 'user' and ':line:' in last['id'] and last.get('text') == text:
+        at = last.get('timestamp') or at
         messages.pop()
-    messages.append({'id': receipt, 'role': 'user', 'text': text, 'phase': None})
+    messages.append({'id': receipt, 'role': 'user', 'text': text, 'phase': None, **message_time(at)})
     return True
 
 
@@ -1484,6 +1502,7 @@ def codex_rollout(path, session_id, limit=None):
                 row = json.loads(line)
             except ValueError:
                 continue
+            start = len(records)
             payload = row.get('payload', {})
             typ = payload.get('type')
             if _codex_reply_boundary(row.get('type'), payload):
@@ -1518,11 +1537,11 @@ def codex_rollout(path, session_id, limit=None):
                 records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已中断', 'phase': 'turn_interrupted'})
             elif row.get('type') == 'event_msg' and typ == 'item_completed':
                 done = payload.get('item') or {}
-                if codex_completed_user(done, records, questions):
-                    continue
+                codex_completed_user(done, records, questions, row.get('timestamp'))
             elif row.get('type') == 'event_msg' and typ == 'task_complete':
                 _codex_complete(records, message_id, payload, last_reply)
                 last_reply = None
+            stamp_messages(records[start:], row.get('timestamp'))
     result = []
     for record in records:
         source = record.pop('_source', '')
@@ -1728,6 +1747,7 @@ def codex_binary():
 GEMINI_CLI_STORE = 'antigravity-cli'
 # Listed with every Gemini thread. Bump it when Gemini history ids or contents change shape:
 # the page then replaces its saved copies instead of mixing them with the new ones.
+MESSAGE_HISTORY_REV = 100  # Message times and sender metadata change the cached presentation.
 GEMINI_HISTORY_REV = 6
 
 
@@ -2120,7 +2140,7 @@ def _parse_claude_tail_lines(lines):
             continue
         queued = claude_queued_prompt(row)
         if queued:
-            messages.append({'id': queued[0], 'role': 'user', 'text': queued[1], 'phase': None})
+            messages.append({'id': queued[0], 'role': 'user', 'text': queued[1], 'phase': None, **message_time(row.get('timestamp'))})
             continue
         role = row.get('type')
         if role not in ('user', 'assistant'):
@@ -2132,13 +2152,13 @@ def _parse_claude_tail_lines(lines):
             isinstance(part, dict) and part.get('type') == 'image' for part in content)
         if (text or has_image) and note != '':
             phase = ('final_answer' if (row.get('message') or {}).get('stop_reason') == 'end_turn' else 'commentary') if role == 'assistant' else None
-            messages.append({'id': row['uuid'], 'role': 'system' if note else role, 'text': note or text, 'phase': phase})
+            messages.append({'id': row['uuid'], 'role': 'system' if note else role, 'text': note or text, 'phase': phase, **message_time(row.get('timestamp'))})
         if role == 'assistant' and isinstance(content, list):
             for idx, part in enumerate(content):
                 if isinstance(part, dict) and part.get('type') == 'tool_use':
                     tid = part.get('id') or str(idx)
                     messages.append({'id': 'tool:' + tid, 'role': 'command',
-                                     'text': format_tool_summary(part.get('name'), part.get('input')), 'phase': 'command'})
+                                     'text': format_tool_summary(part.get('name'), part.get('input')), 'phase': 'command', **message_time(row.get('timestamp'))})
     return messages
 
 
@@ -2156,6 +2176,7 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None, *,
             row = json.loads(line)
         except ValueError:
             continue
+        start = len(messages)
         payload = row.get('payload') or {}
         typ = payload.get('type')
         if _codex_reply_boundary(row.get('type'), payload):
@@ -2200,11 +2221,11 @@ def _parse_codex_tail_lines(lines, session_id, questions=None, commands=None, *,
             done = payload.get('item') or {}
             if done.get('type') == 'UserMessage':
                 image_prompt = None
-            if codex_completed_user(done, messages, questions):
-                continue
+            codex_completed_user(done, messages, questions, row.get('timestamp'))
         elif rtype == 'event_msg' and typ == 'task_complete':
             _codex_complete(messages, msg_id, payload, last_reply)
             last_reply = None
+        stamp_messages(messages[start:], row.get('timestamp'))
     if state is not None and last_reply:
         # The receipt may arrive on a later poll. Do not retain a mutable
         # reference to an already emitted message.

@@ -28,6 +28,13 @@ def validate_context(context, asset_ids):
     if context is None: return
     rows = context.get('messages') if isinstance(context, dict) else None
     if not isinstance(rows, list) or not 1 <= len(rows) <= 100: raise DeliveryError(400, '转发消息对应关系无效')
+    source = context.get('source')
+    if source is not None:
+        if (not isinstance(source, dict) or set(source) != {'kind', 'sender'}
+                or source.get('kind') != 'agent_report' or not isinstance(source.get('sender'), str)
+                or not 1 <= len(source['sender']) <= 128 or any(ord(c) < 32 for c in source['sender'])
+                or any(not isinstance(row, dict) or row.get('role') != 'assistant' for row in rows)):
+            raise DeliveryError(400, '自动汇报来源无效')
     seen, attached, links = set(), set(), {}
     for row in rows:
         if not isinstance(row, dict) or row.get('role') not in ('user', 'assistant') or not isinstance(row.get('id'), str):

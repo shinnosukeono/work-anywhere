@@ -45,6 +45,35 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(module.ACCOUNT_DETAILS.readers['gemini']()['state'], 'ready')
         read.assert_called_once_with(binary='/configured/agy', signed_out=True)
 
+    def test_live_message_time_is_stable_across_deltas_and_completion(self):
+        b = self.bridge
+        emitted = []
+        class Subscriber:
+            thread_id = 'thread'
+            def push(self, kind, payload): emitted.append(payload)
+        b.EVENT_SUBSCRIBERS.add(Subscriber())
+        with patch.object(b.time, 'time', return_value=100):
+            b.emit_stream_delta('thread', 'answer', 'first')
+        with patch.object(b.time, 'time', return_value=200):
+            b.emit_stream_delta('thread', 'answer', 'second')
+            self.assertEqual(b.live_stream_snapshot('thread')[0]['timestamp'], 100)
+            b.emit_stream_done('thread', 'answer', 'firstsecond')
+        self.assertEqual([event['timestamp'] for event in emitted], [100, 100, 100])
+
+    def test_native_report_metadata_reaches_stream_without_changing_input_role(self):
+        b = self.bridge
+        emitted = []
+        class Subscriber:
+            thread_id = 'thread'
+            def push(self, kind, payload): emitted.append(payload)
+        b.EVENT_SUBSCRIBERS.add(Subscriber())
+        source = {'kind': 'agent_report', 'sender': 'admin'}
+        b.asset_store().bind([], 'thread', 'job', 'native-user', message_source=source, timestamp=100)
+        b.emit_stream_message('thread', {'id': 'native-user', 'role': 'user', 'text': '任务完成', 'timestamp': 101})
+        self.assertEqual(emitted[0]['role'], 'user')
+        self.assertEqual(emitted[0]['message_source'], source)
+        self.assertEqual(emitted[0]['timestamp'], 101)
+
     def command_process(self, events):
         writes = []
         class Input(io.StringIO):
@@ -1040,7 +1069,7 @@ for line in sys.stdin:
         self._discover(dict(self._native_source('gemini', 'copied', path), gemini_origin='plugin'))
         self.assertEqual(set(b.STATE['threads']), {'copy','parent'})
         row = self._thread_status('copy')
-        self.assertEqual(row['history_rev'], b.native_sessions.GEMINI_HISTORY_REV)
+        self.assertEqual(row['history_rev'], b.native_sessions.MESSAGE_HISTORY_REV + b.native_sessions.GEMINI_HISTORY_REV)
         self.assertEqual(row['session_origin'], 'cli')
         self.assertNotIn('native_import_available', row)
         self.assertNotIn('gemini_original', row)
@@ -1756,7 +1785,8 @@ for line in sys.stdin:
             self.assertNotIn('_confirm', steered)  # Claude reads it from stdin: there is no answer to wait for
             self.assertEqual(process.written[-1], {'type': 'user', 'message': {'role': 'user', 'content': 'Also say BANANA'},
                                                    'uuid': steered['message_id']})
-            self.assertEqual(b.STATE['threads'][tid]['messages'][-1], {'id': steered['message_id'], 'role': 'user', 'text': 'Also say BANANA'})
+            self.assertGreater(b.STATE['threads'][tid]['messages'][-1]['timestamp'], 0)
+            self.assertEqual({k: v for k, v in b.STATE['threads'][tid]['messages'][-1].items() if k != 'timestamp'}, {'id': steered['message_id'], 'role': 'user', 'text': 'Also say BANANA'})
             # Claude echoes the message when its turn takes it, at its next step.
             out.put({'type': 'user', 'isReplay': True, 'uuid': steered['message_id'],
                      'message': {'role': 'user', 'content': 'Also say BANANA'}})
@@ -3749,7 +3779,7 @@ for line in sys.stdin:
         self.assertEqual([m for m in written if m.get('type') == 'control_response'], [])
         note = {'id': job['id'] + ':unanswered:late-1', 'role': 'system', 'phase': None,
                 'text': '这一步需要批准，但这一轮已经结束，没有执行：运行命令 make'}
-        self.assertIn(note, b.STATE['threads'][tid]['messages'])
+        self.assertIn(note, [{k: v for k, v in row.items() if k != 'timestamp'} for row in b.STATE['threads'][tid]['messages']])
         # A session file has no such note: the history of a session read from its file shows it all the same.
         path = Path(self.tmp.name) / 'native.jsonl'
         rows = [{'uuid': 'u1', 'parentUuid': None, 'type': 'user', 'message': {'content': 'go'}},
@@ -3758,7 +3788,7 @@ for line in sys.stdin:
         b.STATE['threads'][tid]['native_path'] = str(path)
         messages = self._bridge_server()(f'/threads/{tid}')[1]['messages']
         self.assertEqual([m['id'] for m in messages], ['u1', 'a1', note['id']])
-        self.assertEqual(messages[-1], note)
+        self.assertEqual({k: v for k, v in messages[-1].items() if k != 'timestamp'}, note)
 
     def test_an_answer_that_cannot_reach_claude_is_not_reported_as_given(self):
         b = self.bridge
