@@ -234,10 +234,18 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
       const rejected=await page.evaluate(async()=>{
         const original=window.fetch;
         const {signal}=new AbortController();
+        // The workspace combines the request signal with the lock signal.
+        // Follow only this probe through composition, never background SSE.
+        const combine=AbortSignal.any,probe=new WeakSet([signal]);
+        if(combine)AbortSignal.any=function(signals){
+          const merged=combine.call(this,signals);
+          if(signals.some(s=>probe.has(s)))probe.add(merged);
+          return merged;
+        };
         let changed=false;
         window.fetch=async(url,options)=>{
           const response=await original(url,options);
-          if(options?.signal!==signal||!url.endsWith('/e2ee'))return response;
+          if(!probe.has(options?.signal)||!url.endsWith('/e2ee'))return response;
           const data=new Uint8Array(await response.arrayBuffer());
           data[data.length-1]^=1;
           changed=true;
@@ -245,7 +253,7 @@ const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
         };
         try{await waTransport.request(location.pathname+'/api/codex/projects',{signal});return false}
         catch{return changed}
-        finally{window.fetch=original}
+        finally{window.fetch=original;if(combine)AbortSignal.any=combine}
       });
       assert(rejected,'browser must reject a modified encrypted reply');
       const allowed=await page.evaluate(async()=>{

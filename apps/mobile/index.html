@@ -3244,6 +3244,7 @@ const uiText = initLanguage({
   "删除这份加密消息？": ["Delete this encrypted message?", "この暗号化メッセージを削除しますか？"],
   "删除失败，请重试": ["Could not delete. Try again.", "削除できませんでした。もう一度お試しください。"],
   "向指定用户分享只读文字副本": ["Share a read-only copy of selected text with one user", "指定したユーザーに読み取り専用のテキストを共有"],
+  "无法解锁附件，请重新选择原文件": ["Cannot unlock attachment. Select the original file again.","添付ファイルを復号できません。元のファイルを選択し直してください。"],
   "加密工作台": ["Encrypted workspace","暗号化ワークスペース"],
   "查看 217、218 和 130 的加密状态，配对或解锁设备": ["Check encryption, pair or unlock 217, 218 and 130","217、218、130 の暗号化状態の確認、ペアリング、ロック解除"],
   "服务器名称": ["Server name","サーバー名"],
@@ -5277,6 +5278,7 @@ const uiText = initLanguage({
   function listedTime(id){const found=findThread(id);return found?Math.max(activityTime(found.thread),lastMessageTime(found.thread)):0}
   function listedRev(id){return findThread(id)?.thread.history_rev||0}
   function threadDb(){
+    if(sealedWorkspace)return Promise.resolve(null);
     return threadDbOpen??=new Promise(resolve=>{
       // An open that never answers (seen on iOS WebKit) counts as no IndexedDB for this page load; a late connection is closed.
       let settled=false;const done=db=>{if(settled){db?.close();return}settled=true;resolve(db)};
@@ -11047,6 +11049,7 @@ const uiText = initLanguage({
         const revision=await this.revision(context);if(!Number.isSafeInteger(revision)||revision<0)throw new Error(uiText('本地草稿修订无效，原文件需保留'));
         const sha256=await this.digest(file);
         const metadata={key,scope:scopeKey,id,kind,name:String(file.name||'attachment').slice(0,255),type:file.type,size:file.size,sha256,lastModified:Number.isFinite(file.lastModified)?file.lastModified:0};
+        const stored=sealedWorkspace?await waTransport.protectDraft(metadata,file):{record:metadata,body:file};
         return this.transaction('readwrite',(tx,done,abort)=>{
           const store=tx.objectStore('metadata'),old=store.get(key);
           old.onsuccess=()=>{
@@ -11054,14 +11057,15 @@ const uiText = initLanguage({
             current.onsuccess=()=>{
             if(existing&&!old.result){abort('附件草稿已在其他窗口移除或发送；原文件仍在当前页，可作为新附件暂存。');return}
             if((current.result??0)!==revision){abort('附件草稿上下文在其他窗口已变化，请重新确认暂存；原文件仍在当前页。');return}
-            if(old.result&&['kind','name','type','size','sha256'].some(name=>old.result[name]!==metadata[name])){tx.abort();return}
+            if(old.result&&['kind','name','type','size','sha256'].some(name=>
+              !(old.result.sealed===1&&name==='name')&&old.result[name]!==metadata[name])){tx.abort();return}
             const budget=store.index('scope').getAll(scopeKey);
             budget.onsuccess=()=>{
               const peers=budget.result.filter(row=>row.key!==key);
               const limit=20*1024*1024;
               if(budget.result.length-(old.result?1:0)+1>draftSourceEntryLimit){abort('同会话本地草稿超过附件限制，请先处理其他窗口草稿；原文件仍在当前页。');return}
               if(peers.some(row=>!Number.isSafeInteger(row.size)||row.size<0)||peers.reduce((sum,row)=>sum+row.size,0)+file.size>limit||((kind==='image'||file.type.startsWith('image/'))&&peers.filter(row=>row.kind==='image'||row.type?.startsWith('image/')).length>=4)){abort('同会话本地草稿超过附件限制，请先处理其他窗口草稿；原文件仍在当前页。');return}
-              try{store.put(metadata);tx.objectStore('bodies').put(file,key);done(metadata)}catch{tx.abort()}
+              try{store.put(stored.record);tx.objectStore('bodies').put(stored.body,key);done(metadata)}catch{tx.abort()}
             };
             };
           };
@@ -11070,7 +11074,12 @@ const uiText = initLanguage({
     }
     async list(scope){
       const scopeKey=this.scope(scope);await this.writes;
-      return this.transaction('readonly',(tx,done)=>{const request=tx.objectStore('metadata').index('scope').getAll(scopeKey);request.onsuccess=()=>done(request.result)});
+      const rows=await this.transaction('readonly',(tx,done)=>{const request=tx.objectStore('metadata').index('scope').getAll(scopeKey);request.onsuccess=()=>done(request.result)});
+      if(!sealedWorkspace)return rows;
+      return Promise.all(rows.map(async row=>{
+        try{return await waTransport.draftMetadata(row)}
+        catch{return {...row,name:uiText('无法解锁附件，请重新选择原文件')}}
+      }));
     }
     async read(scope,id){const context=[...scope];this.key(context,id);const next=this.reads.catch(()=>{}).then(()=>this.readOne(context,id));this.reads=next.catch(()=>{});return next}
     async readOne(scope,id){
@@ -11080,7 +11089,8 @@ const uiText = initLanguage({
         const meta=tx.objectStore('metadata').get(key),blob=tx.objectStore('bodies').get(key);
         meta.onsuccess=()=>{metadata=meta.result;finish()};blob.onsuccess=()=>{body=blob.result;finish()};
       });
-      const {metadata,body}=saved;
+      const metadata=sealedWorkspace?await waTransport.draftMetadata(saved.metadata):saved.metadata;
+      const body=sealedWorkspace?await waTransport.draftBody(metadata,saved.body):saved.body;
       if(!metadata||metadata.key!==key||metadata.scope!==scopeKey||metadata.id!==id||!(body instanceof Blob))throw new Error(uiText('本地附件草稿原件不可用，请重新选择文件'));
       if(body.size!==metadata.size||body.type!==metadata.type||await this.digest(body)!==metadata.sha256)throw new Error(uiText('本地附件草稿校验失败，未使用损坏内容'));
       return {metadata,file:new File([body],metadata.name,{type:metadata.type,lastModified:metadata.lastModified})};
@@ -12009,7 +12019,9 @@ const uiText = initLanguage({
     stream.addEventListener('ping',()=>{if(current())lastEventAt=Date.now()});
     stream.addEventListener('changes',event=>{if(!current())return;lastEventAt=Date.now();const changes=JSON.parse(event.data);if(changes.offline){streamNeedCatchup=true;renderThreadSubtitle(uiText('暂时未同步，等待重新连接'));return}if(changes.jobs&&usesComposerQueue(id))changes.history=true;queueSync(changes)});
     stream.addEventListener('stream',event=>{if(!current())return;lastEventAt=Date.now();handleStreamEvent(JSON.parse(event.data))});
-    stream.onerror=()=>{if(current()){streamNeedCatchup=true;retrySync({projects:true,history:true,jobs:true});refreshLoginState();setTimeout(()=>{if(current()&&streamNeedCatchup&&Date.now()-lastEventAt>8000)renderThreadSubtitle(uiText('连接恢复后会自动更新'))},5000)}};
+    // Encrypted requests already handle 401. WebKit can end the stream
+    // during navigation, when it is too late to start an account request.
+    stream.onerror=()=>{if(current()){streamNeedCatchup=true;retrySync({projects:true,history:true,jobs:true});if(!sealedWorkspace)refreshLoginState();setTimeout(()=>{if(current()&&streamNeedCatchup&&Date.now()-lastEventAt>8000)renderThreadSubtitle(uiText('连接恢复后会自动更新'))},5000)}};
   }
   // Lightweight safety-net poller & SSE watchdog:
   // - While running: poll fast /threads + /jobs every 2.5s, and /projects every 15s (6 ticks).
@@ -14187,7 +14199,7 @@ const uiText = initLanguage({
   const sproutRequests=new Map(),sproutTransfers=new Set();
   const sproutDialog=$('sproutVerificationDialog'),sproutFrame=$('sproutVerificationFrame');
   let sproutOwner=false,sproutCliOnly=false;
-  const sproutIdentityReady=fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+  const sproutIdentityReady=sealedWorkspace?Promise.resolve(false):fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json()).then(d=>{
     sproutOwner=d.username==='lipengwan267';$('sproutButton').hidden=!sproutOwner;renderFeishuShortcut();sproutCliOnly=d.username==='yuhao';return sproutOwner||sproutCliOnly;
   }).catch(()=>false);
   window.addEventListener('message',async event=>{

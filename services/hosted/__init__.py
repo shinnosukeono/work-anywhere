@@ -233,7 +233,7 @@ def intercept(outer, root, name, *, active):
     try:
         device = endpoint(root, name)
         if outer.command == 'GET' and outer.path == '/e2ee':
-            outer.send_json(200, dict(version=1, device=name, active=active))
+            outer.send_json(200, dict(version=1, extension=2, device=name, active=active))
             return True
         sizes = outer.headers.get_all('Content-Length', [])
         if (outer.command != 'POST' or outer.headers.get_content_type() != 'application/octet-stream'

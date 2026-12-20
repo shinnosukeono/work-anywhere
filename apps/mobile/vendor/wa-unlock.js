@@ -9,10 +9,42 @@ let waTransport;
     uiText.applyLabels(panel);
     if(panel.dataset.device)el('waPairTitle').textContent=uiText('解锁设备')+' '+panel.dataset.device;
   }
+  const forget='wa:forget:'+id,forgetAll='wa:forget:all';
+  const revision=()=>[localStorage.getItem(forget),localStorage.getItem(forgetAll)].join('/');
+  let localRevision=revision();
+  let locked=false;
+  function lock(){
+    if(locked)return;
+    locked=true;
+    waTransport?.lock?.();
+    document.documentElement.hidden=true;
+    if(!window.frameElement)location.reload();
+  }
   function launch(transport){
     waTransport=transport;
     if(transport.encrypted){
+      if(locked||localRevision!==revision())return lock();
       transport.hosted=Boolean(panel.dataset.device);
+      // A parent owns the lifetime of its embedded panes.
+      if(!window.frameElement){
+        window.addEventListener('storage',event=>{
+          if(!event.key||event.key===forget||event.key===forgetAll)return lock();
+          if(event.key.startsWith('wa:forget:'))el('activityDialog')?.close();
+        });
+        // A document restored from the back/forward cache must reauthenticate
+        // before any message, modal or attachment becomes visible again.
+        window.addEventListener('pagehide',event=>{
+          transport.lock();
+          if(event.persisted)document.documentElement.hidden=true;
+        });
+        window.addEventListener('pageshow',event=>{
+          if(event.persisted||localRevision!==revision())lock();
+        });
+        document.addEventListener('visibilitychange',()=>{
+          if(!document.hidden&&localRevision!==revision())lock();
+        });
+        try{indexedDB.deleteDatabase('workanywhere-'+id)}catch{}
+      }
       // Only the catalog and last-reply reads can cross the current device boundary.
       // Re-read the saved key so forgetting a peer takes effect on the next refresh.
       transport.readPeer=async(device,path,signal)=>{
@@ -21,7 +53,7 @@ let waTransport;
         const key=await connectPairing(device.id).catch(()=>null);
         const locked=()=>Object.assign(Error('Locked'),{locked:true});
         if(!key)throw locked();
-        const other='__WA_BASE__/d/'+device.id,peer=encryptedTransport(other,key);
+        const other='__WA_BASE__/d/'+device.id,peer=transport.peer(other,key);
         const proof=await peer.request(other+'/api/e2ee/verify',{signal}).then(r=>r.ok?r.json():null).catch(()=>null);
         if(proof?.verified!==true||transport.hosted&&(!device.device||proof.device!==device.device||proof.active!==true))throw locked();
         return peer.request(other+path,{signal});
@@ -36,7 +68,7 @@ let waTransport;
         if(!confirm(uiText('浏览器和这台电脑之间已启用端到端加密。忘记本地密钥并锁定此页？')))return;
         try{await connectPairing(id,null)}
         catch{alert(uiText('无法清除保存的密钥，请清除站点数据。'));return}
-        location.reload();
+        lock();
       };
     }
     const source=el('waWorkspace'),script=document.createElement('script');
@@ -91,7 +123,16 @@ let waTransport;
       status.textContent=error.message?.includes('设备离线')?uiText(error.message):uiText('验证失败，请检查电脑连接和配对密钥。');
       return;
     }finally{clearTimeout(timeout)}
-    if(remember===false)await connectPairing(id,null).catch(()=>{});
+    if(remember===false){
+      // No key was saved when the user chose a one-tab session. A previously
+      // remembered key (e.g. after rotation) must be explicitly removed.
+      try{
+        if(await connectPairing(id)){
+          await connectPairing(id,null);
+          localRevision=revision();
+        }
+      }catch{if(!el('waRemember').disabled){status.textContent=uiText('无法清除保存的密钥，请清除站点数据。');return}}
+    }
     if(remember){
       try{await connectPairing(id,key)}
       catch{status.textContent=uiText('无法保存密钥，请取消勾选后重试。');return}

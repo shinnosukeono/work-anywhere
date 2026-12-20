@@ -3645,7 +3645,14 @@ class Handler(BaseHTTPRequestHandler):
         if not active and not os.path.lexists(root):
             return False
         try:
-            from wa_hosted import intercept
+            try:
+                from wa_hosted_v2 import intercept
+            except ModuleNotFoundError as missing:
+                # Standalone hosts still using the original package can upgrade
+                # separately. A broken dependency must never change packages.
+                if missing.name != 'wa_hosted_v2':
+                    raise
+                from wa_hosted import intercept
         except ImportError:
             self.send_json(503, {'error': '加密模块未就绪'})
             return True

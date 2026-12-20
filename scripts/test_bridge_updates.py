@@ -12,6 +12,8 @@ import time
 import unittest
 import urllib.request
 
+import build_hosted_e2ee as hosted
+
 SOURCE = Path(__file__).resolve().parents[1] / 'services/bridge'
 INSTALLER = Path(__file__).with_name('deploy_bridge_patch_when_idle.py')
 CLI = r"""
@@ -77,7 +79,8 @@ class BridgeUpdateTest(unittest.TestCase):
         self.root = Path(tmp.name)
         self.live = self.root / '.local/share/workanywhere'
         self.sock = self.live / '.bridge-update.sock'
-        self.state = self.root / 'state.json'
+        self.hosted = self._testMethodName.startswith('test_hosted_')
+        self.state = self.root / ('.config/workanywhere/state.json' if self.hosted else 'state.json')
         self.stage = self.root / 'patch'
         self.stage.mkdir()
         shutil.copytree(SOURCE, self.live, ignore=shutil.ignore_patterns('__pycache__'))
@@ -100,7 +103,21 @@ class BridgeUpdateTest(unittest.TestCase):
             listener.bind(('127.0.0.1', 0))
             port = listener.getsockname()[1]
         self.base = 'http://127.0.0.1:%d' % port
-        config.write_text(json.dumps(dict(project_root=str(self.root), project_name='demo', device_name='test',
+        if self.hosted:
+            config.parent.chmod(0o700)
+            # Model the existing standalone handler alongside a v1 package that
+            # has already been imported before the hot update.
+            bridge = self.live/'claude_bridge.py'
+            source = bridge.read_text()
+            lo = source.index('            try:\n                from wa_hosted_v2')
+            hi = source.index('        except ImportError:',lo)
+            bridge.write_text(source[:lo]+'            from wa_hosted import intercept\n'+source[hi:])
+            self.kit = self.root/'kit'
+            hosted.build(self.kit)
+            shutil.copytree(self.kit/'wa_hosted_v2', self.live/'wa_hosted')
+            package = self.live/'wa_hosted/__init__.py'
+            package.write_text(package.read_text().replace('extension=2','extension=1'))
+        config.write_text(json.dumps(dict(project_root=str(self.root), project_name='demo', device_name='217' if self.hosted else 'test',
             state_file=str(self.state), token_file=str(token), port=port, claude=str(cli),
             multi_provider=multi, enabled_providers=['codex'] if multi else ['claude'], max_workers=3)))
         self.env = dict(HOME=str(self.root), PATH=str(self.root) + os.pathsep + os.defpath, WORKANYWHERE_CONFIG=str(config))
@@ -167,6 +184,34 @@ class BridgeUpdateTest(unittest.TestCase):
         self.assertEqual(receipt['mode'], 'hot')
         self.assertEqual(receipt['sha256'], manifest['sha256'])
         self.assertEqual({n: digest(Path(receipt['backup']) / n) for n in names}, manifest['expected'])
+
+    def test_hosted_busy_handover(self):
+        try:
+            import cryptography
+        except ImportError:
+            self.skipTest('Hosted integration requires cryptography')
+        subprocess.run([sys.executable, '-I', str(self.live/'wa_hosted'), 'prepare'], env=self.env, check=True)
+        self.assertEqual(self.request('/e2ee')['extension'], 1)
+        old = self.request('/quick-chat', provider='claude', text='hold')
+        self.wait(lambda: self.received() == ['one-hold'])
+        turns = '/threads/' + old['thread_id'] + '/turns'
+        queued = self.request(turns, text='queued', mode='queue')
+        hosted.stage(self.kit, '217', self.live)
+        stage = self.kit/'candidate'
+        result = subprocess.run([sys.executable, '-I', str(INSTALLER), str(stage), '--mode','hot'],
+                                text=True, env=self.env, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr+self.log.read_text()[-600:])
+        receipt = json.loads((stage/'result.json').read_bytes())
+        self.assertEqual(receipt['pid'], self.agent.pid)
+        self.assertEqual(receipt['extension'], 2)
+        self.assertEqual(receipt['sha256'],json.loads((stage/'manifest.json').read_bytes())['sha256'])
+        self.assertEqual(self.request('/e2ee')['extension'],2)
+        self.assertFalse(self.request('/e2ee')['active'])
+        self.assertEqual(self.status(old), 'running')
+        self.assertEqual(self.status(queued), 'waiting')
+        self.request(turns, text='finish', mode='insert')
+        self.wait(lambda: self.status(queued)=='completed')
+        self.assertEqual(self.received(), ['one-hold','one-finish','one-queued'])
 
     def test_busy_update(self):
         old = self.request('/quick-chat', provider='claude', text='hold')

@@ -22,8 +22,9 @@ import urllib.error
 import urllib.request
 
 
-# These modules are loaded as a package. They require a coordinated idle restart.
-HOSTED = {'wa_hosted/' + name + '.py' for name in (
+# A previously unused package name can be installed beside the active generation.
+# Replacing any already-loaded extension files still requires an idle restart.
+HOSTED = {'wa_hosted_v2/' + name + '.py' for name in (
     '__init__', '__main__', 'e2ee', 'workspace_routes', 'user_preferences',
     'project_archive', 'thread_pins', 'sidebar_sections',
 )}
@@ -140,7 +141,7 @@ def _deploy(stage, mode, lock):
         compile(data, name, 'exec')
 
     def verify_base():
-        if extension and any((base/'wa_hosted').is_symlink() for base in (stage, destination)):
+        if extension and any((base/'wa_hosted_v2').is_symlink() for base in (stage, destination)):
             raise ValueError('Invalid extension directory')
         for name, expected in manifest['expected'].items():
             if Path(name).name != name and not (extension and name in HOSTED):
@@ -212,7 +213,7 @@ def _deploy(stage, mode, lock):
         backup = destination / ('backup-' + stamp + '-' + label + '-' + manifest['release'][:8])
         backup.mkdir(mode=0o700)
         if extension:
-            (backup/'wa_hosted').mkdir(mode=0o700)
+            (backup/'wa_hosted_v2').mkdir(mode=0o700)
         for name in names:
             if (destination / name).exists():
                 shutil.copy2(destination / name, backup / name)
@@ -227,7 +228,56 @@ def _deploy(stage, mode, lock):
 
     verify_base()
     if extension and mode == 'hot':
-        raise RuntimeError('Hosted extension requires an idle restart')
+        # Only the first v2 installation, before the owner activates encryption.
+        # No live Python package is overwritten and no active stream is switched.
+        folder = destination / 'wa_hosted_v2'
+        if (any(manifest['expected'][n] is not None for n in HOSTED)
+                or (folder.exists() and any(p.name != 'deps' for p in folder.iterdir()))
+                or any(os.path.lexists(state_path.parent/m) for m in ('e2ee-required','e2ee/required'))
+                or b'from wa_hosted_v2 import' in (destination/'claude_bridge.py').read_bytes()):
+            raise RuntimeError('Existing hosted extension requires an idle restart')
+        folder.mkdir(mode=0o700, exist_ok=True)
+        installed = []
+        def prepare_extension():
+            saved = make_backup()
+            # The old handler imports only wa_hosted. Publish the new package
+            # completely before allowing the new handler to receive requests.
+            for name in sorted(HOSTED):
+                if (stage/name).read_bytes() != changes[name] or os.path.lexists(destination/name):
+                    raise RuntimeError('Unexpected extension file: ' + name)
+                install(stage/name, destination/name)
+                installed.append(name)
+            return saved
+
+        def checked():
+            details = health()
+            if any((destination/n).read_bytes() != changes[n] for n in HOSTED):
+                raise RuntimeError('Extension readback failed')
+            if (state_path.parent/'e2ee').exists():
+                req = urllib.request.Request('http://127.0.0.1:%s/e2ee' % config.get('port', 18998),
+                    headers={'X-Voiceide-Bridge-Token': Path(config['token_file']).read_text().strip()})
+                with urllib.request.urlopen(req, timeout=3) as response:
+                    proof = json.load(response)
+                if (proof.get('device') != config['device_name'] or proof.get('active') is not False
+                        or proof.get('extension') != 2 or proof.get('version') != 1):
+                    raise RuntimeError('New hosted extension unavailable')
+                details['extension'] = 2
+            return details
+
+        bridge = 'claude_bridge.py'
+        try:
+            result = hot_update(destination, {bridge:changes[bridge]}, prepare_extension, checked)
+            if not result:
+                raise RuntimeError('Bridge requires an idle restart')
+        except BaseException:
+            # If the bridge did not roll back, preserve the new package for recovery.
+            if hashlib.sha256((destination/bridge).read_bytes()).hexdigest() == manifest['expected'][bridge]:
+                for name in installed:
+                    if (destination/name).read_bytes() == changes[name]:
+                        (destination/name).unlink()
+            raise
+        result['sha256'].update({n:manifest['sha256'][n] for n in HOSTED})
+        return record(result)
     if mode != 'idle' and not extension:
         result = hot_update(destination, changes, make_backup, health)
         if result is not None:
@@ -261,7 +311,7 @@ def _deploy(stage, mode, lock):
     verify_base()
     print('Backup:', backup, flush=True)
     if extension:
-        (destination/'wa_hosted').mkdir(mode=0o700, exist_ok=True)
+        (destination/'wa_hosted_v2').mkdir(mode=0o700, exist_ok=True)
     try:
         for name in names:
             if (stage / name).read_bytes() != changes[name]:

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def build(out):
     out.mkdir(parents=True, exist_ok=False, mode=0o700)
-    plugin = out/'wa_hosted'
+    plugin = out/'wa_hosted_v2'
     plugin.mkdir(mode=0o700)
     for source in ('hosted/__init__.py','hosted/__main__.py','connect/e2ee.py','personal/workspace_routes.py',
                    'api/user_preferences.py','api/project_archive.py','api/thread_pins.py','api/sidebar_sections.py'):
@@ -30,9 +30,14 @@ def build(out):
 def patch(source, hook):
     # Older live bridges use do_POST, newer ones use _do_POST inside an update guard.
     if b'def encryption_request(self)' in source:
-        existing = hook[hook.index(b'    @staticmethod\n    def encryption_required():'):]
-        if b'def notification_events(' not in source and source.count(existing) == 1:
-            source = source.replace(existing, hook)
+        # Match the exact original import block. Never replace a customized
+        # handler or silently remove its plaintext guards.
+        previous = hook[:hook.index(b'            try:\n                from wa_hosted_v2')] + (
+            b'            from wa_hosted import intercept\n' + hook[hook.index(b'        except ImportError:'):])
+        if b'def notification_events(' not in source:
+            previous = previous[previous.index(b'    @staticmethod\n    def encryption_required():'):]
+        if source.count(previous) == 1:
+            source = source.replace(previous, hook)
         if hook not in source or source.count(b'if self.encryption_request():') != 2:
             raise ValueError('Unrecognized existing encryption handler')
         return source
@@ -66,9 +71,9 @@ def stage(directory, name, bridge):
     original = {'claude_bridge.py': hashlib.sha256(source).hexdigest()}
     # The extension has its own route allowlist. Updating the handler alone
     # would leave an installed device unable to use newly supported operations.
-    (target/'wa_hosted').mkdir(mode=0o700)
-    for path in sorted((directory/'wa_hosted').glob('*.py')):
-        key = 'wa_hosted/' + path.name
+    (target/'wa_hosted_v2').mkdir(mode=0o700)
+    for path in sorted((directory/'wa_hosted_v2').glob('*.py')):
+        key = 'wa_hosted_v2/' + path.name
         data = path.read_bytes()
         (target/key).write_bytes(data)
         files[key] = hashlib.sha256(data).hexdigest()

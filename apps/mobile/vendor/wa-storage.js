@@ -12,7 +12,14 @@ function connectPairing(id,key){
         const tx=db.transaction('keys',key===undefined?'readonly':'readwrite');
         const store=tx.objectStore('keys');
         const action=!id?store.clear():key===undefined?store.get(id):key===null?store.delete(id):store.put(key,id);
-        tx.oncomplete=()=>resolve(action.result);
+        tx.oncomplete=()=>{
+          if(key===null){
+            // Publish revocation only after IndexedDB commits. The event contains
+            // no secret and also invalidates sessions that did not remember a key.
+            try{localStorage.setItem('wa:forget:'+(id||'all'),crypto.randomUUID())}catch{}
+          }
+          resolve(action.result);
+        };
         tx.onabort=()=>reject(tx.error);
       }catch(error){reject(error)}
       finally{db.close()}

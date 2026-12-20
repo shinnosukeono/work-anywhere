@@ -37,6 +37,8 @@ python3 scripts/deploy_bridge_patch_when_idle.py /path/to/stage --mode auto
 - hot 只允许热更新，无法切换时保留运行中的服务。
 - idle 等待运行和排队任务清空，最长三小时。默认重启用户服务 workanywhere-claude.service。使用本地 restart-bridge.sh 管理的机器，可在清单中设置 "restart" 为 "script"。
 
+主站加密扩展首次安装支持独立目录热切换。仅适用于尚未启用强制加密的设备，详情见[主站端到端加密](HOSTED-E2EE.md)。已有扩展同版本更新仍需空闲重启。
+
 脚本成功后写入暂存目录的 result.json。核对 release、mode、backup 和健康检查结果。热更新还会回读文件哈希并核对进程 PID。失败时保留现场，先核对文件和实际进程，切勿用备份的 state.json 覆盖升级期间的新消息。需要撤回一次已成功的发布时，使用备份代码作为新补丁，按当前线上哈希重新制作清单。
 
 ## 兼容性与安全

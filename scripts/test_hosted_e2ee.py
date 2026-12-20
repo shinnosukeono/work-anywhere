@@ -52,9 +52,9 @@ class HostedInstall(unittest.TestCase):
             (data/'config.json').write_text(json.dumps(dict(
                 device_name='130', state_file=str(data/'state.json'), token_file=str(data/'token'))))
             (data/'e2ee-required').touch()
-            (live/'wa_hosted').mkdir(parents=True)
+            (live/'wa_hosted_v2').mkdir(parents=True)
             shutil.copyfile(ROOT/'services/bridge/claude_bridge.py',live/'claude_bridge.py')
-            route = live/'wa_hosted/workspace_routes.py'
+            route = live/'wa_hosted_v2/workspace_routes.py'
             route.write_bytes(b'# old version')
             package = home/'kit'
             kit.build(package)
@@ -79,7 +79,7 @@ class HostedInstall(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,'restart failed'):
                     deploy.main(candidate)
                 self.assertEqual(route.read_bytes(),b'# old version')
-                self.assertFalse((live/'wa_hosted/__main__.py').exists())
+                self.assertFalse((live/'wa_hosted_v2/__main__.py').exists())
                 self.assertTrue((data/'e2ee-required').exists())
                 restart.side_effect = None
                 deploy.main(candidate)
@@ -88,7 +88,7 @@ class HostedInstall(unittest.TestCase):
                 self.assertTrue(receipt['encrypted'])
                 self.assertEqual(receipt['sha256'],json.loads((candidate/'manifest.json').read_bytes())['sha256'])
                 self.assertEqual(route.read_bytes(),(ROOT/'services/personal/workspace_routes.py').read_bytes())
-                self.assertEqual((Path(receipt['backup'])/'wa_hosted/workspace_routes.py').read_bytes(),b'# old version')
+                self.assertEqual((Path(receipt['backup'])/'wa_hosted_v2/workspace_routes.py').read_bytes(),b'# old version')
 
 
 class Hosted(unittest.TestCase):
@@ -130,7 +130,16 @@ class Hosted(unittest.TestCase):
         self.registry = self.root/'workspaces.json'
         self.registry.write_text(json.dumps(dict(jontyhuang=dict(machines=entries),guest=dict(machines=[]))))
         api=load(ROOT/'services/api/app.py',VOICEIDE_WORKSPACES=str(self.registry),VOICEIDE_PREFERENCES=str(self.root/'prefs'))
+        self.lost_receipts = 0
+        self.simulate_lost_ack = False
         class TestProxy(api.Handler):
+            def send_json(proxy, status, value, *args, **kwargs):
+                if (self.simulate_lost_ack and proxy.command=='POST' and proxy.path=='/api/inbox/sealed'
+                        and status==200 and value.get('replayed') is False):
+                    self.lost_receipts += 1
+                    return super().send_json(503, {'error': 'acknowledgement unavailable'})
+                return super().send_json(status, value, *args, **kwargs)
+
             def log_message(self,*args):
                 pass
             def session_user(self):
@@ -148,7 +157,7 @@ class Hosted(unittest.TestCase):
             self.addCleanup(override.stop)
 
     def cli(self,name,action):
-        return subprocess.run([sys.executable,'-I',str(self.kit/'wa_hosted'),action],
+        return subprocess.run([sys.executable,'-I',str(self.kit/'wa_hosted_v2'),action],
                               env=dict(os.environ,HOME=str(self.root/name)),capture_output=True,check=action=='prepare')
 
     def activate(self,name):
@@ -233,7 +242,7 @@ class Hosted(unittest.TestCase):
         self.assertFalse(self.get(name,'e2ee/verify')['active'])
         master,slave=pty.openpty()
         try:
-            process=subprocess.Popen([sys.executable,'-I',str(self.kit/'wa_hosted'),'enable'],
+            process=subprocess.Popen([sys.executable,'-I',str(self.kit/'wa_hosted_v2'),'enable'],
                 env=dict(os.environ,HOME=str(self.root/name)),stdin=slave,stdout=slave,stderr=subprocess.PIPE)
             os.write(master,b'217\n')
             _,err=process.communicate(timeout=10)
@@ -408,6 +417,7 @@ class Hosted(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('WA_UI'),'Set WA_UI=1 for real browser checks')
     def test_web(self):
+        self.simulate_lost_ack = True
         for rank,name in enumerate(self.keys):
             self.activate(name)
             b=self.devices[name]
@@ -425,7 +435,8 @@ class Hosted(unittest.TestCase):
                 return result
             b.snapshot=listing
         subprocess.run(['node',Path(__file__).with_suffix('.cjs'),self.origin],input=json.dumps(self.keys),
-                       text=True,timeout=70,check=True)
+                       text=True,timeout=115,check=True)
+        self.assertEqual(self.lost_receipts,2)
 
 
 if __name__=='__main__':

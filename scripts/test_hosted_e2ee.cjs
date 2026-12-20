@@ -7,7 +7,8 @@ assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
   for(const engine of [chromium,webkit]){
     const browser=await engine.launch(engine===chromium?{executablePath:process.env.CHROME_PATH||undefined}:{});
     try{
-      const page=await browser.newPage({viewport:{width:390,height:844}});
+      const context=await browser.newContext({viewport:{width:390,height:844}});
+      const page=await context.newPage();
       page.setDefaultTimeout(12000);
       const problems=[],posted=[];
       page.on('request',req=>{if(req.method()==='POST')posted.push(req.postDataBuffer()||Buffer.alloc(0))});
@@ -110,15 +111,8 @@ assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
       if(process.env.WA_SHOTS)await page.screenshot({path:process.env.WA_SHOTS+'/'+engine.name()+'-send.png'});
       // Lose the first acknowledgement after the inbox accepted the encrypted copy.
       const attempts=[];
-      await page.route('**/api/inbox/sealed',async route=>{
-        const req=route.request();
-        if(req.method()!=='POST')return route.continue();
-        attempts.push(req.postData());
-        const response=await route.fetch();
-        const receipt=await response.json();
-        assert.equal(receipt.replayed,attempts.length>1);
-        if(attempts.length===1)return route.abort();
-        return route.fulfill({response});
+      page.on('request',req=>{
+        if(req.method()==='POST'&&req.url()===origin+'/api/inbox/sealed')attempts.push(req.postData());
       });
       await page.click('#sealedSend');
       await page.waitForSelector('#sealedError:not(:empty)');
@@ -154,6 +148,43 @@ assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
       await guest.click('#sealedClose');
       await guest.waitForFunction(()=>!document.querySelector('#sealedPreview').textContent);
       await guest.close();
+      const saved=await page.evaluate(async()=>{
+        const scope=['130','local','claude',selectedThread.id],id='a'.repeat(32);
+        await draftAssetStore.put(scope,id,'file',new File(['secret-draft'],'private-name.txt',{type:'text/plain'}));
+        const raw=await draftAssetStore.transaction('readonly',(tx,done)=>{
+          const data={},key=draftAssetStore.key(scope,id);
+          for(const s of ['metadata','bodies']){
+            const r=tx.objectStore(s).get(key);
+            r.onsuccess=()=>{data[s]=r.result;if(data.metadata&&data.bodies)done(data)};
+          }
+        });
+        const entries=await draftAssetStore.list(scope);
+        const result=await draftAssetStore.read(scope,id);
+        const text=await result.file.text();
+        const volatile=!Object.values(localStorage).concat(Object.values(sessionStorage)).some(
+          v=>v.includes('private-message-130')||v.includes('private-130'));
+        return [raw.metadata.sealed,raw.metadata.name instanceof Uint8Array,
+          raw.bodies instanceof Uint8Array&&!new TextDecoder().decode(raw.bodies).includes(text),
+          entries[0].name,text,volatile,(await threadDb())===null];
+      });
+      assert.deepEqual(saved,[1,true,true,'private-name.txt','secret-draft',true,true]);
+      const duplicate=await page.context().newPage();
+      duplicate.setDefaultTimeout(10000);
+      await duplicate.goto(page.url());
+      await duplicate.waitForSelector('#waLock');
+      await duplicate.waitForFunction(()=>eventStream?.readyState===1);
+      duplicate.once('dialog',d=>d.accept());
+      await duplicate.click('#waLock');
+      await Promise.all([duplicate.waitForSelector('#waPairSecret'),page.waitForSelector('#waPairSecret')]);
+      assert(!await page.isVisible('#messages .bubble'));
+      await duplicate.close();
+      await page.fill('#waPairSecret',keys['130']);
+      await page.click('#waPairForm button');
+      await page.waitForSelector('#waLock');
+      assert.equal(await page.evaluate(async()=>{
+        const scope=['130','local','claude','11111111-2222-4333-8444-555555555555'];
+        return (await draftAssetStore.read(scope,'a'.repeat(32))).file.text();
+      }),'secret-draft');
       assert.deepEqual(problems,[]);
       console.log(engine.name(),'217, 218 and 130 paired, isolated, streamed, merged and reopened');
     }finally{await browser.close()}

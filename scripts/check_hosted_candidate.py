@@ -30,7 +30,7 @@ def check(stage):
             if digest!=record[key][module]:
                 raise RuntimeError('Bridge or staged file changed: '+module)
     sys.path[:0]=[str(candidate.parent),str(agent)]
-    sys.path.append(str(stage/'wa_hosted/deps'))
+    sys.path.append(str(stage/'wa_hosted_v2/deps'))
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
@@ -46,7 +46,7 @@ def check(stage):
         config.write_text(json.dumps(dict(project_root=tmp,project_name='fixture',device_name=name,
             state_file=str(data/'state.json'),token_file=str(data/'token'),claude='/bin/false')))
         os.environ['WORKANYWHERE_CONFIG']=str(config)
-        subprocess.run([sys.executable,'-I',str(stage/'wa_hosted'),'prepare'],stdout=subprocess.DEVNULL,check=True)
+        subprocess.run([sys.executable,'-I',str(stage/'wa_hosted_v2'),'prepare'],stdout=subprocess.DEVNULL,check=True)
         spec=importlib.util.spec_from_file_location('probe_bridge',candidate)
         bridge=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(bridge)

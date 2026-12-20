@@ -1,6 +1,10 @@
 // Browser endpoint for the authenticated records in e2ee.py. Never send a
 // workspace path, query, cookie from the device, or plaintext body to the relay.
-function encryptedTransport(prefix, secret){
+function encryptedTransport(prefix, secret, lifetime=new AbortController()){
+  function active(signal){
+    if(lifetime.signal.aborted)throw new DOMException('Locked','AbortError');
+    return signal&&AbortSignal.any?AbortSignal.any([signal,lifetime.signal]):signal||lifetime.signal;
+  }
   const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
   const info='Work Anywhere Connect/e2ee/v1',max=32*1024*1024,limit=max+16384;
   const panelHosted=()=>waTransport?.hosted===true;
@@ -20,7 +24,7 @@ function encryptedTransport(prefix, secret){
   }
   async function post(path,body,signal){
     const response=await window.fetch(prefix+'/api/e2ee'+path,{
-      method:'POST',headers:{'Content-Type':'application/octet-stream'},body,signal,
+      method:'POST',headers:{'Content-Type':'application/octet-stream'},body,signal:active(signal),
       credentials:'same-origin',cache:'no-store',redirect:'error'
     });
     if(response.status===401){
@@ -61,6 +65,7 @@ function encryptedTransport(prefix, secret){
     return url.slice(prefix.length);
   }
   async function request(url,init={}){
+    init={...init,signal:active(init.signal)};
     // Only these account operations live on the portal. Block unknown APIs,
     // including hosted-only features and requests for another device.
     if(['auth/session','auth/logout','devices','preferences/avatar'].some(p=>url==='__WA_BASE__/api/'+p)){
@@ -136,6 +141,8 @@ function encryptedTransport(prefix, secret){
       super();
       this.controller=new AbortController();
       this.readyState=0;
+      if(lifetime.signal.aborted){this.close();return}
+      lifetime.signal.addEventListener('abort',()=>this.close(),{once:true,signal:this.controller.signal});
       window.addEventListener('pagehide',()=>this.close(),{once:true,signal:this.controller.signal});
       this.read(url).catch(()=>{}).finally(()=>{
         // WebKit can cancel fetch before pagehide. Dispatch on a later task,
@@ -193,5 +200,35 @@ function encryptedTransport(prefix, secret){
       img.src=source;
     }catch{if(!controller.signal.aborted)img.dispatchEvent(new Event('error'))}
   }
-  return {request,Events,image,encrypted:true};
+  // The draft store has to survive navigation. Isolate its local encryption
+  // from the transport, and bind each stored field to its device and draft.
+  let draftKey;
+  async function draftField(meta,field,data,write){
+    const key=await (draftKey??=crypto.subtle.deriveKey({
+      name:'HKDF',hash:'SHA-256',salt:encode(prefix),info:encode('Work Anywhere/draft/v1')
+    },secret,{name:'AES-GCM',length:256},false,['encrypt','decrypt']));
+    const additionalData=encode(JSON.stringify([meta.key,meta.kind,meta.type,meta.size,meta.sha256,field]));
+    if(write){
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,data);
+      return join(iv,new Uint8Array(sealed));
+    }
+    if(!(data instanceof Uint8Array)||data.length<28)throw invalid();
+    return crypto.subtle.decrypt({name:'AES-GCM',iv:data.subarray(0,12),additionalData},key,data.subarray(12));
+  }
+  async function protectDraft(meta,file){
+    const name=await draftField(meta,'name',encode(meta.name),true);
+    const body=await draftField(meta,'body',await file.arrayBuffer(),true);
+    return {record:{...meta,name,sealed:1},body};
+  }
+  async function draftMetadata(record){
+    if(record?.sealed!==1)return record; // Preserve pre-upgrade unsent originals.
+    return {...record,name:decoder.decode(await draftField(record,'name',record.name,false))};
+  }
+  async function draftBody(record,body){
+    if(record?.sealed!==1)return body;
+    return new Blob([await draftField(record,'body',body,false)],{type:record.type});
+  }
+  return {request,Events,image,encrypted:true,protectDraft,draftMetadata,draftBody,
+    lock:()=>lifetime.abort(),peer:(path,key)=>encryptedTransport(path,key,lifetime)};
 }
