@@ -142,3 +142,6 @@ code{width:100%;font-size:13px}
 .install-platform [aria-pressed=true]{color:var(--blue);background:white;box-shadow:0 1px 4px #1427451f}
 .command code{min-width:0;white-space:pre-wrap;word-break:break-word}
 @media(max-width:420px){.install-platform{display:flex}.install-platform button{flex:auto;padding:0 6px;font-size:13px;white-space:normal}}
+#encryptionOption label{display:flex;align-items:center;gap:8px;margin:0 0 8px;cursor:pointer}
+#enableEncryption{width:16px;height:16px;padding:0;margin:0;accent-color:var(--blue)}
+#encryptionHint{margin-bottom:12px}

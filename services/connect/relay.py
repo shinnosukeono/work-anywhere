@@ -8,7 +8,7 @@ from urllib.parse import urlsplit, parse_qs
 
 from aiohttp import web, WSMsgType
 
-from wire import MAX_FRAME, EVENTS, allowed, pack, unpack
+from wire import MAX_FRAME, MAX_BODY, EVENTS, SEALED, CHALLENGE, encrypted_route, allowed, pack, unpack
 from svg_preview import static_svg, POLICY as SVG_POLICY
 from file_preview import PreviewError
 
@@ -78,6 +78,10 @@ class Relay:
             await ws.close(code=4003)
             return ws
         old, peer = self.peers.get(device), Peer(ws)
+        peer.encrypted = req.headers.get('X-WA-E2EE') == '1'
+        if self.auth.db.encrypted(device, enable=peer.encrypted) != peer.encrypted:
+            await ws.close(code=4003)
+            return ws
         platform = req.headers.get('X-WA-Platform')
         version = req.headers.get('X-WA-Version', '')
         peer.platform = platform if platform in ('Linux', 'macOS', 'Windows') else ''
@@ -101,9 +105,15 @@ class Relay:
         target = '/api/' + req.match_info['operation']
         if req.query_string:
             target += '?' + req.rel_url.raw_query_string
-        if not allowed(req.method, target):
+        sealed = encrypted_route(req.method, target)
+        if not sealed and not allowed(req.method, target):
             raise web.HTTPNotFound(text='不支持此操作')
         payload = await req.read() if req.method == 'POST' else b''
+        if sealed:
+            if req.content_type != 'application/octet-stream' or (target == CHALLENGE and payload):
+                raise web.HTTPBadRequest()
+        elif len(payload) > MAX_BODY:
+            raise web.HTTPRequestEntityTooLarge(max_size=MAX_BODY, actual_size=len(payload))
         # Check both session and ownership after reading potentially slow uploads.
         if self.auth.require(req)['id'] != uid:
             raise web.HTTPForbidden()
@@ -111,6 +121,8 @@ class Relay:
         peer = self.peers.get(device)
         if not peer or peer.ws.closed:
             raise web.HTTPServiceUnavailable(text='设备离线，请检查客户端连接')
+        if sealed != peer.encrypted:
+            raise web.HTTPForbidden(text='设备加密设置已变更，请重新打开工作台')
         if len(peer.pending) >= 24:
             raise web.HTTPTooManyRequests(text='设备繁忙，请稍后重试')
         identity = secrets.token_hex(16)
@@ -126,6 +138,10 @@ class Relay:
                 mime, status = meta.get('mime'), meta.get('status')
                 if type(status) != int or not (200 <= status <= 299 or 400 <= status <= 599):
                     raise web.HTTPBadGateway(text='设备返回异常')
+                if sealed:
+                    if status != 200 or mime != 'application/octet-stream':
+                        raise web.HTTPBadGateway()
+                    return web.Response(body=body, content_type=mime)
                 # Reconstruct disposition only for authorized binary reads. The device
                 # cannot supply response headers or serve active content on the web origin.
                 resource = urlsplit(target)
@@ -164,10 +180,13 @@ class Relay:
                     except (ValueError, RecursionError):
                         raise web.HTTPBadGateway(text='无法读取设备项目')
                 return web.Response(status=status, body=body, content_type=mime)
-            if meta.get('kind') != 'stream' or urlsplit(target).path != EVENTS:
+            if meta.get('kind') != 'stream' or urlsplit(target).path not in (EVENTS, SEALED):
                 raise web.HTTPBadGateway(text=DISCONNECTED)
-            stream = web.StreamResponse(headers={'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no'})
+            mime = 'application/octet-stream' if sealed else 'text/event-stream'
+            stream = web.StreamResponse(headers={'Content-Type': mime, 'X-Accel-Buffering': 'no'})
             await stream.prepare(req)
+            if sealed:
+                await stream.write(body)
             while self.peers.get(device) is peer:
                 msg, chunk = await asyncio.wait_for(queue.get(), 35)
                 if msg.get('kind') != 'chunk' or not self.auth.db.browser(self.auth.token(req)):

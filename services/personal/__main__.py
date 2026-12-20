@@ -222,6 +222,8 @@ def start(args):
     binaries = check()
     settings = configure(args)
     current = request('status')
+    if CONNECT:
+        wa_link.preflight(args, DATA, current)
     if CONNECT and args.pair and current:
         raise ValueError(f'已安装客户端，请先运行 {CLI} stop 并确认旧设备已解绑。')
     if args.command == 'install' and Path(sys.argv[0]) != PROGRAM:
@@ -236,7 +238,7 @@ def start(args):
             atomic_write(PROGRAM, executable, 0o700)
             print('已安装  ' + CLI)
     if CONNECT:
-        wa_link.configure(args, DATA, settings, binaries, atomic_write)
+        wa_link.configure(args, DATA, settings, binaries, atomic_write, acquire)
     if current:
         if settings != json.loads(CONFIG.read_text()):
             raise ValueError(f'更改配置前请运行 {CLI} stop，然后重新执行此命令。')
@@ -276,10 +278,12 @@ def main():
     parser = argparse.ArgumentParser(prog=PROGRAM.name, description='Work Anywhere · 在你自己的设备上接续 Agent 会话')
     parser.add_argument('command', nargs='?', default='start',
                         metavar='操作', help='start 启动，login 生成链接，status 查看状态，doctor 检查环境，stop 停止，uninstall 卸载',
-                        choices=['install', 'start', 'login', 'status', 'doctor', 'stop', 'uninstall', '_serve', '_worker'])
+                        choices=['install', 'start', 'login', 'status', 'doctor', 'stop', 'uninstall', '_serve', '_worker'] + (['e2ee'] if CONNECT else []))
     parser.add_argument('--project', help='默认项目目录，首次默认为当前目录。还会发现本账号的 CLI 会话。')
     if CONNECT:
         parser.set_defaults(port=None, origin=None)
+        parser.add_argument('--e2ee', action='store_true', help='绑定新设备时要求端到端加密')
+        parser.add_argument('--rotate', action='store_true', help='配合 e2ee 更换密钥，使旧密钥失效')
         parser.add_argument('--server', help='Work Anywhere 网站地址')
         parser.add_argument('--pair', help='网站生成的短期绑定请求编号')
         parser.add_argument('--autostart', action='store_true', help='尝试配置登录自启服务')
@@ -289,6 +293,8 @@ def main():
         parser.add_argument('--origin', help='已配置的私有 HTTPS 反向代理地址，传空字符串可恢复本机访问')
     parser.add_argument('--no-start', action='store_true', help='仅安装或配置，暂不启动')
     args = parser.parse_args()
+    if CONNECT and args.rotate and args.command != 'e2ee':
+        parser.error('--rotate 仅适用于 e2ee 命令')
     if WINDOWS and args.command == '_serve' and sys.stderr is None:
         sys.stdout = sys.stderr = LOG.open('w', encoding='utf-8', buffering=1)
     if not WINDOWS and os.geteuid() == 0:
@@ -317,6 +323,8 @@ def main():
         raise SystemExit(code)
     with (DATA / 'command.lock').open('a') as lock:
         acquire(lock)
+        if CONNECT and args.command == 'e2ee':
+            return wa_link.pairing(DATA, atomic_write, args.rotate, acquire)
         if args.command in ('start', 'install'):
             return start(args)
         if args.command in ('status', 'login'):

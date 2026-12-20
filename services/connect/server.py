@@ -13,7 +13,7 @@ from aiohttp import web
 from auth import Auth
 from store import Store
 from relay import Relay, device_key, tools
-from wire import MAX_BODY
+from wire import MAX_ENVELOPE, encrypted_route
 from release_files import release_file
 from user_preferences import MAX_AVATAR_BODY, PreferenceStore
 
@@ -77,7 +77,9 @@ def create(origin, state, demo=False, base_path=''):
             if req.headers.get('Content-Encoding') or req.headers.get('Transfer-Encoding'):
                 raise web.HTTPBadRequest(text='不支持这种请求编码')
             if req.method == 'POST':
-                if req.content_type != 'application/json':
+                operation = req.match_info.get('operation', '')
+                binary = encrypted_route(req.method, '/api/' + operation)
+                if req.content_type != ('application/octet-stream' if binary else 'application/json'):
                     raise web.HTTPUnsupportedMediaType()
                 if req.path != base_path+'/link/claim' and req.headers.getall('Origin', []) != [origin]:
                     raise web.HTTPForbidden(text='请求来源不匹配')
@@ -115,7 +117,10 @@ def create(origin, state, demo=False, base_path=''):
             device = req.match_info['device']
             db.owned(user['id'], device)
             workspace = await asyncio.to_thread((STATIC/'workspace.html').read_text, encoding='utf-8')
-            return web.Response(text=workspace.replace('__WA_BASE__', base_path).replace(
+            mode = 'required' if db.encrypted(device) else 'legacy'
+            if mode == 'required' and '__WA_E2EE__' not in workspace:
+                raise web.HTTPServiceUnavailable(text='加密工作台资源尚未就绪')
+            return web.Response(text=workspace.replace('__WA_E2EE__', mode).replace('__WA_BASE__', base_path).replace(
                 '__WA_DEVICE_ID__', device), content_type='text/html')
         index = await asyncio.to_thread((STATIC/'index.html').read_text, encoding='utf-8')
         return web.Response(text=index.replace('href="/', f'href="{base_path}/').replace(
@@ -212,7 +217,7 @@ def create(origin, state, demo=False, base_path=''):
     async def manifest(req):
         return web.json_response(dict(name='Work Anywhere', start_url=base_path+'/', scope=base_path+'/', display='standalone'))
 
-    app = web.Application(client_max_size=MAX_BODY+1, middlewares=[guard])
+    app = web.Application(client_max_size=MAX_ENVELOPE+1, middlewares=[guard])
     app.on_response_prepare.append(headers)
     app.on_shutdown.append(relay.close)
     app.add_routes([

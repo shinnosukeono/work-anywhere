@@ -17,7 +17,8 @@ from urllib.parse import urlsplit
 from websockets.sync.client import connect
 from websockets.exceptions import InvalidStatus, WebSocketException
 from personal_access import unix_address
-from wire import CLIENT_VERSION, MAX_FRAME, MAX_BODY, EVENTS, allowed, pack, unpack
+import e2ee
+from wire import CHALLENGE, SEALED, CLIENT_VERSION, MAX_FRAME, MAX_BODY, EVENTS, allowed, pack, unpack
 
 UNIT = 'workanywhere-connect.service'
 UNIT_FILE = Path.home() / '.config/systemd/user' / UNIT
@@ -63,8 +64,69 @@ def read_credentials(path):
     return json.loads(data)
 
 
-def configure(args, directory, settings, binaries, write):
+def save_credentials(path, credentials, write):
+    data = json.dumps(credentials).encode()
+    if sys.platform == 'win32':
+        import windows_launch
+        data = windows_launch.protect(data)
+    write(path, data)
+
+
+def enable_encryption(credentials):
+    e2ee.dependencies()
+    # An older client expecting "key" must also fail closed on downgrade.
+    if 'key' in credentials:
+        credentials['relay_key'] = credentials.pop('key')
+    credentials['e2ee'] = secrets.token_urlsafe(32)
+
+
+def pairing(directory, write, rotate, acquire):
+    if not sys.stdout.isatty():
+        raise ValueError('请直接在本机交互式终端查看配对密钥，不能重定向输出。')
+    path = directory / 'device.json'
+    credentials = read_credentials(path)
+    if 'e2ee' not in credentials or rotate:
+        with (directory / 'service.lock').open('a') as lock:
+            try:
+                acquire(lock, blocking=False)
+            except OSError:
+                raise ValueError('启用或更换密钥前请先运行 stop，确认没有任务正在执行。') from None
+            enable_encryption(credentials)
+            save_credentials(path, credentials, write)
+        print('已配置端到端加密，请运行 start 重新连接。原有配对密钥已失效。')
+    secret = credentials['e2ee']
+    e2ee.decode_key(secret)
+    print('仅在自己信任的浏览器中配对。请勿分享、截图或将密钥发给管理员。')
+    try:
+        import qrcode
+    except ImportError:
+        pass
+    else:
+        qr = qrcode.QRCode(border=4)
+        qr.add_data(secret)
+        qr.print_ascii(invert=True)
+    print('配对密钥  ' + secret)
+
+
+def preflight(args, directory, running):
+    # Validate the new interpreter before replacing a working encrypted launcher.
+    path = directory / 'device.json'
+    if args.e2ee and running:
+        raise ValueError('启用加密前请先等待任务结束并运行 stop。')
+    if args.e2ee or (path.exists() and 'relay_key' in read_credentials(path)):
+        e2ee.dependencies()
+
+
+def configure(args, directory, settings, binaries, write, acquire):
     credentials = directory / 'device.json'
+    if args.e2ee and not args.pair:
+        with (directory / 'service.lock').open('a') as lock:
+            acquire(lock, blocking=False)
+            record = read_credentials(credentials)
+            if 'e2ee' not in record:
+                enable_encryption(record)
+                save_credentials(credentials, record, write)
+                print('已启用端到端加密。运行 ~/.local/bin/workanywhere-connect e2ee 查看配对密钥。')
     if args.pair:
         endpoint(args.server)
         if credentials.exists():
@@ -82,11 +144,11 @@ def configure(args, directory, settings, binaries, write):
         while time.monotonic() < deadline:
             time.sleep(1.5)
             if call(args.server, '/link/approval', key=info['key']).get('approved') is True:
-                data = json.dumps(dict(server=args.server, key=info['key'])).encode()
-                if sys.platform == 'win32':
-                    import windows_launch
-                    data = windows_launch.protect(data)
-                write(credentials, data)
+                record = dict(server=args.server, key=info['key'])
+                if args.e2ee:
+                    enable_encryption(record)
+                    print('已启用端到端加密。安装后在本机终端运行 ~/.local/bin/workanywhere-connect e2ee 查看配对密钥。')
+                save_credentials(credentials, record, write)
                 print('设备绑定成功，正在连接工作台。', flush=True)
                 break
         else:
@@ -180,7 +242,16 @@ class Link:
             raise ValueError('中转地址与绑定记录不一致')
         endpoint(credentials['server'])
         self.url = credentials['server'].replace('http', 'ws', 1) + '/link/socket'
-        self.headers = {'Authorization': 'Bearer ' + credentials['key'], 'X-Agents': ','.join(agents)}
+        self.secret = credentials.get('e2ee')
+        if 'e2ee' in credentials or 'relay_key' in credentials:
+            e2ee.decode_key(self.secret)
+            e2ee.dependencies()
+            key = credentials['relay_key']
+        else:
+            key = credentials['key']
+        self.headers = {'Authorization': 'Bearer ' + key, 'X-Agents': ','.join(agents)}
+        if self.secret:
+            self.headers['X-WA-E2EE'] = '1'
         self.headers['X-WA-Platform'] = {'win32': 'Windows', 'darwin': 'macOS'}.get(sys.platform, 'Linux')
         self.headers['X-WA-Version'] = CLIENT_VERSION
         self.status = '正在连接'
@@ -194,18 +265,32 @@ class Link:
         if self.ws:
             self.ws.close()
 
-    def handle(self, ws, meta, body, cancel):
+    def handle(self, ws, meta, body, cancel, channel):
         identity = meta['id']
         local = Local(self.path)
         try:
             method, target = meta['method'], meta['target']
-            if not allowed(method, target) or (method == 'GET' and body):
+            reply = None
+            if self.secret:
+                if method != 'POST':
+                    raise ValueError()
+                if target == CHALLENGE and not body:
+                    ws.send(pack(identity, 'response', channel.challenge(), status=200, mime='application/octet-stream'))
+                    return
+                if target != SEALED:
+                    raise ValueError()
+                reply, method, target, body = channel.open(body)
+                if method == 'GET' and target == e2ee.VERIFY and not body:
+                    proof = reply.response(200, 'application/json', b'{"verified":true}')
+                    ws.send(pack(identity, 'response', proof, status=200, mime='application/octet-stream'))
+                    return
+            if len(body) > MAX_BODY or not allowed(method, target) or (method == 'GET' and body):
                 raise ValueError()
             local.request(method, target, body if method == 'POST' else None, self.local_headers)
             with local.getresponse() as response:
                 mime = response.headers.get_content_type()
                 if urlsplit(target).path == EVENTS and mime == 'text/event-stream' and response.status == 200:
-                    ws.send(pack(identity, 'stream'))
+                    ws.send(pack(identity, 'stream', reply.record(b'open') if reply else b''))
                     while not cancel.is_set():
                         line = response.readline(MAX_BODY+1)
                         if not line or len(line) > MAX_BODY:
@@ -213,14 +298,20 @@ class Link:
                         if line.startswith(b': keepalive'):
                             line = b'event: ping\ndata: {}\n\n'
                         if not cancel.is_set():
-                            ws.send(pack(identity, 'chunk', line))
+                            ws.send(pack(identity, 'chunk', reply.record(b'line', line) if reply else line))
                     if not cancel.is_set():
+                        if reply:
+                            ws.send(pack(identity, 'chunk', reply.record(b'line')))
                         ws.send(pack(identity, 'end'))
                 else:
                     payload = response.read(MAX_BODY+1)
                     if len(payload) > MAX_BODY:
                         raise ValueError()
-                    ws.send(pack(identity, 'response', payload, status=response.status, mime=mime))
+                    status = response.status
+                    if reply:
+                        payload = reply.response(status, mime, payload)
+                        status, mime = 200, 'application/octet-stream'
+                    ws.send(pack(identity, 'response', payload, status=status, mime=mime))
         except (OSError, ValueError, http.client.HTTPException, KeyError, TypeError, WebSocketException):
             try:
                 ws.send(pack(identity, 'error'))
@@ -232,6 +323,7 @@ class Link:
                 self.requests.pop(identity, None)
 
     def receive(self, ws):
+        channel = e2ee.Channel(self.secret) if self.secret else None
         for message in ws:
             meta, body = unpack(message)
             identity = meta['id']
@@ -243,7 +335,7 @@ class Link:
                 if meta.get('kind') != 'request' or identity in self.requests or len(self.requests) >= 48:
                     raise ValueError()
                 self.requests[identity] = cancel = threading.Event()
-            threading.Thread(target=self.handle, args=(ws, meta, body, cancel), daemon=True).start()
+            threading.Thread(target=self.handle, args=(ws, meta, body, cancel, channel), daemon=True).start()
 
     def run(self, access):
         session = secrets.token_urlsafe(32)
