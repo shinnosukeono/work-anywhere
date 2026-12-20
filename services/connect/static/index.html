@@ -55,6 +55,19 @@
 </main>
 <main id="home" hidden>
   <section class="heading"><div><h1>我的设备</h1><p id="summary">正在读取设备…</p></div><button class="primary" id="add">＋ 添加设备</button></section>
+  <section class="panel" id="emailRecovery" hidden>
+    <details>
+      <summary>验证邮箱，开启密码找回</summary>
+      <p id="verificationInfo"></p>
+      <form id="verifyEmail">
+        <label>原登录密码<input id="verificationPassword" type="password" required minlength="10" maxlength="256" autocomplete="current-password"></label>
+        <label for="verificationCode">邮箱验证码</label>
+        <div class="inline"><input id="verificationCode" required maxlength="10" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"><button id="sendVerification" type="button" class="secondary">发送验证码</button></div>
+        <p id="verificationHint" role="status"></p>
+        <button class="primary" id="confirmVerification">验证邮箱</button>
+      </form>
+    </details>
+  </section>
   <section class="panel" id="pairing" hidden>
     <div class="row"><h2 id="pairTitle">连接电脑或服务器</h2><button class="quiet" id="cancel">取消绑定</button></div>
     <div id="installStep">

@@ -3,7 +3,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
 // The model is picked from a pill inside the composer: the menu lists the models, marks the current one and remembers the choice per chat.
 // This is the desktop workspace (no 'multi' provider), the admin's page: the quota is his weekly ring beside the pill, not rows in the menu.
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,headless:true});
  try{
  const page=await browser.newPage({viewport:{width:1280,height:800}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const now=Math.floor(Date.now()/1000);

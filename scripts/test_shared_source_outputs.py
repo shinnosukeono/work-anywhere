@@ -107,8 +107,8 @@ class SharedSourceOutputTests(unittest.TestCase):
 
     def test_shared_image_old_cap_and_missing_ack_fail_closed(self):
         original = self.b.snapshot
-        def old():
-            result = original(); result.pop('message_image_exports', None); return result
+        def old(**kwargs):
+            result = original(**kwargs); result.pop('message_image_exports', None); return result
         with patch.object(self.b, 'snapshot', side_effect=old), patch.object(self.b, 'export_forward', side_effect=AssertionError('old bridge no reads')):
             self.assertEqual(self.fx.case.call(self.image_url(), user='bob')[0], 409)
         exporter = self.b.export_forward
@@ -170,8 +170,8 @@ class SharedSourceOutputTests(unittest.TestCase):
 
     def test_old_bridge_capability_never_receives_a_local_file_grant(self):
         snapshot = self.b.snapshot
-        def old_snapshot():
-            result = snapshot(); result.pop('shared_project_exports', None); return result
+        def old_snapshot(**kwargs):
+            result = snapshot(**kwargs); result.pop('shared_project_exports', None); return result
         with patch.object(self.b, 'snapshot', side_effect=old_snapshot), patch('forward_export.read_link', side_effect=AssertionError('old bridge must remain bound-only')):
             code, draft, _ = self.prepare()
         self.assertEqual(code, 200, draft); self.assertEqual(draft['package']['assets'], [])

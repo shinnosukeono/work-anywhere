@@ -89,6 +89,7 @@ class AttachmentHTTPTests(unittest.TestCase):
         self.api = self.start(SyntheticLoginGateway)
         self.api_module.ALLOWED_ORIGIN = 'http://127.0.0.1:' + str(self.api.server_address[1])
         self.api_module.Handler.allowed_origin = self.api_module.ALLOWED_ORIGIN
+        self.api_module.Handler.allowed_sidebar_origin = self.api_module.ALLOWED_ORIGIN
         self.base = '/api/codex/threads/' + self.thread
 
     def call(self, path, payload=None, user='alice', server=None, token=None, timeout=8):

@@ -20,7 +20,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   });
   await page.goto('http://workanywhere.test/');
   for(const machine of ['217','218']){
-   if(machine==='218'){if(viewport.width<=700)await page.click('#back');await page.locator('#machineSwitch button[data-machine="218"]').click()}
+   if(machine==='218'){
+    if(viewport.width<=700)await page.click('#back');
+    const target=page.locator('#machineSwitch button[data-machine="218"]');
+    // Device pills now support multiple selections; clicking an active one hides it.
+    if(await target.getAttribute('aria-pressed')!=='true')await target.click();
+   }
    if(!await page.locator('#sessionSearch').isVisible())await page.locator('#sessionSearchToggle').click();
    await page.locator('#sessionSearch').fill('Preview '+machine);
    await page.getByRole('button',{name:'Preview '+machine,exact:true}).click();

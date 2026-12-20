@@ -1,7 +1,7 @@
 import re
 
 # Exclude relay, export and delivery APIs. Never pass a client-selected destination through to the bridge.
-FILE_READ = re.compile(r'/threads/[0-9a-f-]{36}/(?:download|pdf)')
+FILE_READ = re.compile(r'/threads/[0-9a-f-]{36}/(?:download|pdf|vector)')
 ROUTES = re.compile(
     r'/(?:projects(?:/[0-9a-f-]{36}/threads)?|project-directories|quick-chat|usage|models|events|updates|'
     r'capabilities|plugins/(?:search|read)|recovery|jobs/[0-9a-f]{32}(?:/(?:cancel|edit|run))?|'

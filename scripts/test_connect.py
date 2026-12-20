@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import sqlite3
 import ssl
@@ -125,6 +126,44 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaises(web.HTTPBadRequest):
                         await auth.oauth(make_mocked_request('GET',callback,headers,match_info=info))
 
+    async def test_existing_verification_failures_preserve_account(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            auth = Auth(Store(Path(tmp)/'db'), 'https://example.test')
+            email, password = 'old@example.test', 'original test password'
+            hashed = auth.hasher.hash(password)
+            auth.db.password(email, hashed, verified=False)
+            uid = auth.db.user(email)['id']
+            token = auth.db.session(email, '', password=hashed)
+            req = make_mocked_request('POST', '/api/auth/verify-email', {'Cookie':auth.cookie+'='+token})
+            data = dict(password=password, code='TESTCODE01')
+            with patch('auth.send_mail', side_effect=OSError('mail offline')):
+                with self.assertRaises(web.HTTPServiceUnavailable):
+                    await auth.handle(req, 'verification-code', data)
+            self.assertFalse(auth.db.verified(email))
+            purpose = 'verify:'+uid
+            auth.db.save_code(email, 'reset', data['code'])
+            with self.assertRaises(web.HTTPBadRequest):
+                await auth.handle(req, 'verify-email', data)
+            auth.db.save_code(email, purpose, data['code'])
+            for _ in range(5):
+                with self.assertRaises(web.HTTPBadRequest):
+                    auth.db.confirm_email(token, uid, email, hashed, 'WRONG')
+            with self.assertRaises(web.HTTPBadRequest):
+                auth.db.confirm_email(token, uid, email, hashed, data['code'])
+            auth.db.save_code(email, purpose, data['code'])
+            with auth.db.transaction() as db:
+                db.execute('UPDATE codes SET expires=0 WHERE purpose=?', (purpose,))
+            with self.assertRaises(web.HTTPBadRequest):
+                auth.db.confirm_email(token, uid, email, hashed, data['code'])
+            auth.db.save_code(email, purpose, data['code'])
+            with self.assertRaises(web.HTTPUnauthorized):
+                auth.db.confirm_email(token, uid, email, 'stale password', data['code'])
+            auth.db.logout(token)
+            with self.assertRaises(web.HTTPUnauthorized):
+                auth.db.confirm_email(token, uid, email, hashed, data['code'])
+            self.assertFalse(auth.db.verified(email))
+            self.assertEqual(auth.db.user(email)['password'], hashed)
+
 
 @unittest.skipUnless(sys.platform.startswith('linux') and os.getuid() != 0, 'requires ordinary Linux user')
 class Connect(unittest.TestCase):
@@ -141,6 +180,12 @@ class Connect(unittest.TestCase):
         cls.context = ssl.create_default_context(cafile=cls.bundle/'cert.pem')
 
     def setUp(self):
+        # Build once, isolate every test's database, clients and modified assets.
+        case = tempfile.TemporaryDirectory()
+        self.addCleanup(case.cleanup)
+        self.root = Path(case.name)
+        self.bundle = self.root/'vps'
+        shutil.copytree(type(self).bundle, self.bundle)
         self.http = self._testMethodName.startswith('test_ui')
         self.password_only = 'password_only' in self._testMethodName
         self.prefix = '/connect' if self._testMethodName.endswith('_shared') else ''
@@ -228,6 +273,42 @@ class Connect(unittest.TestCase):
         for path in ('/register','/login','/reset-password'):
             self.req(path,status=303)
 
+    def test_existing_account_email_verification_and_recovery(self):
+        data = self.signup('alice')
+        self.signup('other')
+        with sqlite3.connect(self.path) as db:
+            db.execute('UPDATE users SET email_verified=0')
+        store = Store(self.path)
+        uid = store.user(data['email'])['id']
+        ticket = self.ticket()
+        claim = store.claim(ticket, 'retained device', ['claude'])
+        device = store.confirm(uid, ticket, claim['code'])
+        self.assertFalse(self.req('/api/devices')['email_verified'])
+        op = '/api/auth/'
+        self.req(op+'verification-code', data, 401, user='anonymous')
+        self.req(op+'verification-code', data, 403, Origin='https://other.example.test')
+        self.req(op+'verification-code', dict(password='incorrect password'), 403)
+        # The browser cannot redirect proof to an arbitrary mailbox.
+        self.req(op+'verification-code', dict(data,email='other@example.test'))
+        destination, purpose, code = self.mail.read_text().splitlines()[-1].split()
+        self.assertEqual((destination,purpose),(data['email'],'verify:'+uid))
+        self.req(op+'verification-code', data, 429)
+        self.req(op+'verify-email', dict(data,code=code), 400, user='other')
+        self.req(op+'verify-email', dict(data,code=code,password='incorrect password'), 403)
+        self.req(op+'verify-email', dict(data,code='WRONG'), 400)
+        self.assertFalse(store.verified(data['email']))
+        self.req(op+'verify-email', dict(data,code=code.lower()))
+        self.req(op+'verify-email', dict(data,code=code), 409)
+        self.assertTrue(self.req(op+'session')['email_verified'])
+        self.assertEqual(store.user(data['email'])['id'],uid)
+        self.assertEqual(self.req('/api/devices')['devices'][0]['id'],device)
+        cookie = self.cookies['alice']
+        self.req(op+'code', dict(email=data['email'],purpose='reset'), user='recovery')
+        code = self.mail.read_text().splitlines()[-1].split()[-1]
+        self.req(op+'reset', dict(data,code=code,password='replacement password'), user='recovery')
+        self.req('/api/devices',  status=401, Cookie=cookie)
+        self.assertEqual(self.req('/api/devices',user='recovery')['devices'][0]['id'],device)
+
     def test_avatar_password_only_shared(self):
         path = '/connect/api/preferences/avatar'
         self.req(path, status=401)
@@ -260,6 +341,9 @@ class Connect(unittest.TestCase):
         self.req(auth+'register',data,403,Origin='https://other.example.test')
         self.req(auth+'register',data)
         self.assertEqual(self.req(auth+'session')['username'], data['email'].lower())
+        self.assertFalse(self.req(auth+'session')['email_verified'])
+        self.req(auth+'verification-code',data,403)
+        self.req(auth+'verify-email',dict(data,code='FAKECODE00'),403)
         self.assertEqual(self.req('/connect/api/devices')['devices'],[])
         self.req('/connect/api/devices/invite',{})
         self.req(auth+'logout',{})
@@ -411,6 +495,21 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         # Exercise the packaged client, local server, relay and browser-facing headers.
         from urllib.parse import quote
         files = root+'threads/'+sid+'/'
+        svg = project/'结果.svg'
+        svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="20" height="20"/></svg>')
+        vector = files+'vector?path='+quote(svg.name)
+        conn, response = self.open(vector)
+        try:
+            self.assertEqual(response.status,200)
+            self.assertEqual(response.headers.get_content_type(),'image/svg+xml')
+            self.assertEqual(response.getheader('Content-Security-Policy'),"sandbox; default-src 'none'; style-src 'unsafe-inline'")
+            self.assertEqual(response.getheader('X-Frame-Options'),'DENY')
+            self.assertNotIn(b'<script',response.read())
+        finally:
+            conn.close()
+        self.assertEqual(self.req(files+'download?path='+quote(svg.name)),svg.read_bytes())
+        self.req(vector,status=404,user='second')
+        self.req(vector,data={},status=404)
         doc = project/'结果 空格.pdf'
         doc.write_bytes(b'%PDF-1.4\n% original bytes\n%%EOF\n')
         for op, disposition, content in [('download','attachment','application/octet-stream'),
@@ -572,6 +671,13 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
     @unittest.skipUnless(UI,'pass --ui with Playwright and Chromium')
     def test_ui_password_only_shared(self):
         self.check_ui()
+
+    @unittest.skipUnless(UI,'pass --ui with Playwright and Chromium')
+    def test_ui_email_recovery_shared(self):
+        store = Store(self.path)
+        store.password('existing@example.test', Auth(store,self.origin).hasher.hash('original test password'), verified=False)
+        subprocess.run(['node',Path(__file__).with_name('test_connect_recovery.cjs'),
+                        self.origin+self.prefix,self.mail],timeout=60,check=True)
 
 
 if __name__ == '__main__':

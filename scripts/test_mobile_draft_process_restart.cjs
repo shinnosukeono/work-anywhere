@@ -1,3 +1,4 @@
+const {openFixtureThread}=require('./browser_fixture.cjs');
 // Real loopback page and IndexedDB. Account/catalog are synthetic; no messages sent.
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),crypto=require('node:crypto');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -25,7 +26,7 @@ const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222
     const page=active.pages()[0]||await active.newPage();page.setDefaultTimeout(10000);page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.method()==='POST')posts.push(request.url())});
     await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}}});
     await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>accountPreferencesUser==='alice');
-    if(!await page.locator('#attachmentAdd').isVisible())await page.locator('.thread:visible').filter({hasText:'Draft A'}).first().click();
+    if(!await page.locator('#attachmentAdd').isVisible())await openFixtureThread(page,'Draft A');
     return page;
    };
    try{

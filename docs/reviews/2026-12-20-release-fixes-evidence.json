@@ -1,0 +1,1280 @@
+{
+  "checked_at": "2026-12-20T04:44:27.017732+00:00",
+  "suite": "all",
+  "source_head": "14e09239c772658a978704feaeaf3228091df819",
+  "working_tree_dirty": true,
+  "platform": "linux",
+  "groups": 128,
+  "completed": 128,
+  "outcomes": {
+    "pass": 128,
+    "fail": 0,
+    "timeout": 0
+  },
+  "unittest_cases": 1100,
+  "skipped_cases": 5,
+  "results": [
+    {
+      "path": "scripts/test_acceptance_deep.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 22.17,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_acceptance_deep.py.log"
+    },
+    {
+      "path": "scripts/test_acceptance_shutdown.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.97,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_acceptance_shutdown.py.log"
+    },
+    {
+      "path": "scripts/test_account_details.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.67,
+      "unittest_cases": 10,
+      "skipped_cases": 0,
+      "log": "scripts__test_account_details.py.log"
+    },
+    {
+      "path": "scripts/test_agent_report_origin.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.97,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "scripts__test_agent_report_origin.py.log"
+    },
+    {
+      "path": "scripts/test_api_machines.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 28.08,
+      "unittest_cases": 26,
+      "skipped_cases": 0,
+      "log": "scripts__test_api_machines.py.log"
+    },
+    {
+      "path": "scripts/test_app_icon.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.17,
+      "unittest_cases": 2,
+      "skipped_cases": 0,
+      "log": "scripts__test_app_icon.py.log"
+    },
+    {
+      "path": "scripts/test_attachment_http.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 11.49,
+      "unittest_cases": 8,
+      "skipped_cases": 0,
+      "log": "scripts__test_attachment_http.py.log"
+    },
+    {
+      "path": "scripts/test_attachment_native_integration.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.32,
+      "unittest_cases": 3,
+      "skipped_cases": 0,
+      "log": "scripts__test_attachment_native_integration.py.log"
+    },
+    {
+      "path": "scripts/test_attachment_spool.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 3.02,
+      "unittest_cases": 13,
+      "skipped_cases": 0,
+      "log": "scripts__test_attachment_spool.py.log"
+    },
+    {
+      "path": "scripts/test_attachment_store.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.47,
+      "unittest_cases": 10,
+      "skipped_cases": 0,
+      "log": "scripts__test_attachment_store.py.log"
+    },
+    {
+      "path": "scripts/test_bridge_reply_identity.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.37,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "scripts__test_bridge_reply_identity.py.log"
+    },
+    {
+      "path": "scripts/test_bridge_updates.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 11.25,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_bridge_updates.py.log"
+    },
+    {
+      "path": "scripts/test_claude_account.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.37,
+      "unittest_cases": 33,
+      "skipped_cases": 0,
+      "log": "scripts__test_claude_account.py.log"
+    },
+    {
+      "path": "scripts/test_claude_bridge.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 27.78,
+      "unittest_cases": 168,
+      "skipped_cases": 0,
+      "log": "scripts__test_claude_bridge.py.log"
+    },
+    {
+      "path": "scripts/test_claude_commands.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.22,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "scripts__test_claude_commands.py.log"
+    },
+    {
+      "path": "scripts/test_claude_plugins.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 4.73,
+      "unittest_cases": 17,
+      "skipped_cases": 0,
+      "log": "scripts__test_claude_plugins.py.log"
+    },
+    {
+      "path": "scripts/test_claude_structured_attachments.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.42,
+      "unittest_cases": 3,
+      "skipped_cases": 0,
+      "log": "scripts__test_claude_structured_attachments.py.log"
+    },
+    {
+      "path": "scripts/test_cli_login.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.17,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_cli_login.py.log"
+    },
+    {
+      "path": "scripts/test_cli_preview.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.37,
+      "unittest_cases": 2,
+      "skipped_cases": 0,
+      "log": "scripts__test_cli_preview.py.log"
+    },
+    {
+      "path": "scripts/test_cli_state_encoding.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.57,
+      "unittest_cases": 1,
+      "skipped_cases": 0,
+      "log": "scripts__test_cli_state_encoding.py.log"
+    },
+    {
+      "path": "scripts/test_codex_attachment_identity.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 2.17,
+      "unittest_cases": 13,
+      "skipped_cases": 0,
+      "log": "scripts__test_codex_attachment_identity.py.log"
+    },
+    {
+      "path": "scripts/test_codex_binary_resolution.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.22,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_codex_binary_resolution.py.log"
+    },
+    {
+      "path": "scripts/test_codex_plan.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.27,
+      "unittest_cases": 15,
+      "skipped_cases": 1,
+      "log": "scripts__test_codex_plan.py.log"
+    },
+    {
+      "path": "scripts/test_codex_session.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.62,
+      "unittest_cases": 9,
+      "skipped_cases": 0,
+      "log": "scripts__test_codex_session.py.log"
+    },
+    {
+      "path": "scripts/test_codex_shared_settings.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.07,
+      "unittest_cases": 8,
+      "skipped_cases": 1,
+      "log": "scripts__test_codex_shared_settings.py.log"
+    },
+    {
+      "path": "scripts/test_connect.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 123.59,
+      "unittest_cases": 16,
+      "skipped_cases": 0,
+      "log": "scripts__test_connect.py.log"
+    },
+    {
+      "path": "scripts/test_connect_macos.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 2.22,
+      "unittest_cases": 5,
+      "skipped_cases": 0,
+      "log": "scripts__test_connect_macos.py.log"
+    },
+    {
+      "path": "scripts/test_connect_windows.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.42,
+      "unittest_cases": 7,
+      "skipped_cases": 0,
+      "log": "scripts__test_connect_windows.py.log"
+    },
+    {
+      "path": "scripts/test_current_turn_interrupt.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 5.23,
+      "unittest_cases": 8,
+      "skipped_cases": 0,
+      "log": "scripts__test_current_turn_interrupt.py.log"
+    },
+    {
+      "path": "scripts/test_deploy_bridge_patch.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.27,
+      "unittest_cases": 2,
+      "skipped_cases": 0,
+      "log": "scripts__test_deploy_bridge_patch.py.log"
+    },
+    {
+      "path": "scripts/test_desktop_create.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.17,
+      "unittest_cases": 3,
+      "skipped_cases": 0,
+      "log": "scripts__test_desktop_create.py.log"
+    },
+    {
+      "path": "scripts/test_desktop_forward_delivery.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 3.98,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_desktop_forward_delivery.py.log"
+    },
+    {
+      "path": "scripts/test_desktop_forward_export.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 2.02,
+      "unittest_cases": 3,
+      "skipped_cases": 0,
+      "log": "scripts__test_desktop_forward_export.py.log"
+    },
+    {
+      "path": "scripts/test_desktop_queue.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 5.98,
+      "unittest_cases": 10,
+      "skipped_cases": 0,
+      "log": "scripts__test_desktop_queue.py.log"
+    },
+    {
+      "path": "scripts/test_desktop_rename.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 4.98,
+      "unittest_cases": 11,
+      "skipped_cases": 0,
+      "log": "scripts__test_desktop_rename.py.log"
+    },
+    {
+      "path": "scripts/test_desktop_reply_identity.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 5.08,
+      "unittest_cases": 8,
+      "skipped_cases": 0,
+      "log": "scripts__test_desktop_reply_identity.py.log"
+    },
+    {
+      "path": "scripts/test_desktop_structured_attachments.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 3.63,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_desktop_structured_attachments.py.log"
+    },
+    {
+      "path": "scripts/test_file_attachments.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 5.28,
+      "unittest_cases": 8,
+      "skipped_cases": 0,
+      "log": "scripts__test_file_attachments.py.log"
+    },
+    {
+      "path": "scripts/test_file_preview.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 2.38,
+      "unittest_cases": 15,
+      "skipped_cases": 2,
+      "log": "scripts__test_file_preview.py.log"
+    },
+    {
+      "path": "scripts/test_forward_automatic.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 10.09,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_automatic.py.log"
+    },
+    {
+      "path": "scripts/test_forward_delivery.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 8.79,
+      "unittest_cases": 10,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_delivery.py.log"
+    },
+    {
+      "path": "scripts/test_forward_dispatch_http.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 34.29,
+      "unittest_cases": 20,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_dispatch_http.py.log"
+    },
+    {
+      "path": "scripts/test_forward_export.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.52,
+      "unittest_cases": 11,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_export.py.log"
+    },
+    {
+      "path": "scripts/test_forward_hosting.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 12.95,
+      "unittest_cases": 9,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_hosting.py.log"
+    },
+    {
+      "path": "scripts/test_forward_http.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 9.39,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_http.py.log"
+    },
+    {
+      "path": "scripts/test_forward_manual_reply.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 7.93,
+      "unittest_cases": 7,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_manual_reply.py.log"
+    },
+    {
+      "path": "scripts/test_forward_prepare_http.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 10.59,
+      "unittest_cases": 8,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_prepare_http.py.log"
+    },
+    {
+      "path": "scripts/test_forward_reply.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 21.22,
+      "unittest_cases": 19,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_reply.py.log"
+    },
+    {
+      "path": "scripts/test_forward_store.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.72,
+      "unittest_cases": 11,
+      "skipped_cases": 0,
+      "log": "scripts__test_forward_store.py.log"
+    },
+    {
+      "path": "scripts/test_gemini_forward_delivery.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 7.13,
+      "unittest_cases": 10,
+      "skipped_cases": 0,
+      "log": "scripts__test_gemini_forward_delivery.py.log"
+    },
+    {
+      "path": "scripts/test_gemini_forward_rounds.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 34.7,
+      "unittest_cases": 20,
+      "skipped_cases": 0,
+      "log": "scripts__test_gemini_forward_rounds.py.log"
+    },
+    {
+      "path": "scripts/test_gemini_import.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.62,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_gemini_import.py.log"
+    },
+    {
+      "path": "scripts/test_gemini_links.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.62,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_gemini_links.py.log"
+    },
+    {
+      "path": "scripts/test_gemini_queue_edit.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 6.03,
+      "unittest_cases": 11,
+      "skipped_cases": 0,
+      "log": "scripts__test_gemini_queue_edit.py.log"
+    },
+    {
+      "path": "scripts/test_gemini_shared.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.47,
+      "unittest_cases": 5,
+      "skipped_cases": 0,
+      "log": "scripts__test_gemini_shared.py.log"
+    },
+    {
+      "path": "scripts/test_gemini_standalone_attachments.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 12.45,
+      "unittest_cases": 16,
+      "skipped_cases": 0,
+      "log": "scripts__test_gemini_standalone_attachments.py.log"
+    },
+    {
+      "path": "scripts/test_gemini_standalone_interrupt.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 2.52,
+      "unittest_cases": 3,
+      "skipped_cases": 0,
+      "log": "scripts__test_gemini_standalone_interrupt.py.log"
+    },
+    {
+      "path": "scripts/test_goal_control.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 5.38,
+      "unittest_cases": 18,
+      "skipped_cases": 0,
+      "log": "scripts__test_goal_control.py.log"
+    },
+    {
+      "path": "scripts/test_history_attachment_degradation.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 3.93,
+      "unittest_cases": 7,
+      "skipped_cases": 0,
+      "log": "scripts__test_history_attachment_degradation.py.log"
+    },
+    {
+      "path": "scripts/test_image_attachments.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 3.47,
+      "unittest_cases": 9,
+      "skipped_cases": 0,
+      "log": "scripts__test_image_attachments.py.log"
+    },
+    {
+      "path": "scripts/test_legacy_image_bindings.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 8.83,
+      "unittest_cases": 13,
+      "skipped_cases": 0,
+      "log": "scripts__test_legacy_image_bindings.py.log"
+    },
+    {
+      "path": "scripts/test_linux_file_access_upgrade.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 3.67,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "scripts__test_linux_file_access_upgrade.py.log"
+    },
+    {
+      "path": "scripts/test_local_image_http.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 10.14,
+      "unittest_cases": 14,
+      "skipped_cases": 0,
+      "log": "scripts__test_local_image_http.py.log"
+    },
+    {
+      "path": "scripts/test_message_timestamps.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.22,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "scripts__test_message_timestamps.py.log"
+    },
+    {
+      "path": "scripts/test_mobile_auth_expiry.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 6.54,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_auth_expiry.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_avatar_sync.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 7.49,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_avatar_sync.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_cli_send_failure.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 6.84,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_cli_send_failure.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_codex_message_sync.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 6.19,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_codex_message_sync.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_draft_process_restart.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 12.75,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_draft_process_restart.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_history_rev.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 4.73,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_history_rev.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_markdown.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 3.28,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_markdown.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_message_timestamps.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 4.58,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_message_timestamps.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_model_menu.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 4.08,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_model_menu.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_navigation.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 5.28,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_navigation.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_new_session_title.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 19.17,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_new_session_title.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_provider_machine_race.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 13.96,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_provider_machine_race.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_queue_cancel.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 14.31,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_queue_cancel.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_queue_edit.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 13.6,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_queue_edit.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_queue_recovery.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 7.69,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_queue_recovery.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_sidebar_sections.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 22.63,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_sidebar_sections.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_split_screen.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 51.74,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_split_screen.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_streaming.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 4.93,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_streaming.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_submission_ack.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 20.37,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_submission_ack.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_svg_preview.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 11.71,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_svg_preview.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_thread_pin.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 10.5,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_thread_pin.cjs.log"
+    },
+    {
+      "path": "scripts/test_mobile_updates.cjs",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 17.96,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_mobile_updates.cjs.log"
+    },
+    {
+      "path": "scripts/test_models.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.72,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_models.py.log"
+    },
+    {
+      "path": "scripts/test_native_goal_session.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.17,
+      "unittest_cases": 1,
+      "skipped_cases": 1,
+      "log": "scripts__test_native_goal_session.py.log"
+    },
+    {
+      "path": "scripts/test_native_sessions.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 8.84,
+      "unittest_cases": 88,
+      "skipped_cases": 0,
+      "log": "scripts__test_native_sessions.py.log"
+    },
+    {
+      "path": "scripts/test_personal_install.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 19.96,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_personal_install.py.log"
+    },
+    {
+      "path": "scripts/test_personal_updates.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 12.6,
+      "unittest_cases": 1,
+      "skipped_cases": 0,
+      "log": "scripts__test_personal_updates.py.log"
+    },
+    {
+      "path": "scripts/test_plan_control.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.22,
+      "unittest_cases": 10,
+      "skipped_cases": 0,
+      "log": "scripts__test_plan_control.py.log"
+    },
+    {
+      "path": "scripts/test_plan_http.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 2.72,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "scripts__test_plan_http.py.log"
+    },
+    {
+      "path": "scripts/test_preview_routing.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 13.05,
+      "unittest_cases": 7,
+      "skipped_cases": 0,
+      "log": "scripts__test_preview_routing.py.log"
+    },
+    {
+      "path": "scripts/test_publish_cloud.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.52,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_publish_cloud.py.log"
+    },
+    {
+      "path": "scripts/test_push.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.27,
+      "unittest_cases": 17,
+      "skipped_cases": 0,
+      "log": "scripts__test_push.py.log"
+    },
+    {
+      "path": "scripts/test_question_replies.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.97,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_question_replies.py.log"
+    },
+    {
+      "path": "scripts/test_queue_edit.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 6.28,
+      "unittest_cases": 8,
+      "skipped_cases": 0,
+      "log": "scripts__test_queue_edit.py.log"
+    },
+    {
+      "path": "scripts/test_queue_recovery.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.37,
+      "unittest_cases": 14,
+      "skipped_cases": 0,
+      "log": "scripts__test_queue_recovery.py.log"
+    },
+    {
+      "path": "scripts/test_queue_recovery_http.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 4.58,
+      "unittest_cases": 5,
+      "skipped_cases": 0,
+      "log": "scripts__test_queue_recovery_http.py.log"
+    },
+    {
+      "path": "scripts/test_relays.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 5.23,
+      "unittest_cases": 9,
+      "skipped_cases": 0,
+      "log": "scripts__test_relays.py.log"
+    },
+    {
+      "path": "scripts/test_release_updates.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 25.07,
+      "unittest_cases": 22,
+      "skipped_cases": 0,
+      "log": "scripts__test_release_updates.py.log"
+    },
+    {
+      "path": "scripts/test_repair_gemini_login.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.22,
+      "unittest_cases": 7,
+      "skipped_cases": 0,
+      "log": "scripts__test_repair_gemini_login.py.log"
+    },
+    {
+      "path": "scripts/test_reply_identity.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.37,
+      "unittest_cases": 7,
+      "skipped_cases": 0,
+      "log": "scripts__test_reply_identity.py.log"
+    },
+    {
+      "path": "scripts/test_runtime_status.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.37,
+      "unittest_cases": 3,
+      "skipped_cases": 0,
+      "log": "scripts__test_runtime_status.py.log"
+    },
+    {
+      "path": "scripts/test_session_policy_retention.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.17,
+      "unittest_cases": 7,
+      "skipped_cases": 0,
+      "log": "scripts__test_session_policy_retention.py.log"
+    },
+    {
+      "path": "scripts/test_shared_creation_reply.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 21.06,
+      "unittest_cases": 12,
+      "skipped_cases": 0,
+      "log": "scripts__test_shared_creation_reply.py.log"
+    },
+    {
+      "path": "scripts/test_shared_image_spool.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.32,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_shared_image_spool.py.log"
+    },
+    {
+      "path": "scripts/test_shared_source_outputs.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 21.81,
+      "unittest_cases": 22,
+      "skipped_cases": 0,
+      "log": "scripts__test_shared_source_outputs.py.log"
+    },
+    {
+      "path": "scripts/test_svg_preview.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.12,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "scripts__test_svg_preview.py.log"
+    },
+    {
+      "path": "scripts/test_upload_budget.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 3.67,
+      "unittest_cases": 2,
+      "skipped_cases": 0,
+      "log": "scripts__test_upload_budget.py.log"
+    },
+    {
+      "path": "scripts/test_user_preferences.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 10.34,
+      "unittest_cases": 10,
+      "skipped_cases": 0,
+      "log": "scripts__test_user_preferences.py.log"
+    },
+    {
+      "path": "scripts/test_web_login.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 18.63,
+      "unittest_cases": null,
+      "skipped_cases": 0,
+      "log": "scripts__test_web_login.py.log"
+    },
+    {
+      "path": "scripts/test_windows_multi_bridge.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 9.24,
+      "unittest_cases": 12,
+      "skipped_cases": 0,
+      "log": "scripts__test_windows_multi_bridge.py.log"
+    },
+    {
+      "path": "services/api/test_new_session.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.87,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "services__api__test_new_session.py.log"
+    },
+    {
+      "path": "services/api/test_plan_mode.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.02,
+      "unittest_cases": 2,
+      "skipped_cases": 0,
+      "log": "services__api__test_plan_mode.py.log"
+    },
+    {
+      "path": "services/api/test_project_archive.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.52,
+      "unittest_cases": 9,
+      "skipped_cases": 0,
+      "log": "services__api__test_project_archive.py.log"
+    },
+    {
+      "path": "services/api/test_project_pins.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.37,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "services__api__test_project_pins.py.log"
+    },
+    {
+      "path": "services/api/test_rewrite.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.22,
+      "unittest_cases": 3,
+      "skipped_cases": 0,
+      "log": "services__api__test_rewrite.py.log"
+    },
+    {
+      "path": "services/api/test_sidebar_sections.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.37,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "services__api__test_sidebar_sections.py.log"
+    },
+    {
+      "path": "services/api/test_super_agent.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 2.37,
+      "unittest_cases": 7,
+      "skipped_cases": 0,
+      "log": "services__api__test_super_agent.py.log"
+    },
+    {
+      "path": "services/api/test_team_share.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.02,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "services__api__test_team_share.py.log"
+    },
+    {
+      "path": "services/api/test_thread_actions.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.47,
+      "unittest_cases": 7,
+      "skipped_cases": 0,
+      "log": "services__api__test_thread_actions.py.log"
+    },
+    {
+      "path": "services/api/test_thread_pins.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 1.62,
+      "unittest_cases": 10,
+      "skipped_cases": 0,
+      "log": "services__api__test_thread_pins.py.log"
+    },
+    {
+      "path": "services/api/test_web_auth.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.92,
+      "unittest_cases": 6,
+      "skipped_cases": 0,
+      "log": "services__api__test_web_auth.py.log"
+    },
+    {
+      "path": "services/api/test_web_sessions.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.22,
+      "unittest_cases": 4,
+      "skipped_cases": 0,
+      "log": "services__api__test_web_sessions.py.log"
+    },
+    {
+      "path": "services/api/test_workanywhere_identity.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.22,
+      "unittest_cases": 3,
+      "skipped_cases": 0,
+      "log": "services__api__test_workanywhere_identity.py.log"
+    },
+    {
+      "path": "services/runner/test_codex_runner.py",
+      "outcome": "pass",
+      "exit_code": 0,
+      "seconds": 0.42,
+      "unittest_cases": 1,
+      "skipped_cases": 0,
+      "log": "services__runner__test_codex_runner.py.log"
+    }
+  ],
+  "tested_files_sha256": {
+    ".github/workflows/release-checks.yml": "2eefadc6d67e5575333027d8105e49fb072cc4a7a8de3b801fe87fe50da1b305",
+    "deploy/996.nginx": "aa50b1932beaf5edd93bede13be60236fd82fa7d078e4699f0330ef687aab098",
+    "scripts/browser_fixture.cjs": "60fb52046fd876ecd5ddc67e29eff33e49c79d59b30c80ac3d94c9df3508752f",
+    "scripts/build_connect.py": "1b09326ea676e02398eadf551202abe991c24da87da74fd4424d2d5116245243",
+    "scripts/check_release.py": "f0a55eab5150ea5cda5d63f37aea2db5584d37ef835eb58f7f4680041a44686c",
+    "scripts/requirements-release.txt": "f56e29f4791f00c205b8b9014c38c5dc0f7cca284f01a0d3717f18182129a43d",
+    "scripts/test_acceptance_deep.py": "248ee997995b76a44225a4a66f936059d844575262ca32ec1a4455921dfcc06c",
+    "scripts/test_attachment_http.py": "31f1c00471f2d27665eba267da0be8c662c654228a5fdd8ba2ce534d6d58e34f",
+    "scripts/test_connect.py": "09a5a09c7735e9cc7242bb313e086b4a73910a9df4a25c284902479c9779452a",
+    "scripts/test_connect_recovery.cjs": "5dadd1fcb92a850ba73f4ae53f2fbe07f0f2049acd786f669bc9c9c857040e76",
+    "scripts/test_mobile_auth_expiry.cjs": "38e02d9b47023d1442422aa9502d4b04d48ea8c8f447e6c912ae40c56917833d",
+    "scripts/test_mobile_draft_process_restart.cjs": "0a4f9d557fb1b924c1950e5cf71bfd62181a9043b3e2812b4c6aa184970266de",
+    "scripts/test_mobile_markdown.cjs": "3fda2eb2844146e812be30e4619376418b50af46d44174de4b7b00c37f5fff59",
+    "scripts/test_mobile_model_menu.cjs": "2148d745b24623b25d95014402757ad5042147fa4c867282c6f50e70745cc9ea",
+    "scripts/test_mobile_navigation.cjs": "135e7662cf254f7f0602f0393a0c2c640824b3fec09e02412c31529927c72d97",
+    "scripts/test_mobile_queue_edit.cjs": "342671aebb1cc663e7f04670996da8fa9517b78dcc566a389542cb7bb4b6a182",
+    "scripts/test_mobile_submission_ack.cjs": "9f1a4404e62e47142cc6c9fc78d7ef3611245ad9aa53426e44e0622c9e3fe90c",
+    "scripts/test_personal_install.py": "c2b51024c1f3e325bacbc4fba8d479084262a2e2b5cc83a67ba1f085e1718dcd",
+    "scripts/test_preview_browser.cjs": "dcbfb241127cd53cf8e82a05b7945e31da522359c78623a2764cfba2dd06d867",
+    "scripts/test_shared_source_outputs.py": "1ba242543c041597aa8ba6238832785444d721079c73bb321ba615175d0715db",
+    "scripts/test_web_login.cjs": "3b60191aa93e9d06707fd4c6f83da33f501e9d96be5ae461050a3231b3154024",
+    "scripts/test_web_login.py": "3cb2e82903f0322ac6f6d2ee3d3e598838a59846263fe3a6e265119be46963b2",
+    "services/connect/auth.py": "1e9ba3fd4a121aa1036b384ce3b354493b8277d9d0d2c0b6d76c10132b6f138e",
+    "services/connect/relay.py": "5f5bf0b387a092dd162427505bc7dbd7d88701f13c9622c7453266eb16f0a256",
+    "services/connect/server.py": "7afaa1c745ebcb225deb2b91d67ce0136ea412e6c6e4f7ee25cb5df22b0b358c",
+    "services/connect/static/connect.css": "c33603eb77825b20f953a0fc6e08c29b2f8f9c1553ce3c1be224d65e75cc742b",
+    "services/connect/static/connect.js": "cce7bcb56c72077c4400f10dcf333d516345d4a4a499f190096a8006ead4fe5b",
+    "services/connect/static/index.html": "3c98d5ba7d0e0d71be063a72e2a0d68347e1240f7a9aa484db2569280e9decf2",
+    "services/connect/store.py": "f8823d3a6a5ea3439b537bdc08aa0647e6dad8702e799f5d7251d6d44f2e5b76",
+    "services/personal/personal_web.py": "42336d4550473157491d498dbc41910139ea5df8829ce65cf32a2d5725d2bc0d",
+    "services/personal/workspace_routes.py": "914600b36a9b6fc8b15d99d4b1e67759fbfbe618190c28fde3e42bde35c32732"
+  },
+  "runtimes": {
+    "backend_python": "Python 3.13.5",
+    "connect_python": "Python 3.11.15",
+    "node": "v22.22.2",
+    "main_browser": "Google Chrome for Testing 151.0.7922.34",
+    "playwright": "1.58.2",
+    "additional_browser": "Chrome for Testing 145.0.7632.6"
+  },
+  "additional_checks": [
+    {
+      "check": "Password-only mode denies the new verification endpoints",
+      "outcome": "pass",
+      "unittest_cases": 1,
+      "log": "/tmp/wa-fix-mail-disabled.log"
+    },
+    {
+      "check": "Browser auto-discovery with the installed Playwright browser and no CHROME_PATH",
+      "outcome": "pass",
+      "groups": 4,
+      "results": [
+        {
+          "path": "scripts/test_mobile_auth_expiry.cjs",
+          "outcome": "pass",
+          "exit_code": 0,
+          "seconds": 20.88,
+          "unittest_cases": null,
+          "skipped_cases": 0,
+          "log": "scripts__test_mobile_auth_expiry.cjs.log"
+        },
+        {
+          "path": "scripts/test_mobile_markdown.cjs",
+          "outcome": "pass",
+          "exit_code": 0,
+          "seconds": 17.77,
+          "unittest_cases": null,
+          "skipped_cases": 0,
+          "log": "scripts__test_mobile_markdown.cjs.log"
+        },
+        {
+          "path": "scripts/test_mobile_model_menu.cjs",
+          "outcome": "pass",
+          "exit_code": 0,
+          "seconds": 3.99,
+          "unittest_cases": null,
+          "skipped_cases": 0,
+          "log": "scripts__test_mobile_model_menu.cjs.log"
+        },
+        {
+          "path": "scripts/test_mobile_navigation.cjs",
+          "outcome": "pass",
+          "exit_code": 0,
+          "seconds": 5.29,
+          "unittest_cases": null,
+          "skipped_cases": 0,
+          "log": "scripts__test_mobile_navigation.cjs.log"
+        }
+      ]
+    },
+    {
+      "check": "GitHub Actions YAML parse and read-only permissions",
+      "outcome": "pass",
+      "remote_execution": false
+    }
+  ],
+  "setup_failures_resolved": [
+    "Initial default-browser check failed because the Playwright 1.58.2 browser was not installed; installed its matching Chromium in a private test cache and all four checks passed.",
+    "Legacy Nginx/browser fixtures were updated for cookie-only business routes, account-scoped theme cleanup, isolated state and loopback Origin; full integration now passes."
+  ],
+  "not_verified": [
+    "Live deployment",
+    "Real SMTP delivery",
+    "Native Windows/macOS/iPhone/PWA",
+    "Actual paid model calls",
+    "Capacity and database recovery",
+    "Remote GitHub Actions run"
+  ],
+  "evidence_note": "Full check ran against the candidate worktree. Final changed code digests are recorded; the later mail-disabled assertion and browser auto-discovery additions were checked separately."
+}

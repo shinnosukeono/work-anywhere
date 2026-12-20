@@ -67,6 +67,10 @@ aside a{flex:1;font-size:15px}
 #home{margin:54px auto}
 .heading{margin-bottom:28px}
 .panel,dialog{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:26px 30px;margin:16px 0}
+#emailRecovery summary{cursor:pointer;font-weight:580}
+#verificationInfo{margin:14px 0;overflow-wrap:anywhere}
+#verificationHint:not(:empty){margin:12px 0}
+#verifyEmail{max-width:460px}
 .empty{text-align:center;padding:64px 20px}
 .empty svg{width:90px;color:var(--blue);margin:0 auto 15px;stroke-width:2.6}
 .empty small{margin-top:6px}

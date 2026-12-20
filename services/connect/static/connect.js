@@ -98,6 +98,33 @@ $('logout').onclick=()=>run($('logout'),async()=>{
   await clearConnectStorage();
   location.replace(basePath+'/login');
 });
+let verificationUntil=0, verificationSending=false, verificationTimer;
+function refreshVerificationSend(){
+  clearTimeout(verificationTimer);
+  const left=Math.ceil((verificationUntil-Date.now())/1000),button=$('sendVerification');
+  button.disabled=verificationSending||left>0;
+  button.textContent=verificationSending?'发送中…':left>0?left+' 秒重发':'发送验证码';
+  if(left>0)verificationTimer=setTimeout(refreshVerificationSend,1000);
+}
+$('sendVerification').onclick=async()=>{
+  if($('sendVerification').disabled||!$('verificationPassword').reportValidity())return;
+  verificationSending=true;refreshVerificationSend();
+  try{
+    await api('auth/verification-code',{password:$('verificationPassword').value});
+    verificationUntil=Date.now()+60000;
+    $('verificationHint').textContent='验证码已发送，10 分钟内有效。';
+  }catch(error){$('verificationHint').textContent=error.message}
+  finally{verificationSending=false;refreshVerificationSend()}
+};
+$('verifyEmail').onsubmit=event=>{
+  event.preventDefault();
+  run($('confirmVerification'),async()=>{
+    await api('auth/verify-email',{password:$('verificationPassword').value,code:$('verificationCode').value});
+    $('verificationPassword').value=$('verificationCode').value='';
+    notify('邮箱已验证，之后可以通过邮件找回密码。',true);
+    await refresh();
+  });
+};
 $('add').onclick=()=>run($('add'),async()=>{await api('devices/invite',{});connected='';await refresh()});
 $('cancel').onclick=()=>run($('cancel'),async()=>{await api('devices/cancel',{ticket:pending.ticket});await refresh()});
 let windowsInstall = (navigator.userAgentData?.platform || navigator.platform || '').startsWith('Win');
@@ -184,6 +211,11 @@ async function refresh(){
   const data=await api('devices');
   if(request!==revision)return;
   $('emailLabel').textContent=data.email;
+  $('emailRecovery').hidden=data.email_verified!==false;
+  $('verifyEmail').hidden=!data.require_email_code;
+  $('verificationInfo').textContent=data.require_email_code?
+    '验证码将发送至 '+data.email+'。验证需要原登录密码，已绑定的设备不受影响。':
+    '当前服务暂未开放邮件验证和密码找回，请妥善保存登录密码。';
   const list=data.devices;
   const target=list.find(d=>d.online)||list[0];
   $('openTasks').hidden=!target;

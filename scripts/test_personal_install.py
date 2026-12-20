@@ -237,6 +237,21 @@ record.write_text(json.dumps(dict(auth_method='consumer',id_token_email='test@ex
         self.assertEqual([p['id'] for p in data['providers']], ['claude'])
         self.assertEqual(data['projects'][0]['threads'][0]['id'], sid)
         thread = '/api/codex/threads/' + sid
+        svg = self.project/'diagram.svg'
+        svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><circle r="5"/></svg>')
+        vector = thread+'/vector?path=diagram.svg'
+        self.call(vector, status=401)
+        conn = http.client.HTTPConnection('127.0.0.1',self.port,timeout=8)
+        try:
+            conn.request('GET',vector,headers={'Cookie':cookie})
+            response = conn.getresponse()
+            self.assertEqual(response.status,200)
+            self.assertEqual(response.getheader('Content-Security-Policy'),"sandbox; default-src 'none'; style-src 'unsafe-inline'")
+            self.assertNotIn(b'<script',response.read())
+        finally:
+            conn.close()
+        self.assertEqual(self.call(thread+'/download?path=diagram.svg',Cookie=cookie),svg.read_bytes())
+        self.call(vector, {}, status=404, Cookie=cookie)
         history = self.call(thread + '?machine=local', Cookie=cookie)
         self.assertEqual(history['messages'][0]['text'], row['message']['content'])
         self.call(thread + '/turns', dict(text='continue', confirmed=True, permission='ask'),

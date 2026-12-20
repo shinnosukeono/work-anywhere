@@ -26,6 +26,19 @@ location = /api/auth/logout { proxy_pass http://127.0.0.1:18996; proxy_set_heade
 location = /api/auth/login { auth_basic "Work Anywhere login"; auth_basic_user_file /etc/nginx/voiceide.htpasswd; error_page 401 = @failed; proxy_pass http://127.0.0.1:18996; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; proxy_set_header Authorization ""; proxy_set_header X-WorkAnywhere-User $remote_user; proxy_set_header X-WorkAnywhere-Login "1"; }
 location @failed { return 403; }
 location @signin { return 302 /login; }
+    # Only the API's whitelisted release manifests and packages are public.
+    # Existing business routes retain their normal authentication boundary.
+    location ^~ /updates/ {
+        limit_except GET { deny all; }
+        proxy_pass http://127.0.0.1:18996;
+        proxy_set_header Host $host;
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
+        proxy_set_header X-WorkAnywhere-User "";
+        proxy_set_header X-WorkAnywhere-Login "";
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
     location = /api/codex/events {
         auth_request /_wa_verify;
         auth_request_set $wa_user $upstream_http_x_workanywhere_user;

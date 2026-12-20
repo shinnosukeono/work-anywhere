@@ -101,6 +101,8 @@ class Auth:
         return response
 
     async def handle(self, req, op, data):
+        if op in ('verification-code', 'verify-email'):
+            return await self.verify_existing(req, op, data)
         if op == 'logout':
             self.db.logout(self.token(req))
             response = web.json_response({'ok': True})
@@ -155,6 +157,47 @@ class Auth:
             else:
                 raise web.HTTPNotFound()
         return self.login(req, email, password=hashed)
+
+    async def verify_existing(self, req, op, data):
+        user = self.require(req)
+        if not self.require_email_code:
+            raise web.HTTPForbidden(text='暂未开放邮件验证和密码找回')
+        self.limit(('verification', user['id']), 12)
+        self.limit(('auth', req.remote), 60)
+        if user['email_verified']:
+            raise web.HTTPConflict(text='邮箱已验证')
+        password = data.get('password', '')
+        if not 10 <= len(password) <= 256:
+            raise web.HTTPBadRequest(text='请填写原登录密码')
+        row = self.db.user(user['email'])
+        hashed = row['password']
+        async with self.hash_slots:
+            try:
+                await asyncio.to_thread(self.hasher.verify, hashed or self.dummy, password)
+            except VerificationError:
+                raise web.HTTPForbidden(text='原密码不正确')
+        if op == 'verify-email':
+            self.db.confirm_email(self.token(req), user['id'], user['email'], hashed,
+                                  data.get('code', '').strip().upper())
+        else:
+            current = self.require(req)
+            row = self.db.user(user['email'])
+            if current['id'] != user['id'] or row['password'] != hashed or row['email_verified']:
+                raise web.HTTPConflict(text='账号状态已更改，请刷新重试')
+            purpose = 'verify:'+user['id']
+            self.limit(('mail', user['email'], purpose), 1, 60)
+            self.limit(('mail', req.remote), 10)
+            code = secrets.token_hex(5).upper()
+            self.db.save_code(user['email'], purpose, code)
+            if self.outbox:
+                with self.outbox.open('a') as file:
+                    print(user['email'], purpose, code, file=file)
+            else:
+                try:
+                    await asyncio.to_thread(send_mail, user['email'], 'verify', code)
+                except (OSError, smtplib.SMTPException, KeyError, ValueError):
+                    raise web.HTTPServiceUnavailable(text='验证码邮件暂时无法发送，请稍后再试')
+        return web.json_response({'ok': True})
 
     async def oauth(self, req):
         provider = req.match_info['provider']

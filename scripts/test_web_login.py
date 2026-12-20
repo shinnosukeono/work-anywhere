@@ -20,19 +20,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'services/api'))
-import app
 from web_sessions import COOKIE_NAME, SessionStore
-
-
-class TestHandler(app.Handler):
-    def log_message(self, *args):
-        pass
-
-    def handle(self):
-        try:
-            super().handle()
-        except ConnectionError:
-            pass  # Browser close/reload intentionally cancels in-flight reads.
 
 
 def port():
@@ -45,6 +33,29 @@ def main():
     with tempfile.TemporaryDirectory(prefix='workanywhere-auth-test-') as directory:
         fixture = Path(directory)
         fixture.chmod(0o755)
+        os.environ['VOICEIDE_PREFERENCES'] = str(fixture/'preferences')
+        os.environ['VOICEIDE_TEAM_SHARES'] = str(fixture/'team.sqlite')
+        os.environ['VOICEIDE_SUPER_AGENT'] = str(fixture/'super-agent.sqlite')
+        os.environ['VOICEIDE_PLANS'] = str(fixture/'plans.sqlite')
+        import app
+
+        class TestHandler(app.Handler):
+            update_headers = None
+
+            def do_GET(self):
+                if self.path.startswith('/updates/'):
+                    type(self).update_headers = dict(self.headers)
+                super().do_GET()
+
+            def log_message(self, *args):
+                pass
+
+            def handle(self):
+                try:
+                    super().handle()
+                except ConnectionError:
+                    pass  # Browser close/reload cancels in-flight reads.
+
         tls_port, http_port = port(), port()
         origin = f'https://localhost:{tls_port}'
         workspaces = fixture / 'workspaces.json'
@@ -56,6 +67,15 @@ def main():
         app.REGISTRY.write_text('{}')
         app.Handler.session_store = SessionStore(fixture / 'sessions.sqlite3')
         app.Handler.allowed_origin = origin
+        app.Handler.allowed_sidebar_origin = origin
+        app.ALLOWED_ORIGIN = origin
+        releases = fixture/'releases/personal'
+        releases.mkdir(parents=True)
+        package = 'v2026.12.20.1-0123456789ab.pyz'
+        payload = b'isolated package fixture'
+        (releases/package).write_bytes(payload)
+        (releases/'stable.json').write_text(json.dumps({'version':'2026.12.20.1'}))
+        os.environ['VOICEIDE_UPDATE_RELEASES'] = str(releases.parent)
         server = app.ApiHTTPServer(('127.0.0.1', 0), TestHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -107,10 +127,22 @@ def main():
             else:
                 raise AssertionError('Nginx did not start')
             subprocess.run(['docker', 'exec', container, 'nginx', '-t', '-c', '/fixture/nginx.conf'], check=True)
-            assert request('/')[0] == 303
+            assert request('/')[0] == 302
             assert request('/api/health', headers={'X-WorkAnywhere-User': app.OWNER_USER})[0] == 401
-            for path in ('/api/auth/verify', '/_workanywhere_session'):
+            for path in ('/api/auth/verify', '/_wa_verify'):
                 assert request(path)[0] == 404
+            # The production template exposes only the API's release allowlist.
+            status, headers, body = request('/updates/personal/stable.json', headers={
+                'Cookie':'private=test', 'Authorization':basic('alice'),
+                'X-WorkAnywhere-User':app.OWNER_USER,'X-WorkAnywhere-Login':'1'})
+            assert status == 200 and json.loads(body)['version'] == '2026.12.20.1'
+            for name in ('Cookie','Authorization','X-WorkAnywhere-User','X-WorkAnywhere-Login'):
+                assert not TestHandler.update_headers.get(name), name
+            assert request('/updates/personal/'+package)[2] == payload
+            for path in ('/updates/personal/.env','/updates/unknown/stable.json',
+                         '/updates/personal/missing.pyz','/updates/personal/nested/stable.json'):
+                assert request(path)[0] == 404, path
+            assert request('/updates/personal/stable.json','POST',{})[0] == 403
             status, headers, _ = login('alice', secret='wrong')
             assert status == 403, status
             status, headers, _ = login('alice')
@@ -128,12 +160,12 @@ def main():
             status, headers, _ = login('测试')
             assert status == 200
             assert '测试 的工作区' in request('/', headers={'Cookie': headers['Set-Cookie'].split(';')[0]})[2].decode()
-            # Legacy explicit Basic remains usable without cookies.
-            assert request('/api/health', headers={'Authorization': basic('alice')})[0] == 200
+            # The current template accepts Basic credentials only at the login endpoint.
+            assert request('/api/health', headers={'Authorization': basic('alice')})[0] == 401
             assert request('/api/health', headers={'Authorization': basic('alice', 'wrong')})[0] == 401
             assert request('/api/codex/projects/11111111-1111-1111-1111-111111111111/threads',
                 'POST', {'confirmed': True, 'text': 'synthetic test'},
-                {'Content-Type': 'application/json', 'Authorization': basic('bob')})[0] == 503
+                {'Content-Type': 'application/json', 'Origin':origin,'Cookie':bob_cookie})[0] == 503
             # The old cached Basic password must not undo a browser logout.
             browser_cookie = '__Host-workanywhere-browser=1'
             assert request('/api/health', headers={'Cookie': browser_cookie, 'Authorization': basic('alice')})[0] == 401
@@ -141,7 +173,7 @@ def main():
                 'Origin': origin, 'Content-Type': 'application/json'})
             assert status == 200
             assert request('/api/health', headers={'Cookie': alice_cookie})[0] == 401
-            print('Nginx integration: cookie/Basic routing, identity isolation, Unicode accounts, logout, spoofing checks passed', flush=True)
+            print('Nginx integration: public update allowlist, cookie login, identity isolation, Unicode accounts and logout passed', flush=True)
             if os.environ.get('PLAYWRIGHT_MODULE'):
                 subprocess.run(['node', str(ROOT / 'scripts/test_web_login.cjs')], check=True, cwd=ROOT,
                                env={**os.environ, 'LOGIN_TEST_ORIGIN': origin, 'LOGIN_TEST_PASSWORD': password})

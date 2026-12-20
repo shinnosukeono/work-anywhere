@@ -9,6 +9,8 @@ from urllib.parse import urlsplit, parse_qs
 from aiohttp import web, WSMsgType
 
 from wire import MAX_FRAME, EVENTS, allowed, pack, unpack
+from svg_preview import static_svg, POLICY as SVG_POLICY
+from file_preview import PreviewError
 
 TYPES = {'application/json', 'application/octet-stream', 'image/jpeg', 'image/webp', 'image/png', 'image/gif'}
 DISCONNECTED = '连接已断开，请先查看原会话确认结果，再决定是否重试'
@@ -128,6 +130,16 @@ class Relay:
                 # cannot supply response headers or serve active content on the web origin.
                 resource = urlsplit(target)
                 if status == 200 and req.method == 'GET':
+                    if resource.path.endswith('/vector'):
+                        if mime != 'image/svg+xml':
+                            raise web.HTTPBadGateway(text='设备未返回有效的 SVG 图片')
+                        try:
+                            safe = static_svg(body)
+                        except PreviewError:
+                            raise web.HTTPBadGateway(text='设备返回的 SVG 无法安全预览，请下载原文件') from None
+                        return web.Response(body=safe, content_type=mime, headers={
+                            'Content-Disposition':'inline', 'Content-Security-Policy':SVG_POLICY,
+                            'Cross-Origin-Resource-Policy':'same-origin', 'X-Frame-Options':'DENY'})
                     pdf = resource.path.endswith('/pdf')
                     download = resource.path.endswith('/download')
                     attachment = '/attachments/' in resource.path and mime == 'application/octet-stream'

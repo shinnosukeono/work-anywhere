@@ -72,13 +72,37 @@ class Store:
 
     def verify(self, email, purpose, code):
         with self.transaction() as db:
-            row = db.execute("SELECT * FROM codes WHERE email=? AND purpose=?", (email, purpose)).fetchone()
-            if row and row['expires'] > time.time() and row['tries'] > 0:
-                if hmac.compare_digest(digest(code), row['sha']):
-                    db.execute("DELETE FROM codes WHERE email=? AND purpose=?", (email, purpose))
-                    return
-                db.execute("UPDATE codes SET tries=tries-1 WHERE email=? AND purpose=?", (email, purpose))
+            valid = self._consume_code(db, email, purpose, code)
+        if valid:
+            return
         raise web.HTTPBadRequest(text='验证码无效或已过期，请重新获取')
+
+    @staticmethod
+    def _consume_code(db, email, purpose, code):
+        row = db.execute("SELECT * FROM codes WHERE email=? AND purpose=?", (email, purpose)).fetchone()
+        if row and row['expires'] > time.time() and row['tries'] > 0:
+            if hmac.compare_digest(digest(code), row['sha']):
+                db.execute("DELETE FROM codes WHERE email=? AND purpose=?", (email, purpose))
+                return True
+            db.execute("UPDATE codes SET tries=tries-1 WHERE email=? AND purpose=?", (email, purpose))
+        return False
+
+    def confirm_email(self, token, uid, email, password, code):
+        # Recheck the authenticated account and password after asynchronous hashing.
+        # Consuming the proof and changing the account must be one transaction.
+        with self.transaction() as db:
+            row = db.execute("""SELECT users.* FROM users JOIN sessions ON uid=id
+                WHERE sessions.sha=? AND sessions.expires>? AND id=?""",
+                (digest(token), time.time(), uid)).fetchone()
+            if not row or row['email'] != email or row['password'] != password:
+                raise web.HTTPUnauthorized(text='登录状态已更改，请重新登录')
+            if row['email_verified']:
+                raise web.HTTPConflict(text='邮箱已验证')
+            valid = self._consume_code(db, email, 'verify:'+uid, code)
+            if valid:
+                db.execute('UPDATE users SET email_verified=1 WHERE id=?', (uid,))
+        if not valid:
+            raise web.HTTPBadRequest(text='验证码无效或已过期，请重新获取')
 
     def password(self, email, hashed, reset=False, *, verified=True):
         with self.transaction() as db:
@@ -110,7 +134,7 @@ class Store:
         if not token:
             return None
         with self.transaction() as db:
-            return db.execute("""SELECT id,email FROM users JOIN sessions ON uid=id
+            return db.execute("""SELECT id,email,email_verified FROM users JOIN sessions ON uid=id
                               WHERE sha=? AND expires>?""", (digest(token), time.time())).fetchone()
 
     def logout(self, token):

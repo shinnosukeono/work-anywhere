@@ -1,0 +1,5 @@
+# Test environment only. Matches the dependencies used by the local release checks.
+-r ../services/connect/requirements.txt
+Pillow==11.1.0
+cryptography==44.0.1
+websocket-client==1.8.0

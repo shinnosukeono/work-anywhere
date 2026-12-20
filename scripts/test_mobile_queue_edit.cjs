@@ -1,3 +1,4 @@
+const {openFixtureThread}=require('./browser_fixture.cjs');
 // Real isolated API/relay/bridge queues. Synthetic catalog/completion; no models or real accounts.
 const {spawn}=require('child_process'),readline=require('readline'),fs=require('fs'),assert=require('assert'),crypto=require('crypto');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -16,7 +17,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    await context.addCookies([{name:'lab-session',value:fixture.session,domain:'127.0.0.1',path:'/',httpOnly:true,sameSite:'Lax'}]);
    const page=await context.newPage();page.setDefaultTimeout(7000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
    await page.addInitScript(provider=>localStorage.setItem('workanywhere-provider',provider),gemini?'gemini':'codex');
-   await page.goto(base);await page.locator('.thread').filter({hasText:'hello'}).first().click();
+   await page.goto(base);await openFixtureThread(page,'hello');
    const turns=base+'/api/codex/threads/'+fixture.thread+'/turns?machine=host';
    const aid=crypto.randomBytes(16).toString('hex'),original='  原始排队文字 '+width+'\n第二行  ';
    const submitted=await context.request.post(turns,{data:{confirmed:true,mode:'queue',text:original,images:[{id:aid,name:'保留图片.png',data:'data:image/png;base64,'+fixture.png}]}});

@@ -29,13 +29,16 @@ const origin=process.env.LOGIN_TEST_ORIGIN,password=process.env.LOGIN_TEST_PASSW
  await page.goto(origin+'/');await page.waitForSelector('#settingsButton');assert.equal(page.url(),origin+'/');
  // A shortcut saved while signing in may launch /login instead of /.
  await page.goto(origin+'/login');await page.waitForURL(origin+'/');await page.waitForSelector('#settingsButton');
- await page.evaluate(()=>{localStorage.setItem('workanywhere-swr-test','private account cache');localStorage.setItem('workanywhere-theme','gemini-dark')});
+ await page.evaluate(()=>{localStorage.setItem('workanywhere-swr-test','private account cache');localStorage.setItem('workanywhere-theme','gemini-dark');localStorage.setItem('workanywhere-business-mode','1')});
  await page.click('#settingsButton');await page.waitForSelector('#signOut',{state:'visible'});
+ await page.waitForFunction(()=>accountPreferencesUser==='alice');
  await page.screenshot({animations:'disabled',path:'/tmp/workanywhere-login-settings.png'});
  await page.click('#signOut');await page.waitForURL('**/login');
  assert.equal((await context.cookies()).some(c=>c.name==='__Host-workanywhere-session'),false);
  assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-swr-test')),null);
- assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-theme')),'gemini-dark');
+ // Theme now belongs to the signed-in account; device presentation is retained.
+ assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-theme')),null);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('workanywhere-business-mode')),'1');
  // Even with old Basic credentials in browser memory, logout stays effective.
  await page.setExtraHTTPHeaders({Authorization:'Basic '+Buffer.from('alice:'+password).toString('base64')});
  await page.goto(origin+'/');await page.waitForURL('**/login');await page.setExtraHTTPHeaders({});

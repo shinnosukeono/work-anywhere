@@ -21,6 +21,10 @@ python3.11 -m venv .venv-connect
 
 新版客户端在「设置 → 版本与更新」检查稳定版本、后台下载，并在当前任务完成后升级。旧设备需要先安装一次支持更新的客户端。发布、首次接入和恢复步骤见 [自动更新说明](docs/AUTOMATIC-UPDATES.md)。
 
+## 发布前检查
+
+发布范围和已知缺口见 [产品评估](docs/PRODUCT-READINESS-2026-12-20.md)。使用 [统一回归入口](docs/RELEASE-CHECKS.md) 运行本地测试并保存证据；发布操作遵循 [受控发布流程](docs/CLOUD-PUBLISH.md)。
+
 ## Linux 个人版快速安装
 
 使用平时运行 Agent 的普通账号。需要 Python 3.10+，以及已登录的 Codex、Claude Code 或 Antigravity CLI（`agy`）中的至少一个。

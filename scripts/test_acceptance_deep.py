@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
+    (ROOT / 'artifacts').mkdir(exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix='goal-real-e2e-', dir=ROOT / 'artifacts'))
     data = directory / 'lab'
     info = None
@@ -25,6 +26,8 @@ def main():
             raise RuntimeError('Lab startup failed; inspect ' + str(directory / 'launcher.log'))
         info = json.loads(line)
         print(json.dumps({'lab': str(data), 'url': info['url'], 'modelWorker': info['modelWorker']}), flush=True)
+        subprocess.run([sys.executable, str(ROOT/'scripts/test_acceptance_lab.py'),
+                        '--environment', str(data/'environment.json')], check=True, timeout=60)
         env = {**os.environ, 'ACCEPTANCE_DEEP': '1', 'TEST_SCREENSHOTS': str(directory / 'screenshots')}
         result = subprocess.run(['node', str(ROOT / 'scripts/test_acceptance_browser.cjs'), str(data / 'environment.json')],
             cwd=ROOT, env=env, capture_output=True, timeout=150)

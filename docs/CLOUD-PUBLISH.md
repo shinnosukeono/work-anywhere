@@ -1,38 +1,26 @@
 # 从 217 发布 Work Anywhere
 
-Jonty 已获得 Work Anywhere 专用云端发布权限。进入 `/home/jghuang/work-anywhere`，检查改动并完成测试后执行：
+发布约束以 [deploy/README.md](../deploy/README.md) 为准。以下为受限发布通道的操作摘要；它只发布主站网页、API 和 runner，不负责 Connect、桥接客户端或管理员配置。
+
+1. 在独立、干净的工作区完成测试，将修改合并并推送至远端 `main`。发布时 HEAD 必须等于实时远端 main；未提交的修改和未合并的功能分支不能发布。
+2. 对照线上文件与 main，核实差异的用途。通过已有只读通道保存私有产品代码备份及摘要清单。备份必须覆盖所有准备更新的文件，新文件需记录原来不存在。清单结构及校验规则见上述发布约束。不要把备份、密钥、账户数据或配置提交到仓库。
+3. 无参数运行 `python3 scripts/publish_cloud.py` 可只读查看在线摘要。完成差异核对和备份后，才执行 `python3 scripts/publish_cloud.py --prepare` 接受已核对的基线。它不会合并代码，不能用于绕过冲突。
+4. 选择本次实际修改的文件，一次最多 30 个。例如仅修改网页时：
 
 ```sh
-/home/jghuang/anaconda3/bin/python3 scripts/publish_cloud.py --deploy
+python3 scripts/publish_cloud.py --deploy --from-head --backup-manifest /private/path/backup-manifest.json --only apps/mobile/index.html
 ```
 
-只发布已提交的 HEAD：
+替换示例备份路径和文件列表；不要照抄发布无关文件。写入不会自动拆批。若必须超过 30 个文件，应由管理员制定保持版本兼容的发布步骤。
 
-```sh
-/home/jghuang/anaconda3/bin/python3 scripts/publish_cloud.py --deploy --from-head
-```
+发布会比较预期的线上摘要，检查返回和独立读回的摘要，保留服务端回滚位置。遇到线上变化须重新读取、核对和合并，不得盲目 `--prepare` 后覆盖。保存源提交、实际文件清单、回滚目录及线上验收结果。
 
-命令会发布手机页面、静态依赖及 API/runner Python 文件；不会同步 `.git`、密钥、用户数据或其他项目。API 变更会重启 `voiceide.service`，手机连接会自动重连，217 本机桥接任务不会被重启。
+## 重启与权限边界
 
-## 权限范围
+- API 代码变更会重启 `voiceide.service`；网页连接需要重连，设备上正在执行的任务不应被重启。桥接更新需等任务空闲，单独验收每台设备的版本、任务状态和更新回执。
+- 发布账号 `workanywhere-publisher` 仅接受固定协议，不能执行任意 SSH、SFTP、端口转发或管理员命令。专用私钥保存在 `~/.ssh/workanywhere_publish`，不要提交。
+- Nginx 使用管理员安装的模板。修改仓库 `deploy/996.nginx` **不会自动修改线上或发布器保存的模板**。管理员须核对并同时更新两处，执行配置检查后重载，否则后续发布可能恢复旧配置。合并本次路由差异，保留线上已有的 `/connect/` 等配置，不要用仓库模板整段覆盖在线站点。
+- `/updates/` 的公开入口只允许读取服务端白名单内的版本清单与安装包。上线需同时具备新版 API 的 `release_files.py`、受控发布的制品和 Nginx 配置；不能把整个发布目录或源码树挂成静态下载。
+- `deploy/publish_server.py` 是服务端源码；修改仓库文件不会扩大已安装发布通道的权限。Connect 的 SMTP、服务重启、反向代理和数据库备份由其部署步骤单独处理，见 [CONNECT.md](CONNECT.md)。
 
-- 云端账号：`workanywhere-publisher`，只能使用固定发布协议，不能运行任意 SSH 命令、SFTP、端口转发或管理员命令。
-- 可发布位置：`/opt/voice-ide/apps/mobile/index.html`、`apps/mobile/vendor/` 下的 JS/CSS，以及 `services/api/`、`services/runner/` 下的 Python 文件。
-- Nginx 只能应用管理员安装的 Work Anywhere 模板，包含实时事件专用路由；仓库中的任意 Nginx 修改不会获得 root 执行权限。
-- 云端运行账号通过 systemd 限制为系统只读、主目录不可见，仅允许写入 Work Anywhere 的 `/var/lib/voiceide` 和隔离临时目录。发布账号不能修改其他项目。
-- 专用私钥保存在 217 的 `~/.ssh/workanywhere_publish`，不要提交到仓库。它不是云端管理员私钥。
-
-## 版本冲突及回滚
-
-发布使用上次成功发布时保存的云端文件哈希。如果其他开发者已经更新线上文件，发布会拒绝覆盖。先读取最新代码并合并，再执行以下命令接受当前线上基线，然后重新发布：
-
-```sh
-python3 scripts/publish_cloud.py --prepare
-python3 scripts/publish_cloud.py --deploy
-```
-
-不要用 `--prepare` 跳过代码合并。无参数执行脚本仅查看在线版本，不修改基线。
-
-每次发布自动备份到 `/opt/voice-ide-backups/jonty-*`，Python 语法、Nginx 配置或服务健康检查失败时自动恢复文件。自定义回滚和扩大可发布路径仍由管理员处理。
-
-`deploy/publish_server.py` 是管理员安装到 `/usr/local/sbin/workanywhere-publish` 的发布服务端源码；修改仓库里的这个文件不会更新服务端或扩大权限。
+代码/Nginx 检查或服务健康检查失败时，发布服务端会尝试恢复备份；管理员仍需确认实际服务恢复。产品代码备份不能替代数据库、配置和用户数据备份。

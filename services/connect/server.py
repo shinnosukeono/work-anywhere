@@ -94,11 +94,12 @@ def create(origin, state, demo=False, base_path=''):
 
     async def headers(req, response):
         response.headers.update({'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-            'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN'})
+            'X-Content-Type-Options': 'nosniff'})
+        response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
         scripts = "'self' 'unsafe-inline'" if req.path.startswith(base_path+'/d/') and '/api/' not in req.path else "'self'"
-        response.headers['Content-Security-Policy'] = (
+        response.headers.setdefault('Content-Security-Policy', (
             f"default-src 'self'; script-src {scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-            "frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'")
+            "frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"))
 
     auth_pages = tuple(base_path+p for p in ('/login', '/register', '/reset-password'))
 
@@ -123,6 +124,7 @@ def create(origin, state, demo=False, base_path=''):
     async def session(req):
         user = db.browser(auth.token(req))
         return web.json_response(dict(username=user['email'] if user else None, remembered=bool(user),
+                                      email_verified=bool(user and user['email_verified']),
                                       providers=list(auth.providers), demo=demo, require_email_code=require_email_code))
 
     async def avatar(req):
@@ -156,7 +158,8 @@ def create(origin, state, demo=False, base_path=''):
             pending['windows_command'] = (
                 f"& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -Uri '{public_url}/install.ps1'))) "
                 f"-Server '{public_url}' -Pair '{pending['ticket']}' -Autostart")
-        return web.json_response(dict(devices=rows, pending=pending, now=int(time.time()), email=user['email']))
+        return web.json_response(dict(devices=rows, pending=pending, now=int(time.time()), email=user['email'],
+                                      email_verified=bool(user['email_verified']), require_email_code=require_email_code))
 
     async def devices(req):
         data = await form(req)
@@ -221,7 +224,7 @@ def create(origin, state, demo=False, base_path=''):
         web.get(base_path+'/{name:connect\\.(js|css)}', asset),
         web.get(base_path+'/{name:storage\\.js}', asset),
         web.get(base_path+'/api/auth/session', session),
-        web.post(base_path+'/api/auth/{op:login|register|reset|code|logout}', accounts),
+        web.post(base_path+'/api/auth/{op:login|register|reset|code|logout|verification-code|verify-email}', accounts),
         web.get(base_path+'/oauth/{provider:github|google}', auth.oauth),
         web.get(base_path+'/oauth/{provider:github|google}/callback', auth.oauth),
         web.get(base_path+'/api/preferences/avatar', avatar),

@@ -83,6 +83,8 @@ def build(output):
         files.append((module, (SOURCE/module).read_bytes()))
     files.append(('release_info.py', (base.BRIDGE/'release_info.py').read_bytes()))
     files.append(('release_files.py', (base.ROOT/'services/api/release_files.py').read_bytes()))
+    for name in ('svg_preview.py', 'file_preview.py'):
+        files.append((name, (base.BRIDGE/name).read_bytes()))
     files.append(('user_preferences.py', (base.ROOT/'services/api/user_preferences.py').read_bytes()))
     files.extend([('workspace_routes.py', (base.PERSONAL/'workspace_routes.py').read_bytes()),
                   ('static/workspace.html', html.encode()), ('static/install.sh', installer),

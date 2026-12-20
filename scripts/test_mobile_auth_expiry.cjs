@@ -4,7 +4,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
 // X-WorkAnywhere-Login-Page, the cloud admin's Nginx with its own HTML page, the API itself with JSON alone.
 // Other errors, even HTML ones like a 502, stay on the page.
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,headless:true});
  try{
  const nginxHtml=code=>'<html>\r\n<head><title>'+code+'</title></head>\r\n<body>\r\n<center><h1>'+code+'</h1></center>\r\n<hr><center>nginx/1.24.0 (Ubuntu)</center>\r\n</body>\r\n</html>\r\n';
  const answers={

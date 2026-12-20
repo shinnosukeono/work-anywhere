@@ -35,10 +35,16 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
     def workspace(self):
         return USER, {}
 
+    def send_header(self, name, value):
+        if name.lower() == 'content-security-policy':
+            self._content_policy_sent = True
+        super().send_header(name, value)
+
     def end_headers(self):
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        if not getattr(self, '_content_policy_sent', False):
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; "
                          "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' blob:; "
                          "base-uri 'none'; form-action 'self'; frame-ancestors 'self'")
         if hasattr(self, 'new_session'):
@@ -46,6 +52,7 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
             cookie += f'; Max-Age={SESSION_SECONDS if self.new_session else 0}'
             self.send_header('Set-Cookie', cookie + ('; Secure' if self.access.settings['origin'] else ''))
         super().end_headers()
+        self._content_policy_sent = False
 
     def static(self, name):
         body = ARCHIVE.read(name)
