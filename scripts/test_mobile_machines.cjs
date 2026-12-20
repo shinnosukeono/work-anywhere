@@ -27,6 +27,10 @@ const lists={
    if(path==='/')return route.fulfill({contentType:'text/html',body:fs.readFileSync('apps/mobile/index.html','utf8')});
    if(path==='/assets/markdown-it.min.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('apps/mobile/vendor/markdown-it.min.js','utf8')});
    requests.push({path,machine,method:route.request().method()});
+   if(path==='/api/auth/session')return route.fulfill({json:{username:'renamed-login',remembered:true}});
+   if(path==='/api/preferences')return route.fulfill({json:{user:'jontyhuang',revision:1,settings:{
+     theme:'gemini-light',sendMode:'fast',runningSend:'queued',fastDelivery:'queue'
+   }}});
    const name=machine||machines[0].id;
    if(!machines.some(m=>m.id===name))return route.fulfill({status:404,json:{error:'没有这台机器',machines}});
    if(path==='/api/codex/machine-name'){
@@ -106,6 +110,7 @@ const lists={
 
  // Change a display name, then open the same machine's task dialog and reload with the stable ID.
  await page.locator('#settingsButton').click();await page.click('#tab-devices');
+ assert(await page.locator('#hostedEncryption a[href="/secure"]').isVisible());
  assert.equal(await page.inputValue('#machineNameTarget'),'218');
  await page.fill('#machineNameInput','训练服务器');
  await page.click('#machineNameSave');
@@ -262,6 +267,7 @@ const lists={
  await page.evaluate(()=>{for(const key of Object.keys(localStorage))if(key.startsWith('workanywhere-answered'))localStorage.removeItem(key)});
  await page.locator('.project > summary').first().click();
  const waiting=page.locator('#projects .project .thread[data-thread-id="'+id(1)+'"]');
+ await waiting.filter({hasText:'待回答'}).waitFor({state:'attached'});
  assert.match(await waiting.innerText(),/待回答/);
  await waiting.click();
  await page.waitForSelector('.question-form');

@@ -47,7 +47,8 @@ assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
         });
         assert.deepEqual(actual,[name,'private-'+name,['secret-write']]);
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-        await page.locator('a[href="/secure"]').click();
+        assert(!await page.locator('#hostedEncryption').isVisible());
+        await page.locator('a[href="/secure"]:visible').click();
         await page.waitForURL('**/secure');
       }
       await page.getByRole('link',{name:/217/}).click();

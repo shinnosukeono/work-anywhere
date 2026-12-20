@@ -17,7 +17,7 @@ Current mechanism limits: the restricted server gate accepts only the mobile ent
 
 Bridge-owned Goal controls reuse the same native stdio owner. The owner still lives in the bridge process: do not restart the bridge while it owns a live or paused native session. Metadata pause/clear must not terminate the current turn. A desktop-owned stdio session without a supported control endpoint remains read-only from Work Anywhere; this release does not provide desktop hot takeover.
 
-The integrated live service worker caches static assets, but does not cache authenticated application documents. Offline navigation shows a bounded connection-error page; reconnecting loads the latest document. Local attachment drafts remain in their scoped persistent store. Do not describe this as a complete offline application shell or delete draft data while updating the service worker.
+The integrated live service worker caches static assets, but does not cache authenticated application documents. The browser handles navigation and offline errors. Reconnecting and reloading fetches the latest document. Local attachment drafts remain in their scoped persistent store. Do not describe this as a complete offline application shell or delete draft data while updating the service worker.
 
 ## Historical deployment notes
 

@@ -2544,6 +2544,13 @@ SOFTWARE.
         <p class="settings-note">网页会在下次打开或刷新时使用新版，正在进行的聊天不会被强制刷新。</p>
       </section>
       <section class="settings-section" role="tabpanel" id="prefs-devices" aria-labelledby="tab-devices" hidden>
+        <div id="hostedEncryption" class="settings-links hidden">
+          <a href="/secure" class="settings-entry" style="text-decoration:none">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            <span><strong>加密工作台</strong><small>查看 217 和 218 的加密状态，配对或解锁设备</small></span>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>
+          </a>
+        </div>
         <section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
           <h3 id="machineNamesTitle">服务器名称</h3>
           <form id="machineNameForm">
@@ -3399,7 +3406,13 @@ SOFTWARE.
     if(oneMachineAtATime()&&mId!==currentMachine)return null;
     const req=api(historyPath(id,'?limit='+initialHistoryLimit),cliBridge()?{}:{machine:mId})
       .then(data=>{
-        if(owner!==accountPreferencesUser||epoch!==machineEpoch)return null;
+        if(owner!==accountPreferencesUser||epoch!==machineEpoch){
+          // The initial list can arrive before the account. Discard the old
+          // response and let the bounded queue fetch it under the confirmed user.
+          if(refresh&&!owner&&accountPreferencesUser&&epoch===machineEpoch&&mId===currentMachine&&
+             findThread(id)&&!prefetchQueue.includes(id))prefetchQueue.unshift(id);
+          return null;
+        }
         if(mId===currentMachine&&data&&Array.isArray(data.messages)&&(refresh?selectedThread?.id!==id:!threadCache.has(id))){
           const messages=usesComposerQueue(id)?withoutWaitingCopies(data.messages,waitingInstructions(data)):data.messages;
           reconcilePending(id,messages);const localPending=(cachedThreadEntry(id)?.messages||[]).filter(item=>item.pending);
@@ -8088,6 +8101,9 @@ SOFTWARE.
       }
       if(previousAttachmentUser&&previousAttachmentUser!==data.user)resetSidebar();
       accountPreferencesUser=data.user;
+      // The login name may be an alias. Preferences use the stable workspace identity.
+      $('hostedEncryption').classList.toggle('hidden',typeof hostedServices!=='undefined'||data.user!=='jontyhuang');
+      if(previousAttachmentUser!==data.user)layoutSettings();
       if(previousAttachmentUser!==data.user)loadMessageAvatar();
       void syncMessageAvatar();
       renderFeishuShortcut();restorePendingPreferences(data.user);
@@ -11998,12 +12014,6 @@ SOFTWARE.
   const sproutDialog=$('sproutVerificationDialog'),sproutFrame=$('sproutVerificationFrame');
   let sproutOwner=false,sproutCliOnly=false;
   const sproutIdentityReady=fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json()).then(d=>{
-    if(d.username==='jontyhuang'&&typeof hostedServices==='undefined'){
-      const secure=document.createElement('a');
-      secure.href='/secure';secure.textContent='加密工作台';
-      secure.style.cssText='color:var(--accent);font-size:13px;white-space:nowrap;text-decoration:none';
-      $('settingsButton').before(secure);
-    }
     sproutOwner=d.username==='lipengwan267';$('sproutButton').hidden=!sproutOwner;renderFeishuShortcut();sproutCliOnly=d.username==='yuhao';return sproutOwner||sproutCliOnly;
   }).catch(()=>false);
   window.addEventListener('message',async event=>{

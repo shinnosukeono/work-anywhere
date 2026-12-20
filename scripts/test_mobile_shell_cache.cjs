@@ -22,15 +22,30 @@ const worker=execFileSync(process.env.PYTHON||'python',['-X','utf8','-B','-c',"i
   await page.reload();assert.equal(await page.title(),'Shell one');
   version='two';await page.reload();assert.equal(await page.title(),'Shell two','online reload must show newly deployed shell immediately');
   await page.evaluate(async()=>{await fetch('/assets/synthetic.js');if(await caches.match('/'))throw Error('authenticated document was cached')});
-  await context.setOffline(true);await page.reload();assert.match(await page.locator('body').innerText(),/暂时无法连接网站/,'offline navigation must not restore an obsolete authenticated document');
+  // The production worker leaves navigation to the browser. Check that
+  // Chromium fails offline instead of replaying an authenticated document.
+  const offlineNavigation=async navigate=>{
+   await context.setOffline(true);
+   try{await assert.rejects(navigate,/net::ERR_INTERNET_DISCONNECTED/)}
+   finally{await context.setOffline(false)}
+  };
+  await page.waitForFunction(async()=>!!await caches.match('/assets/synthetic.js'));
+  await context.setOffline(true);
   assert.equal(await page.evaluate(async()=>{const r=await fetch('/assets/synthetic.js');return r.text()}),'// synthetic asset','static asset cache remains usable offline');
-  await context.setOffline(false);deny=true;await page.reload();assert.equal(await page.title(),'Login','auth redirect must never show cached signed-in shell');
-  await context.setOffline(true);await page.goto(url);assert.match(await page.locator('body').innerText(),/暂时无法连接网站/,'auth redirect never exposes a cached signed-in document');
-  for(const status of [401,403]){
-   await context.setOffline(false);deny=false;await page.goto(url);assert.equal(await page.title(),'Shell two');
-   deny=status;await page.reload();assert.equal(await page.title(),'Denied');
-   await context.setOffline(true);await page.reload();assert.match(await page.locator('body').innerText(),/暂时无法连接网站/);
+  await offlineNavigation(()=>page.reload());
+  for(const path of ['/secure','/d/'+'a'.repeat(24)]){
+   await page.goto(url+path);
+   assert.equal(await page.title(),'Shell two');
+   assert.equal(await page.evaluate(async()=>!!await caches.match(location.href)),false);
+   await offlineNavigation(()=>page.reload());
   }
-  console.log('PASS: actual HTTP/Chrome worker uses fresh network documents, bounded offline error, cached static assets and no authenticated-document fallback');
+  deny=true;await page.goto(url);assert.equal(await page.title(),'Login','auth redirect must never show cached signed-in shell');
+  await offlineNavigation(()=>page.goto(url));
+  for(const status of [401,403]){
+   deny=false;await page.goto(url);assert.equal(await page.title(),'Shell two');
+   deny=status;await page.reload();assert.equal(await page.title(),'Denied');
+   await offlineNavigation(()=>page.reload());
+  }
+  console.log('PASS: fresh network documents, offline assets, no cached workspace, pairing page or authenticated fallback');
  }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r))}
 })().catch(e=>{console.error(e);process.exitCode=1});
