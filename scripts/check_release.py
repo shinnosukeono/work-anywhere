@@ -15,7 +15,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 BROWSERS = (
-    'languages auth_expiry cli_send_failure provider_machine_race submission_ack split_screen '
+    'languages auth_expiry cli_send_failure native_commands gemini_commands provider_machine_race submission_ack split_screen '
     'codex_message_sync history_rev queue_edit queue_cancel queue_recovery draft_process_restart '
     'svg_preview markdown updates avatar_sync navigation new_session_title message_timestamps '
     'thread_pin model_menu streaming sidebar_sections'

@@ -3559,6 +3559,15 @@ const uiText = initLanguage({
   "正在发起补充权限授权…": ["Requesting permissions…","権限をリクエスト中…"],
   "无法保存入口偏好，请检查浏览器存储设置。": ["Check browser storage to save this preference.","保存にはストレージ設定をご確認ください。"],
   "。输入 / 查看可用指令，或在本机终端执行。": [". Type / for commands or use the terminal.","。/ で一覧を表示するかターミナルで実行してください。"],
+  "当前 Gemini 不支持 /": ["Gemini does not support /","Gemini 未対応 /"],
+  "正在读取本机 Gemini 指令…": ["Loading local Gemini commands…","Gemini コマンドを読み込み中…"],
+  "查看上下文": ["View context","コンテキストを表示"],
+  "查看额度": ["View usage","使用量を表示"],
+  "压缩原会话；可附带压缩后继续执行的任务，会使用额度": ["Compact this conversation; optional instructions continue afterward. Uses quota.","この会話を圧縮。追加指示があれば圧縮後に実行します。使用量が発生します。"],
+  "仅支持设备终端的交互界面": ["Available only in the interactive terminal","端末の対話モードのみ対応"],
+  "当前 Antigravity CLI 仅在终端交互模式支持 /context，请在设备终端查看": ["This Antigravity CLI supports /context only in the interactive terminal. Open it on the device.","この Antigravity CLI の /context は対話モード専用です。端末で確認してください。"],
+  "读取当前设备账号的 Gemini 额度": ["Read Gemini usage for this device's account","この端末のアカウントの Gemini 使用量を確認"],
+  "请在已有对话的 Gemini CLI 会话中执行 /compact": ["Use /compact in an existing Gemini CLI conversation","既存の Gemini CLI 会話で /compact を実行してください"],
   "当前 Claude 不支持 /": ["Claude does not support /","Claude 未対応 /"],
   "正在读取原生指令，请稍后发送。": ["Wait for commands to load.","取得後に送信してください。"],
   "当前机器尚未支持原生指令。": ["Native commands unavailable.","標準コマンド未対応。"],
@@ -10729,7 +10738,7 @@ const uiText = initLanguage({
   $('rewriteDraft').onclick=()=>draftToolState==='undo'?undoRewrite('reply'):void rewriteDraft('reply');
   $('clear').onclick=()=>{clearCurrentDraftAssets();renderImageAttachments();cancelRewrite();$('reply').value='';resizeReply();refreshComposerMode();$('reply').focus()};
   function refreshDraftActions(){
-    $('draftActionsCommands').hidden=!isClaudeCommandThread()&&!isCodexThread();
+    $('draftActionsCommands').hidden=!isNativeCommandThread()&&!isCodexThread();
     $('draftActionsCommands').textContent=isCodexThread()?uiText('/ 会话快捷指令'):uiText('/ 原生快捷指令');
     const source=$('rewriteDraft'),button=$('draftActionsRewrite');
     button.hidden=source.classList.contains('hidden');button.disabled=source.disabled;
@@ -13217,18 +13226,18 @@ const uiText = initLanguage({
   $('pluginSearchScope').onchange=()=>void searchPlugins();
   $('pluginDetailBack').onclick=()=>{$('pluginsDetailView').classList.add('hidden');$('pluginsListView').classList.remove('hidden')};
   $('pluginUseBtn').onclick=()=>{if(!pluginContextCurrent(pluginDialogContext)||!activePluginDetail?.invocable)return;attachPluginMention(activePluginDetail);$('pluginsDialog').close();$('reply').focus()};
-  const claudeCommandCatalogs=new Map();
-  function isClaudeCommandThread(){return cliBridge()&&selectedThread?.provider==='claude'}
-  function claudeCommandKey(){return currentMachine+':'+selectedThread?.id}
-  function currentClaudeCommands(){return claudeCommandCatalogs.get(claudeCommandKey())?.data}
-  async function loadClaudeCommands(force=false){
-    if(!isClaudeCommandThread())return;
-    const id=selectedThread.id,machine=currentMachine,key=claudeCommandKey(),old=claudeCommandCatalogs.get(key);
+  const nativeCommandCatalogs=new Map();
+  function isNativeCommandThread(){return cliBridge()&&['claude','gemini'].includes(selectedThread?.provider)}
+  function nativeCommandKey(){return currentMachine+':'+selectedThread?.provider+':'+selectedThread?.id+(selectedThread?.provider==='gemini'?':'+(selectedThread.cli_resume?.session_id||''):'')}
+  function currentNativeCommands(){return nativeCommandCatalogs.get(nativeCommandKey())?.data}
+  async function loadNativeCommands(force=false){
+    if(!isNativeCommandThread())return;
+    const id=selectedThread.id,provider=selectedThread.provider,machine=currentMachine,key=nativeCommandKey(),old=nativeCommandCatalogs.get(key);
     if(old?.loading||(!force&&old&&Date.now()-old.at<(old.data?.state==='ready'?300000:30000)))return;
-    const entry={at:Date.now(),loading:true,data:{state:'loading',commands:[]}};claudeCommandCatalogs.set(key,entry);
+    const entry={at:Date.now(),loading:true,data:{state:'loading',commands:[]}};nativeCommandCatalogs.set(key,entry);
     try{
       for(let attempt=0;attempt<12;attempt++){
-        if(currentMachine!==machine||selectedThread?.id!==id||!$('reply').value.startsWith('/'))break;
+        if(currentMachine!==machine||selectedThread?.id!==id||selectedThread?.provider!==provider||!$('reply').value.startsWith('/'))break;
         const result=await api('/api/codex/threads/'+id+'?commands=1&limit=1',{machine});
         entry.data=result.native_commands||{state:'unsupported',commands:[],error:uiText('当前机器尚未支持原生指令，请更新桥接。')};
         if(entry.data.state!=='loading')break;
@@ -13236,7 +13245,7 @@ const uiText = initLanguage({
       }
       if(entry.data.state==='loading')entry.data={state:'error',commands:[],error:uiText('指令读取尚未完成，请稍后重试。')};
     }catch(error){entry.data={state:'error',commands:[],error:error.message||uiText('无法读取指令')}}
-    finally{entry.loading=false;entry.at=Date.now();if(key===claudeCommandKey()&&isClaudeCommandThread())updateSlashMenu()}
+    finally{entry.loading=false;entry.at=Date.now();if(key===nativeCommandKey()&&isNativeCommandThread())updateSlashMenu()}
   }
   let compactTarget=null;
   function compactInProgress(){
@@ -13326,8 +13335,8 @@ const uiText = initLanguage({
   function hideSlashMenu(){$('slashMenu')?.classList.add('hidden');$('reply')?.setAttribute('aria-expanded','false');$('reply')?.removeAttribute('aria-activedescendant');slashItems=[]}
 
   function buildSlashCommands(){
-    if(isClaudeCommandThread())return (currentClaudeCommands()?.commands||[]).map(row=>({cmd:'/'+row.name,title:row.title||row.name,
-      desc:row.reason||row.description||row.argumentHint||uiText('原生指令'),disabled:!!row.disabled,native:true,aliases:row.aliases||[]}));
+    if(isNativeCommandThread())return (currentNativeCommands()?.commands||[]).map(row=>({cmd:'/'+row.name,title:uiText(row.title||row.name),
+      desc:uiText(row.reason||row.description||row.argumentHint||'原生指令'),disabled:!!row.disabled,native:true,aliases:row.aliases||[]}));
     const caps=currentCapabilities()?.codex;
     const codexOk=isCodexThread(selectedThread);
     const gFeat=caps?.features?.goals,pFeat=caps?.features?.plugins_search;
@@ -13342,15 +13351,15 @@ const uiText = initLanguage({
     const menu=$('slashMenu'),val=$('reply')?.value||'';
     if(!menu||!selectedThread||!val.startsWith('/')||val.includes('\n')){hideSlashMenu();return}
     const token=val.split(/\s+/,1)[0].toLowerCase();
-    if(isClaudeCommandThread()){
+    if(isNativeCommandThread()){
       if(/\s/.test(val)){hideSlashMenu();return}
-      void loadClaudeCommands();
-      const data=currentClaudeCommands();
+      void loadNativeCommands();
+      const data=currentNativeCommands();
       if(data?.state!=='ready'){
         slashItems=[];menu.classList.remove('hidden');menu.replaceChildren();
         const note=document.createElement('div');note.className='slash-notice';note.setAttribute('role','status');
-        note.textContent=data?.state==='loading'?uiText('正在读取本机 Claude 指令…'):data?.error||uiText('当前机器尚未支持原生指令。');menu.append(note);
-        if(data?.state==='error'){const retry=document.createElement('button');retry.type='button';retry.textContent=uiText('重试');retry.onclick=()=>void loadClaudeCommands(true);menu.append(retry)}
+        note.textContent=data?.state==='loading'?uiText(selectedThread.provider==='gemini'?'正在读取本机 Gemini 指令…':'正在读取本机 Claude 指令…'):data?.error||uiText('当前机器尚未支持原生指令。');menu.append(note);
+        if(data?.state==='error'){const retry=document.createElement('button');retry.type='button';retry.textContent=uiText('重试');retry.onclick=()=>void loadNativeCommands(true);menu.append(retry)}
         return;
       }
     }
@@ -13375,14 +13384,14 @@ const uiText = initLanguage({
   function handleSlashSubmit(){
     const val=($('reply')?.value||'').trim();
     if(!val.startsWith('/'))return false;
-    if(isClaudeCommandThread()){
+    if(isNativeCommandThread()){
       const parsed=/^\/([A-Za-z][A-Za-z0-9_.:-]*)(?:\s+([\s\S]*))?$/.exec(val);
       if(!parsed){if(val==='/'){updateSlashMenu();return true}return false}
-      const data=currentClaudeCommands();
-      if(data?.state!=='ready'){void loadClaudeCommands();composeError(data?.error||uiText('正在读取原生指令，请稍后发送。'));return true}
+      const data=currentNativeCommands();
+      if(data?.state!=='ready'){void loadNativeCommands();composeError(data?.error||uiText('正在读取原生指令，请稍后发送。'));return true}
       const item=data.commands.find(row=>row.name===parsed[1]||(row.aliases||[]).includes(parsed[1]));
-      if(!item){composeError(uiText('当前 Claude 不支持 /')+parsed[1]+uiText('。输入 / 查看可用指令，或在本机终端执行。'));return true}
-      if(item.disabled){composeError(item.reason);return true}
+      if(!item){composeError(uiText(selectedThread.provider==='gemini'?'当前 Gemini 不支持 /':'当前 Claude 不支持 /')+parsed[1]+uiText('。输入 / 查看可用指令，或在本机终端执行。'));return true}
+      if(item.disabled){composeError(uiText(item.reason));return true}
       hideSlashMenu();return false;
     }
     if(isCodexThread()){
@@ -14029,7 +14038,7 @@ const uiText = initLanguage({
     if(event.key==='ArrowDown'){event.preventDefault();slashIndex=(slashIndex+1)%slashItems.length;updateSlashMenu();$('slash-option-'+slashIndex)?.scrollIntoView({block:'nearest'})}
     else if(event.key==='ArrowUp'){event.preventDefault();slashIndex=(slashIndex-1+slashItems.length)%slashItems.length;updateSlashMenu();$('slash-option-'+slashIndex)?.scrollIntoView({block:'nearest'})}
     else if(event.key==='Escape'){event.preventDefault();hideSlashMenu()}
-    else if(!event.isComposing&&event.keyCode!==229&&!event.repeat&&(event.key==='Tab'||(event.key==='Enter'&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey&&(!isClaudeCommandThread()||enterSends())))){
+    else if(!event.isComposing&&event.keyCode!==229&&!event.repeat&&(event.key==='Tab'||(event.key==='Enter'&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey&&(!isNativeCommandThread()||enterSends())))){
       event.preventDefault();event.stopImmediatePropagation();
       const item=slashItems[slashIndex];
       const val=$('reply').value,token=val.split(/\s+/,1)[0],rest=val.slice(token.length).trim();

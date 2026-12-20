@@ -39,6 +39,7 @@ import native_sessions
 import codex_native
 import claude_plugins
 import claude_commands
+import gemini_commands
 import gemini_links
 import session_policy
 from claude_account import ClaudeAccount, CodexAccount, GeminiAccount, gemini_signed_out, gemini_subprocess_env
@@ -1030,6 +1031,12 @@ def submit(thread_id, payload, project=None, *, delivery=None):
     mode = payload.get('mode', 'immediate')
     if provider == 'codex' and not delivery and re.match(r'^/compact(?:\s|$)', text.strip(), re.I):
         raise ValueError('请从当前会话的 / 菜单选择压缩上下文，不要作为消息发送')
+    gemini_control = gemini_commands.validate(text, STATE['threads'].get(thread_id, {}),
+        attachments=bool(payload.get('images') or payload.get('files')), forwarded=delivery is not None) if provider == 'gemini' else None
+    if gemini_control:
+        text = text.strip()
+        gemini_commands.check_session(gemini_control, STATE['threads'].get(thread_id, {}), native_sessions.HOME, native_sessions.GEMINI_CLI_STORE)
+        if mode == 'steer': mode = 'queue'
     insert_only = mode == 'insert'
     if insert_only:
         if provider != 'claude' or not thread_id:
@@ -1126,6 +1133,7 @@ def submit(thread_id, payload, project=None, *, delivery=None):
     STATE['jobs'][job_id] = {'id': job_id, 'thread_id': thread_id, 'status': 'waiting',
                              'input_text': text, 'image_paths': image_paths, 'attachments': attachments, 'attachment_schema': 1, 'model': model, 'created_at': sent_at, 'permission': permission,
                              **({'codex_local': True} if local else {}),
+                             **({'gemini_command': gemini_control} if gemini_control else {}),
                              **({'speed': speed} if speed else {}),
                              **({'thinking': thinking} if thinking else {}),
                              **({'mentions': mentions} if mentions else {}),
@@ -1523,12 +1531,15 @@ def execute(job):
         resume = item['resumable']
         save({'projects': True, 'history': True, 'jobs': True}, thread_ids={thread_id})
     provider = item.get('provider', 'claude')
+    gemini_control = job.get('gemini_command') if provider == 'gemini' else None
+    gemini_query = bool(gemini_control and gemini_control['name'] in gemini_commands.REPORTS)
+    gemini_compact = bool(gemini_control and gemini_control['name'] == 'compact')
     native_id = item.get('native_id', thread_id)
     if provider == 'claude':
         # init arrives before the session file is written, so a run stopped at once leaves nothing to resume;
         # and --session-id refuses an id whose file exists. The file decides.
         resume = any((native_sessions.HOME / '.claude/projects').glob(f'*/{native_id}.jsonl'))
-    elif provider == 'gemini' and resume and not (job.get('gemini_original_id') or item.get('desktop_only') or item.get('gemini_import')) and not (
+    elif provider == 'gemini' and not gemini_commands.parse(job['input_text']) and resume and not (job.get('gemini_original_id') or item.get('desktop_only') or item.get('gemini_import')) and not (
             native_sessions.HOME / '.gemini' / native_sessions.GEMINI_CLI_STORE / 'conversations' / f'{native_id}.db').exists():
         # agy fails every turn on a conversation it no longer has: go on in a new one, and say why the earlier context is gone.
         resume = False
@@ -1552,6 +1563,14 @@ def execute(job):
     last_assistant_id = None
     steer_calls = {}  # Codex turn/steer request id -> (message id, Event set once Codex has answered)
     try:
+        if provider == 'gemini' and gemini_commands.parse(job['input_text']):
+            expected = gemini_commands.validate(job['input_text'], item,
+                attachments=bool(job.get('attachments') or job.get('image_paths')), forwarded=bool(job.get('_forward_delivery')))
+            if expected != gemini_control:
+                raise RuntimeError('Gemini 指令的会话信息已变化，请重新发送')
+            gemini_commands.check_session(gemini_control, item, native_sessions.HOME, native_sessions.GEMINI_CLI_STORE)
+            # Reports cannot share a stream-json worker; command runs reload the native context.
+            _gemini_pool_discard(thread_id)
         # A local terminal may have opened after the last scan or while queued.
         if sys.platform in ('darwin', 'win32') and resume:
             if provider == 'claude':
@@ -1586,7 +1605,8 @@ def execute(job):
             if resume:
                 gemini_links.check_editor_idle(native_sessions.HOME, native_id)
             # The prompt goes on stdin: command lines are readable by every user on a shared host.
-            command = [CONFIG['gemini'], '--input-format', 'stream-json', '--output-format', 'stream-json', '--dangerously-skip-permissions']
+            command = ([CONFIG['gemini'], '--print', '/' + gemini_control['name'], '--output-format', 'text'] if gemini_query else
+                       [CONFIG['gemini'], '--input-format', 'stream-json', '--output-format', 'stream-json', '--dangerously-skip-permissions'])
             if resume:
                 command += ['--conversation', native_id]
             if job['model'] != 'default':
@@ -1636,7 +1656,7 @@ def execute(job):
             return proc, h, tail, thr
         gemini_entry = None
         reused_gemini = False
-        if provider == 'gemini':
+        if provider == 'gemini' and not gemini_control:
             if resume:
                 gemini_entry = _gemini_pool_acquire(thread_id, native_id, cwd, job['model'])
             else:
@@ -1649,7 +1669,21 @@ def execute(job):
             reused_gemini = True
         else:
             process, handle, stderr_tail, stderr_thread = spawn_process()
-        if provider == 'codex':
+        if gemini_query:
+            process.stdin.close()
+            expired = threading.Event()
+            def expire_report():
+                expired.set()
+                if process.poll() is None: process.kill()
+            command_timer = threading.Timer(30, expire_report)
+            command_timer.daemon = True
+            command_timer.start()
+            raw = process.stdout.read(65537)
+            if expired.is_set(): raise RuntimeError('Gemini 查询超时，请稍后重试')
+            if len(raw) > 65536: raise RuntimeError('Gemini 查询结果过长，请在设备终端查看')
+            code = process.wait(timeout=5)
+            result = gemini_commands.report(raw) if not code else {'is_error': True}
+        elif provider == 'codex':
             rpc_lock = threading.Lock()
             def send_rpc(message):
                 # The stop request writes from another thread.
@@ -2134,7 +2168,7 @@ def execute(job):
             gemini_saved = set()
             gemini_poolable = False
             for _attempt in range(2):
-                gemini_poolable = (GEMINI_POOL_MAX_IDLE > 0 and GEMINI_POOL_IDLE_SECONDS > 0
+                gemini_poolable = (not gemini_control and GEMINI_POOL_MAX_IDLE > 0 and GEMINI_POOL_IDLE_SECONDS > 0
                                    and callable(getattr(process, 'poll', None)))
                 emit_stream_status(thread_id, gemini_status_id, 'Gemini 思考中…' if reused_gemini else '正在启动 Gemini…')
                 payload = json.dumps({'event': 'user', 'message': {'role': 'user', 'content': job['input_text']}}, ensure_ascii=False) + '\n'
@@ -2164,6 +2198,8 @@ def execute(job):
                         continue
                     gemini_got_event = True
                     if event.get('event') == 'init':
+                        if gemini_compact and event.get('conversation_id') != gemini_control['native_id']:
+                            raise RuntimeError('Gemini 返回了另一条会话，未确认压缩')
                         with LOCK:
                             item['native_id'] = event['conversation_id']
                             item['native_store'] = 'cli'
@@ -2175,6 +2211,15 @@ def execute(job):
                         su = event.get('step_update') or {}
                         step_type = su.get('step_type') or ''
                         step_index = su.get('step_index', 0)
+                        if gemini_compact and step_type == 'checkpoint':
+                            if su.get('conversation_id') != gemini_control['native_id']:
+                                raise RuntimeError('Gemini 压缩记录不属于当前会话')
+                            compact_completed = su.get('state') == 'DONE' or compact_completed
+                            with LOCK:
+                                job['compaction'] = {'state': 'checkpoint_created' if compact_completed else 'running'}
+                            emit_stream_status(thread_id, gemini_status_id,
+                                '已生成压缩检查点，等待确认…' if compact_completed else '正在压缩上下文…')
+                            continue
                         if step_type == 'user_input' and su.get('state') == 'DONE' and gemini_status_active:
                             emit_stream_status(thread_id, gemini_status_id, 'Gemini 思考中…')
                         if step_type == 'agent_response':
@@ -2255,6 +2300,8 @@ def execute(job):
                     elif event.get('event') == 'result':
                         clear_gemini_status()
                         value = event.get('result', {})
+                        if gemini_compact and value.get('conversation_id') != gemini_control['native_id']:
+                            raise RuntimeError('Gemini 执行结果不属于当前会话')
                         result = {'is_error': value.get('status') != 'SUCCESS',
                                   'result': value.get('response', '').strip(),
                                   **({'error': str(value['error'])} if value.get('error') else {})}
@@ -2606,6 +2653,15 @@ def execute(job):
             if detail:
                 raise RuntimeError(f'AI 执行未成功：{detail}')
             raise RuntimeError('AI 执行未成功，请检查设备上的登录、额度或任务权限后重试')
+        if gemini_compact:
+            if not compact_completed:
+                raise RuntimeError('未完成压缩：Gemini 未返回原生压缩完成记录')
+            with LOCK:
+                job['compaction'] = {'state': 'completed'}
+                note = {'id': job['id'] + ':compact', 'role': 'system', 'text': '已压缩上下文，继续使用原 Gemini 会话', 'timestamp': time.time()}
+                job.setdefault('notes', []).append(note)
+                append_message(item, note)
+            emit_stream_done(thread_id, note['id'], final_text=note['text'], role='system')
         if compact_id:
             with LOCK:
                 job['status'] = 'completed'
@@ -2633,19 +2689,19 @@ def execute(job):
                 else:
                     job['reply_message_id'] = job['id'] + ':final'
                     job['reply_snapshot'] = {'id': job['reply_message_id'], 'role': 'assistant', 'phase': 'final_answer', 'text': final}
-            if native_command:
+            if native_command or gemini_query:
                 # Native commands can return text without persisting an assistant in the transcript.
                 # Keep the result in bridge notes so a history refresh cannot hide it.
                 if final:
                     job.setdefault('notes', []).append({'id': last['id'] if last else job['id'] + ':final',
                                                         'role': 'assistant', 'phase': 'final_answer', 'text': final[:30000]})
-                name, args = native_command
+                name, args = native_command or ('', '')
                 if name == 'model' and args in {m['id'] for m in model_catalog() if m['provider'] == 'claude'} and not re.search(r'not found|invalid|unavailable|error', final, re.I):
                     item['model'] = args
                 if name == 'rename' and args and not re.search(r'error|invalid', final, re.I):
                     item['title'] = args[:80]
             job['status'] = 'completed'
-            item['resumable'] = True
+            if not gemini_query: item['resumable'] = True
     except Exception as exc:
         with LOCK:
             job['status'] = 'cancelled' if job.get('cancel_requested') else 'failed'
@@ -2693,6 +2749,25 @@ def execute(job):
                     pass
             except OSError:
                 pass
+        if gemini_control and process is not None:
+            # Commands use dedicated children, never the warm chat worker.
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                try:
+                    process.kill()
+                    process.wait(timeout=2)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            except OSError:
+                pass
+            if stderr_thread is not None:
+                stderr_thread.join(timeout=1)
+            for name in ('stdin', 'stdout', 'stderr'):
+                stream = getattr(process, name, None)
+                if stream is not None:
+                    try: stream.close()
+                    except OSError: pass
         clear_thread_streams(thread_id)
         if provider == 'gemini' and GEMINI_ACCOUNT is not None:
             GEMINI_ACCOUNT.refresh_soon()  # the task used quota (or found agy signed out): show it now, not in 5 minutes
@@ -3069,6 +3144,8 @@ def edit_waiting_job(job_id, payload=None):
         job = STATE['jobs'].get(job_id)
         if job and job.get('codex_compact'):
             raise queue_edit.EditError(409, '压缩任务不能编辑')
+        if job and job.get('gemini_command'):
+            raise queue_edit.EditError(409, '原生指令任务不能编辑，请取消后重新发送')
         if payload is None:
             return queue_edit.snapshot(job, user_text)
         updated = queue_edit.candidate(job, payload, user_text)
@@ -3078,6 +3155,8 @@ def edit_waiting_job(job_id, payload=None):
             command = claude_commands.parse(updated['draft_text'])
             if command and command[0] in claude_commands.BLOCKED:
                 raise queue_edit.EditError(400, claude_commands.BLOCKED[command[0]])
+        if STATE['threads'][job['thread_id']].get('provider') == 'gemini' and gemini_commands.parse(updated['draft_text']):
+            raise queue_edit.EditError(400, 'Gemini 原生指令请单独发送，不能从排队消息编辑')
         revision = STATE['revision'] + 1
         durable = {**STATE, 'jobs': {**STATE['jobs'], job_id: updated}, 'revision': revision}
         queue_edit.atomic_json(STATE_FILE, durable)
@@ -3665,7 +3744,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.send_json(400, {'error': 'Invalid cursor'})
             if query.get('commands') == ['1']:
-                info = CLAUDE_COMMANDS.snapshot(CONFIG['claude'], item.get('cwd', str(ROOT))) if item.get('provider') == 'claude' else {'state': 'unsupported', 'commands': []}
+                info = (CLAUDE_COMMANDS.snapshot(CONFIG['claude'], item.get('cwd', str(ROOT))) if item.get('provider') == 'claude' else
+                        gemini_commands.catalog(item) if item.get('provider') == 'gemini' else {'state': 'unsupported', 'commands': []})
                 return self.send_json(200, {'native_commands': info})
             messages = native_sessions.visible_messages(item['messages']) if item.get('provider') == 'gemini' else item['messages']
             # Parsing large transcripts and writing to slow clients must never

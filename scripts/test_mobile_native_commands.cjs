@@ -58,11 +58,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    if(width===390)await page.screenshot({path:'artifacts/native-commands/'+theme+'.png',animations:'disabled'});
   }
   await page.fill('#reply','/review focus on tests');await page.click('#send');await page.waitForFunction(()=>!document.querySelector('#reply').value);assert.equal(sent.at(-1).text,'/review focus on tests');
-  await page.evaluate(()=>claudeCommandCatalogs.clear());state='old';await page.fill('#reply','/');await page.waitForFunction(()=>document.querySelector('#slashMenu').textContent.includes('尚未支持'));
+  await page.evaluate(()=>nativeCommandCatalogs.clear());state='old';await page.fill('#reply','/');await page.waitForFunction(()=>document.querySelector('#slashMenu').textContent.includes('尚未支持'));
   await page.fill('#reply','/compact');await page.click('#send');assert.match(await page.locator('#composeError').innerText(),/尚未支持/);assert.equal(sent.length,2);
-  await page.evaluate(()=>claudeCommandCatalogs.clear());state='offline';await page.fill('#reply','/');await page.waitForFunction(()=>document.querySelector('#slashMenu').textContent.includes('机器离线'));
+  await page.evaluate(()=>nativeCommandCatalogs.clear());state='offline';await page.fill('#reply','/');await page.waitForFunction(()=>document.querySelector('#slashMenu').textContent.includes('机器离线'));
   state='normal';await page.locator('#slashMenu button').click();await page.waitForSelector('.slash-item');
-  await page.evaluate(()=>claudeCommandCatalogs.clear());state='delayed';await page.fill('#reply','/');while(!delay)await page.waitForTimeout(10);
+  await page.evaluate(()=>nativeCommandCatalogs.clear());state='delayed';await page.fill('#reply','/');while(!delay)await page.waitForTimeout(10);
   await page.evaluate(id=>openThread(projects[0],projects[0].threads.find(t=>t.id===id)),other);release();await page.waitForTimeout(100);assert(await page.locator('#slashMenu').isHidden());assert.equal(await page.inputValue('#reply'),'');
   await page.evaluate(()=>{selectedThread.provider='codex';updateSlashMenu()});await page.fill('#reply','/');assert.match(await page.locator('#slashMenu').innerText(),/goal/);assert.match(await page.locator('#slashMenu').innerText(),/当前设备桥接尚未支持压缩/);
   assert.doesNotMatch(await page.locator('#slashMenu').innerText(),/custom:review/);
