@@ -53,6 +53,18 @@ def main():
     assert json.loads(state_path.read_text(encoding='utf-8'))['threads'][tid]['title'] == '冒烟中文重命名'
     assert call(a, '/api/codex/threads/' + tid + '/rename?machine=a', {'title': old_title})[0] == 200
     evidence.append('gateway → real API → real bridge rename persisted and restored')
+    assert thread['can_delete'] is True
+    assert call(a, '/api/codex/threads/'+tid+'/delete?machine=a', {})[0] == 409
+    project = next(p for p in listing['projects'] if thread in p['threads'])
+    code, draft = call(a, '/api/codex/projects/'+project['id']+'/threads?machine=a', {'title':'临时验收会话'})
+    assert code == 201
+    ident = draft['thread_id']
+    path = '/api/codex/threads/'+ident
+    assert call(a, path+'/delete?machine=a', {}) == (200, {'deleted':True, 'thread_id':ident})
+    assert call(a, path+'?machine=a')[0] == 404
+    saved = json.loads(state_path.read_text(encoding='utf-8'))
+    assert ident not in saved['threads'] and tid in saved['threads']
+    evidence.append('single-session deletion persisted, queued session protected')
     texts = []
     for machine in ('a', 'b'):
         query = urllib.parse.urlencode({'machine': machine, 'path': '中文 notes.md'})

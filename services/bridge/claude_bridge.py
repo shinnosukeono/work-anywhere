@@ -664,7 +664,7 @@ def snapshot(*, tasks=False):
         thread = {k: item[k] for k in ('id', 'title', 'updated_at', 'model')}
         thread['session_origin'] = ((item.get('gemini_origin') or item.get('session_origin') or 'unknown')
                                     if item.get('imported') else 'cli')
-        thread.update(can_rename=True, can_cancel_queued=True, can_edit_queued=True)
+        thread.update(can_rename=True, can_delete=True, can_cancel_queued=True, can_edit_queued=True)
         thread.update(interrupt_status(item['id'], jobs))
         last_message = max(item.get('last_message_at', 0), item.get('native_last_message_at', 0))
         if last_message:
@@ -769,7 +769,7 @@ def refresh_native():
             key = session_policy.identity_key(source)
             item = by_native.get(key)
             if item is None:
-                item = {**source, 'id': session_policy.catalog_id(STATE['threads'], source), 'messages': [], 'imported': True}
+                item = {**source, 'id': session_policy.catalog_id(STATE['threads'], source, reserved=STATE.get('deleted_sessions', {})), 'messages': [], 'imported': True}
                 STATE['threads'][item['id']] = item
                 by_native[key] = item
                 changed_threads.add(item['id'])
@@ -3124,6 +3124,33 @@ def codex_name_worker():
         CODEX_NAME_WAKE.wait(60 if retry else None)
 
 
+def delete_thread(thread_id):
+    global _SOURCE_MIGRATION_PENDING
+    with LOCK:
+        item = STATE['threads'][thread_id]
+        if item.get('provider', 'claude') not in ENABLED:
+            raise KeyError(thread_id)
+        busy = thread_id in _CODEX_FORKS or any(
+            job_id in RUNNING and job.get('thread_id') == thread_id for job_id, job in STATE['jobs'].items())
+        if item.get('provider') == 'codex':
+            native_id = codex_session_id(item)
+            if native_id and native_sessions.codex_thread_open(native_id):
+                busy = True
+        if _SOURCE_MIGRATION_PENDING:
+            queue_recovery.backup_file(STATE_FILE)
+        result = session_policy.delete_session(STATE, thread_id, busy=busy,
+            persist=lambda value: queue_recovery.atomic_json(STATE_FILE, value))
+        _SOURCE_MIGRATION_PENDING = False
+        LOCK.notify_all()
+    clear_thread_streams(thread_id)
+    publish_changes({'projects': True, 'jobs': True}, thread_ids={thread_id})
+    if item.get('provider') == 'gemini':
+        _gemini_pool_discard(thread_id)
+    if item.get('native_path'):
+        native_sessions.forget(item['native_path'])
+    return result
+
+
 def rename_thread(thread_id, title):
     """Save the display name immediately, even while native Codex is unavailable."""
     if not isinstance(title, str) or not title.strip() or len(title) > 200 or re.search(r'[\x00-\x1f\x7f]', title):
@@ -3921,6 +3948,8 @@ class Handler(BaseHTTPRequestHandler):
         if goal_control.handle(self, urlsplit(self.path).path, goal_controller, post=True):
             return
         if queue_edit.handle(self, urlsplit(self.path).path, edit_waiting_job, post=True):
+            return
+        if session_policy.handle_delete(self, delete_thread):
             return
         fork = re.fullmatch(r'/threads/([0-9a-f-]{36})/fork', self.path)
         rename = re.fullmatch(r'/threads/([0-9a-f-]{36})/rename', self.path)

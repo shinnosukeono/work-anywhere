@@ -1525,10 +1525,20 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             m_chk, _, m_err = self.machine_target()
             if m_err:
                 return self.send_json(*m_err)
-            denied = self._check_shared_thread(m_chk, delete_match.group(1))
+            tid = delete_match[1]
+            denied = self._check_shared_thread(m_chk, tid)
             if denied:
                 return self.send_json(*denied)
-            code, data = self.bridge_request('/threads/' + delete_match.group(1) + '/delete', {})
+            if not m_chk.get('shared_share') and tid in self.team_store.host_hidden_thread_ids(self.workspace()[0], m_chk['id']):
+                return self.send_json(403, {'error': '无权删除此会话'})
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 1 <= length <= 4096 or json.loads(self.rfile.read(length)) != {}:
+                    raise ValueError
+            except ValueError:
+                return self.send_json(400, {'error': '无效的删除请求'})
+            code, data = bridge_request('/threads/' + tid + '/delete', {},
+                                        base=m_chk['base'], token_file=m_chk['token_file'])
             if m_chk.get("shared_share") and code == 200:
                 self.team_store.forget_thread(delete_match.group(1), self.workspace()[0])
             return self.send_json(code, data)

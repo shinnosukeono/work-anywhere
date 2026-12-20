@@ -36,6 +36,8 @@ class FakeBridge(BaseHTTPRequestHandler):
         FakeBridge.seen.append((self.path, self.headers.get("X-Voiceide-Bridge-Token"), body))
         if self.path.endswith("/fork"):
             reply = {"thread_id": "11111111-2222-4333-8444-555555555555", "title": body["title"]}
+        elif self.path.endswith("/delete"):
+            reply = {"deleted": True, "thread_id": THREAD}
         elif self.path.endswith("/rename"):
             reply = {"ok": True, "title": body["title"]}
         else:
@@ -113,6 +115,20 @@ class ThreadAndQueueActionTests(unittest.TestCase):
             if user: self.assertEqual(data['native_commands']['commands'][0]['name'], 'compact')
             conn.close()
         self.assertEqual(FakeBridge.seen, [(f'/threads/{THREAD}?limit=1&commands=1', 'secret', None)])
+
+    def test_delete_targets_selected_machine_and_rejects_hidden_guest_threads(self):
+        path = f"/api/codex/threads/{THREAD}/delete?machine=218"
+        for payload in ('{', 'null', '[]', {'all': True}):
+            self.assertEqual(self.post(path, payload, user='gina')[0], 400)
+        store = app.Handler.team_store
+        share = store.upsert_share('gina', '218', 'bob', ['gemini'])
+        store.record_thread(THREAD, share)
+        self.addCleanup(store.forget_thread, THREAD, 'bob')
+        self.assertEqual(self.post(path, {}, user='gina')[0], 403)
+        self.assertEqual(FakeBridge.seen, [])
+        store.forget_thread(THREAD, 'bob')
+        self.assertEqual(self.post(path, {}, user='gina'), (200, {'deleted': True, 'thread_id': THREAD}))
+        self.assertEqual(FakeBridge.seen, [(f'/threads/{THREAD}/delete', 'secret', {})])
 
     def test_rename_and_fork_go_to_the_bridge_with_the_trimmed_title(self):
         self.assertEqual(self.post(f"/api/codex/threads/{THREAD}/rename", {"title": "  首页布局  "}),

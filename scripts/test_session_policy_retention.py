@@ -45,6 +45,23 @@ class RetentionTests(unittest.TestCase):
         session_policy.select_native(state, [hidden])
         self.assertEqual(state, before)
 
+    def test_deleted_web_id_stays_reserved_without_hiding_other_sources(self):
+        item = {'id': 'old', 'native_id': 'n', 'provider': 'gemini', 'account_id': 'a',
+                'machine_id': 'm', 'native_store': 'cli'}
+        for field, value in (('account_id', 'b'), ('machine_id', 'other'), ('provider', 'claude'),
+                             ('native_store', 'desktop')):
+            with self.subTest(field=field):
+                other = dict(item, **{field: value})
+                state = {'threads': {'old': item}, 'jobs': {}, 'excluded_threads': {'old': other}}
+                session_policy.delete_session(state, 'old', persist=lambda data: None)
+                found, changed = session_policy.select_native(state, [dict(item, id='n'), other])
+                self.assertEqual(found, [other])
+                self.assertEqual(changed, set())
+                self.assertEqual(state['threads'], {})
+                self.assertEqual(state['excluded_threads'], {'old': other})
+                new_id = session_policy.catalog_id({}, other, reserved=state['deleted_sessions'])
+                self.assertNotEqual(new_id, 'old')
+
     def test_source_identity_never_matches_other_account_machine_or_provider(self):
         base = {'id': 'alias', 'native_id': 'n', 'provider': 'codex', 'account_id': 'a', 'machine_id': 'm'}
         for field, value in (('account_id', 'b'), ('machine_id', 'other'), ('provider', 'claude')):

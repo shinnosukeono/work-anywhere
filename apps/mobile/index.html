@@ -173,13 +173,26 @@
     .project .thread-item{width:calc(100% - 20px);margin-left:20px}
     .projects .thread-item .thread{width:100%;margin:0;touch-action:pan-y}
     .projects .thread-item.swiping{overflow-x:clip}
-    .projects .thread-item.swiping>.thread{position:relative;transition:transform .18s cubic-bezier(.2,.8,.2,1),background .15s}
-    .thread-swipe{position:absolute;top:0;bottom:0;right:0;width:88px;padding:0 6px;border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600;white-space:nowrap;transform:translateX(calc(88px - var(--swipe,0px)));transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+    .projects .thread-item.swiping>.thread{max-width:calc(100% - var(--swipe,0px))}
+    .projects .thread-item.swiping :is(.thread-meta,.thread-time){display:none}
+    .thread-swipe-actions{position:absolute;inset:0 0 0 auto;display:flex;gap:4px;transform:translateX(calc(100% - var(--swipe,0px)));transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+    .thread-swipe,.thread-swipe-delete{width:88px;padding:0 6px;border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600;white-space:nowrap}
+    .thread-swipe-delete{width:72px;background:var(--delete-fill);color:white}
+    @media(prefers-reduced-motion:reduce){.thread-swipe-actions,.projects .thread-item.swiping>.thread{transition:none}}
     .thread-pin-badge{display:inline-flex;align-items:center;color:var(--accent);flex:none}
     .thread-pin-badge svg{width:12px;height:12px}
     .thread.active .thread-pin-badge{color:inherit}
-    .thread-pin-btn{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);border:0;border-radius:999px;background:var(--surface-strong);color:var(--ink-2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}
-    .thread-pin-btn svg{width:13px;height:13px}
+    .thread-pin-btn,.thread-delete-btn{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);border:0;border-radius:999px;background:var(--surface-strong);color:var(--ink-2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}
+    .thread-pin-btn svg,.thread-delete-btn svg{width:14px;height:14px}
+    .thread-delete-btn:focus-visible{right:40px;top:50%;transform:translateY(-50%);width:28px;height:28px;clip-path:none;color:var(--delete-ink)}
+    .thread-item:has(.thread-delete-btn:focus-visible) .thread{padding-right:74px}
+    .thread-item:has(.thread-delete-btn:focus-visible) :is(.thread-time,.thread-pin-badge){display:none}
+    @media(hover:hover){
+      .projects .thread-item:not(.swiping):hover .thread-delete-btn{right:40px;top:50%;transform:translateY(-50%);width:28px;height:28px;clip-path:none}
+      .projects .thread-item:hover:has(.thread-delete-btn) .thread{padding-right:74px}
+      .thread-delete-btn:hover{background:var(--delete-fill);color:white}
+    }
+    .projects .thread-item.swiping :is(.thread-pin-btn,.thread-delete-btn){visibility:hidden}
     .thread-pin-btn[aria-pressed="true"]{color:var(--accent)}
     .thread-pin-btn:focus-visible{right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;clip-path:none}
     .projects .thread-item:has(.thread-pin-btn:focus-visible) .thread-time,.projects .thread-item:has(.thread-pin-btn:focus-visible) .thread-pin-badge{display:none}
@@ -1116,7 +1129,14 @@ html[data-theme="orange"]{--user-bubble:#433832;--on-user-bubble:#fff5e8;--user-
 #deleteConfirmDialog .dialog-actions{display:flex;justify-content:flex-end;align-items:center;gap:20px}
 #deleteConfirmDialog .dialog-actions button{width:auto;margin:0;font-size:13px}
 #deleteConfirmDialog .dialog-actions .secondary{padding-left:0;padding-right:0;border:0;background:transparent}
-#deleteConfirm{background:#c5221f;color:#fff;border-color:transparent}
+html{--delete-fill:#b3261e;--delete-ink:var(--delete-fill)}
+html[data-theme="gemini-dark"]{--delete-ink:#ffb4ab}
+#threadMenuDelete,#deleteError{color:var(--delete-ink)}
+#deleteContext{font-size:13px;color:var(--muted);overflow-wrap:anywhere;margin:4px 0 12px}
+#deleteError{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+#deleteError:empty{display:none}
+#deleteConfirmDialog .dialog-actions button{min-height:44px}
+#deleteConfirm{background:var(--delete-fill);color:#fff;border-color:transparent}
 #deleteConfirm:hover{background:#a50e0e}
 :where(html:not(.cli-mode),html.desktop-multi,body.can-hover) .chat-title-line .delete-thread:hover{color:#c5221f}
 #forkConfirmDescription{font-size:15px;line-height:1.55;color:var(--ink-2);overflow-wrap:anywhere}
@@ -2688,7 +2708,7 @@ SOFTWARE.
 <dialog id="queueEditDialog" aria-labelledby="queueEditTitle"><h2 id="queueEditTitle">编辑排队消息</h2><p id="queueEditTarget"></p><label class="field" for="queueEditText">消息正文</label><textarea id="queueEditText" rows="7" autocomplete="off"></textarea><p id="queueEditError" role="alert"></p><pre id="queueEditLatest" class="hidden" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto"></pre><div class="dialog-actions"><button id="queueEditReload" class="secondary hidden" type="button">核对最新版本</button><button id="queueEditCancel" class="secondary" type="button">取消</button><button id="queueEditSave" class="primary" type="button">保存修改</button></div></dialog>
 <dialog id="renameDialog" tabindex="-1" aria-labelledby="renameTitle"><h2 id="renameTitle">重命名会话</h2><label class="field" for="renameInput">会话名称</label><input id="renameInput" type="text" maxlength="200" required autocomplete="off"><p id="renameError" role="alert"></p><div class="dialog-actions"><button id="renameCancel" class="secondary" type="button">取消</button><button id="renameSave" class="primary" type="button">保存名称</button></div></dialog>
 <dialog id="forkConfirmDialog" tabindex="-1" aria-labelledby="forkConfirmTitle" aria-describedby="forkConfirmDescription"><h2 id="forkConfirmTitle">分叉会话？</h2><p id="forkConfirmDescription"></p><label class="field" for="forkTitleInput">新会话名称</label><input id="forkTitleInput" type="text" maxlength="200" required autocomplete="off"><div class="dialog-actions"><button id="forkCancel" class="secondary" type="button">取消</button><button id="forkConfirm" class="primary" type="button">确认分叉</button></div></dialog>
-<dialog id="deleteConfirmDialog" tabindex="-1" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmDescription"><h2 id="deleteConfirmTitle">删除会话？</h2><p id="deleteConfirmDescription"></p><div class="dialog-actions"><button id="deleteCancel" class="secondary" type="button">取消</button><button id="deleteConfirm" class="primary" type="button">确认删除</button></div></dialog>
+<dialog id="deleteConfirmDialog" tabindex="-1" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteContext deleteConfirmDescription deleteError"><h2 id="deleteConfirmTitle">删除会话？</h2><p id="deleteContext"></p><p id="deleteConfirmDescription"></p><p id="deleteError" role="alert"></p><div class="dialog-actions"><button id="deleteCancel" class="secondary" type="button">取消</button><button id="deleteConfirm" class="primary" type="button">确认删除</button></div></dialog>
 <aside id="filePreviewPane" aria-label="文件预览" hidden></aside><div id="filePreviewResizer" role="separator" aria-label="调整文件预览宽度" aria-orientation="vertical" tabindex="0" hidden></div>
 <dialog id="filePreviewDialog" aria-labelledby="filePreviewTitle"><section id="filePreviewContent"><header class="file-preview-header"><strong id="filePreviewTitle">文件预览</strong><button type="button" id="filePreviewDownload"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><span>下载原文件</span></button><button type="button" id="filePreviewClose" aria-label="关闭文件预览">✕</button></header><div id="filePreviewSource"></div><nav class="file-preview-toolbar" aria-label="文件预览操作"><button type="button" id="filePreviewMode" hidden>查看源码</button><span id="fileImageZoom" role="group" aria-label="图片缩放" hidden><button type="button" id="fileImageZoomOut" aria-label="缩小图片">−</button><output id="fileImageZoomValue" aria-live="polite"></output><button type="button" id="fileImageZoomIn" aria-label="放大图片">＋</button><button type="button" id="fileImageFit">适应窗口</button></span><button type="button" id="filePreviewRefresh">刷新</button><button type="button" id="filePreviewExpand">全屏预览</button></nav><p id="filePreviewFeedback" role="status" aria-live="polite"></p><p id="filePreviewLayoutHint" hidden>聊天空间较窄，可收起列表或全屏预览；原聊天窗格保持不变。</p><div id="filePreviewBody" class="markdown"></div></section></dialog>
 <dialog id="forwardDialog" tabindex="-1" aria-labelledby="forwardTitle"><div class="settings-head"><h2 id="forwardTitle">转发给其他用户</h2><button id="forwardClose" type="button" aria-label="关闭转发"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="forwardContent"><label class="field" for="forwardTo">接收用户</label><select id="forwardTo"></select><p id="forwardHistoryNote" class="goal-cap-note" role="status"></p><label class="field" for="forwardNote">附言（可选）</label><input id="forwardNote" type="text" maxlength="500" placeholder="可以补充一句说明…" autocomplete="off"><label class="field" for="forwardPreview">转发内容</label><textarea id="forwardPreview" rows="5" readonly aria-label="源消息只读预览"></textarea><p id="forwardPrepareStatus" class="goal-cap-note" role="status"></p><div id="forwardPackage" aria-label="转发附件清单"></div><button id="forwardPrepare" class="secondary" type="button">重新准备附件</button><div id="forwardError" class="compose-error" role="alert"></div></div><div class="dialog-actions"><button id="forwardCancel" class="secondary" type="button">取消</button><button id="forwardSend" class="primary" type="button">确认转发</button></div></dialog>
@@ -3266,7 +3286,16 @@ const uiText = initLanguage({
   "分叉会话？": ["Fork session?","分岐しますか？"],
   "新会话名称": ["New session name","新しいセッション名"],
   "确认分叉": ["Fork","分岐する"],
-  "删除会话？": ["Delete session?","削除しますか？"],
+  "删除会话？": ["Delete session?","セッションを削除しますか？"],
+  "将从 Work Anywhere 删除「{title}」。CLI 原始记录和项目文件会保留。": ["Delete “{title}” from Work Anywhere? The original CLI history and project files will be kept.","「{title}」を Work Anywhere から削除します。CLI の履歴とプロジェクトファイルは残ります。"],
+  "请等会话空闲并清空排队任务后再删除": ["Wait for the session to finish and the queue to clear before deleting it.","処理とキュー内のタスクがすべて終了してから削除してください。"],
+  "请先核对这条会话的保留队列": ["Review the saved queue for this session first.","先にこのセッションの保留キューを確認してください。"],
+  "请先处理这条会话的草稿或待发送消息": ["Finish or clear the draft or pending message in this session first.","先にこのセッションの下書きや送信待ちのメッセージを処理してください。"],
+  "会话已变化，请刷新后重试": ["The session has changed. Refresh and try again.","セッションが変更されました。更新してからやり直してください。"],
+  "删除结果未确认，请刷新后核对": ["Deletion could not be confirmed. Refresh to check the session.","削除を確認できませんでした。更新してご確認ください。"],
+  "无法保存删除结果，请稍后重试": ["Could not save the deletion. Try again later.","削除を保存できませんでした。しばらくしてからやり直してください。"],
+  "会话不存在或已删除": ["Session not found or already deleted.","セッションが見つからないか、すでに削除されています。"],
+  "正在删除…": ["Deleting…","削除中…"],
   "确认删除": ["Delete","削除する"],
   "文件预览": ["File preview","ファイルのプレビュー"],
   "调整文件预览宽度": ["Resize preview","プレビューの幅を変更"],
@@ -5141,6 +5170,7 @@ const uiText = initLanguage({
     if(oneMachineAtATime()&&mId!==currentMachine)return null;
     const req=api(historyPath(id,'?limit='+initialHistoryLimit),cliBridge()?{}:{machine:mId})
       .then(data=>{
+        if(prefetchCache.get(id)!==req)return null;
         if(owner!==accountPreferencesUser||epoch!==machineEpoch){
           // The initial list can arrive before the account. Discard the old
           // response and let the bounded queue fetch it under the confirmed user.
@@ -7793,7 +7823,16 @@ const uiText = initLanguage({
     pinBtn.title=pinned?uiText('取消置顶'):uiText('置顶会话');pinBtn.setAttribute('aria-label',(pinned?uiText('取消置顶 '):uiText('置顶会话 '))+thread.title);
     pinBtn.innerHTML=pinned?pinIconSvg:pinOutlineSvg;
     pinBtn.onclick=event=>{event.preventDefault();event.stopPropagation();if(key)void setPinned(key,!pinnedThreads.has(key))};
-    row.append(button,pinBtn);return row;
+    row.append(button,pinBtn);
+    if(thread.can_delete===true){
+      const remove=document.createElement('button');
+      remove.type='button';remove.className='thread-delete-btn';remove.title=uiText('删除会话');
+      remove.setAttribute('aria-label',remove.title+' · '+thread.title);
+      remove.append($('deleteThread').querySelector('svg').cloneNode(true));
+      remove.onclick=()=>requestThreadDelete(button);
+      row.append(remove);
+    }
+    return row;
   }
   function populateProjectGroup(group,project){
     if(group._populated)return;group._populated=true;
@@ -8083,6 +8122,9 @@ const uiText = initLanguage({
         const found=findThread(btn.dataset.threadId,btn.dataset.sourceMachine);if(found)void openSplitThread(found.project,found.thread);
       }});
     }
+    if(btn.parentElement.querySelector('.thread-delete-btn')){
+      actions.push({id:'threadMenuDelete',label:uiText('删除会话'),run:()=>requestThreadDelete(btn)});
+    }
     openSidebarMenu(btn,uiText('会话操作'),actions,{event});
   }
   function closeProjectMenu(restoreFocus){
@@ -8108,8 +8150,9 @@ const uiText = initLanguage({
   });
   window.addEventListener('blur',()=>closeProjectMenu(false));
   window.addEventListener('resize',()=>closeProjectMenu(false));
-  // Phones: slide a project row left to uncover 归档, or a thread row left to uncover 置顶. Only touch counts; vertical moves stay the browser's scroll.
-  const swipeWidth=88;let swipe=null,swipeOpen=null,swipeEndedAt=0;
+  // Sliding reveals actions only. Deletion always goes through the same confirmation as the context menu.
+  let swipe=null,swipeOpen=null,swipeEndedAt=0;
+  const swipeWidth=head=>head.classList.contains('thread-item')&&head.querySelector('.thread-delete-btn')?164:88;
   function swipeTo(target,offset,animate){
     const isThread=target.classList.contains('thread-item');
     const container=isThread?target:target.parentElement;
@@ -8121,17 +8164,27 @@ const uiText = initLanguage({
         const key=target.dataset.pinKey,pin=!pinnedThreads.has(key);
         button.className='thread-swipe';button.textContent=pin?uiText('置顶'):uiText('取消置顶');
         button.onclick=event=>{event.preventDefault();event.stopPropagation();swipeEndedAt=0;closeSwipe();if(key)void setPinned(key,pin)};
-        target.append(button);
+        const actions=document.createElement('div');actions.className='thread-swipe-actions';actions.append(button);
+        if(target.querySelector('.thread-delete-btn')){
+          const remove=document.createElement('button');remove.type='button';remove.tabIndex=-1;
+          remove.className='thread-swipe-delete';remove.textContent=uiText('删除');
+          remove.onclick=event=>{
+            event.stopPropagation();swipeEndedAt=0;closeSwipe();requestThreadDelete(mover);
+          };
+          actions.append(remove);
+        }
+        target.append(actions);
       }else{
         const key=container.dataset.archiveKey||archiveKey(container.dataset.projectId),archive=!archivedProjects.has(key);
         button.className='project-swipe';button.textContent=archive?uiText('归档'):uiText('取消归档');
         button.onclick=event=>{event.preventDefault();swipeEndedAt=0;closeSwipe();void setArchived(key,archive)};target.append(button);
       }
     }
-    if(mover){mover.style.transition=animate?'':'none';mover.style.transform=offset?'translateX(-'+offset+'px)':''}
+    if(!isThread){mover.style.transition=animate?'':'none';mover.style.transform=offset?'translateX(-'+offset+'px)':''}
     if(isThread){
-      const btn=target.querySelector('.thread-swipe');
-      if(btn){btn.style.transition=animate?'':'none';btn.style.setProperty('--swipe',offset+'px')}
+      const actions=target.querySelector('.thread-swipe-actions');
+      actions.style.transition=animate?'':'none';
+      target.style.setProperty('--swipe',offset+'px');
     }
   }
   function closeSwipe(target=swipeOpen){
@@ -8139,12 +8192,13 @@ const uiText = initLanguage({
     const isThread=target.classList.contains('thread-item');
     const container=isThread?target:target.parentElement;
     const mover=isThread?target.querySelector('.thread'):target;
-    setTimeout(()=>{if(target!==swipeOpen&&!mover?.style.transform&&swipe?.head!==target){container.classList.remove('swiping');target.querySelector(isThread?'.thread-swipe':'.project-swipe')?.remove()}},200);
+    setTimeout(()=>{if(target!==swipeOpen&&!mover?.style.transform&&swipe?.head!==target){container.classList.remove('swiping');target.querySelector(isThread?'.thread-swipe-actions':'.project-swipe')?.remove()}},200);
   }
   $('projects').addEventListener('pointerdown',event=>{
-    if(event.pointerType!=='touch'||event.target.closest('.project-swipe,.thread-swipe,.thread-pin-btn'))return;
+    if(event.pointerType!=='touch'||event.target.closest('.project-swipe,.thread-swipe-actions,.thread-pin-btn,.thread-delete-btn'))return;
     const head=event.target.closest('details.project>summary')||event.target.closest('.thread-item');
-    swipe=head?{head,x:event.clientX,y:event.clientY,id:event.pointerId,base:head===swipeOpen?swipeWidth:0,offset:0,active:false}:null;
+    const width=head&&swipeWidth(head);
+    swipe=head?{head,x:event.clientX,y:event.clientY,id:event.pointerId,width,base:head===swipeOpen?width:0,offset:0,active:false}:null;
   });
   $('projects').addEventListener('pointermove',event=>{
     if(!swipe||event.pointerId!==swipe.id)return;
@@ -8153,24 +8207,24 @@ const uiText = initLanguage({
       if(Math.abs(dx)<=10||Math.abs(dx)<=Math.abs(dy)){if(Math.abs(dy)>10)swipe=null;return}
       swipe.active=true;
     }
-    swipe.offset=Math.min(swipeWidth,Math.max(0,swipe.base-dx));swipeTo(swipe.head,swipe.offset,false);
+    swipe.offset=Math.min(swipe.width,Math.max(0,swipe.base-dx));swipeTo(swipe.head,swipe.offset,false);
   });
   for(const type of ['pointerup','pointercancel'])$('projects').addEventListener(type,event=>{
     if(!swipe||event.pointerId!==swipe.id)return;
-    const {head,active,offset}=swipe;swipe=null;if(!active)return;
+    const {head,active,offset,width}=swipe;swipe=null;if(!active)return;
     swipeEndedAt=Date.now();
-    if(type==='pointerup'&&offset>swipeWidth/2){if(swipeOpen&&swipeOpen!==head)closeSwipe();swipeTo(head,swipeWidth,true);swipeOpen=head}else closeSwipe(head);
+    if(type==='pointerup'&&offset>Math.min(56,width/2)){if(swipeOpen&&swipeOpen!==head)closeSwipe();swipeTo(head,width,true);swipeOpen=head}else closeSwipe(head);
   });
   // A slide is not a tap, and a tap on the open row only closes it.
   $('projects').addEventListener('click',event=>{
     const target=event.target.closest('details.project>summary')||event.target.closest('.thread-item');
-    if(!target||event.target.closest('.project-swipe,.thread-swipe,.thread-pin-btn'))return;
+    if(!target||event.target.closest('.project-swipe,.thread-swipe-actions,.thread-pin-btn,.thread-delete-btn'))return;
     if(target===swipeOpen){event.preventDefault();event.stopPropagation();closeSwipe()}else if(Date.now()-swipeEndedAt<400){event.preventDefault();event.stopPropagation()}
   },true);
   $('projects').addEventListener('scroll',()=>{closeProjectMenu(false);closeSwipe()},{passive:true});
   document.addEventListener('pointerdown',event=>{
     if(projectMenuAnchor&&!event.target.closest('#projectMenu')&&event.target.closest('.project-options')!==projectMenuAnchor)closeProjectMenu(false);
-    if(swipeOpen&&!event.target.closest('.project-swipe,.thread-swipe')&&event.target.closest('summary,.thread-item')!==swipeOpen)closeSwipe();
+    if(swipeOpen&&!event.target.closest('.project-swipe,.thread-swipe-actions')&&event.target.closest('summary,.thread-item')!==swipeOpen)closeSwipe();
   });
   $('sessionSearch').addEventListener('keydown',event=>{if(event.key==='Escape'&&$('sessionSearch').value){event.preventDefault();$('sessionSearch').value='';renderSidebar()}});
   function renderUsage(payload,provider=selectedThread?.provider||(workspaceProvider==='multi'?activeProvider:workspaceProvider)){
@@ -8679,7 +8733,7 @@ const uiText = initLanguage({
         updateActivity(next);
         // The set of archived groups is part of the fingerprint: another device can archive a group, and a task can empty one.
         const scopedNext=visibleProjects(next);
-        const fingerprint=JSON.stringify([[...selectedProviders].sort(),next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length,[...pinnedThreads],pinnedProjects]);
+        const fingerprint=JSON.stringify([[...selectedProviders].sort(),next.map(p=>[p.id,p.name,p.threads.map(t=>[t.id,t.title,t.can_delete,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),completionUnread[t.id],t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>p.id).sort(),next.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),Object.keys(completionUnread).length,[...pinnedThreads],pinnedProjects]);
         changed=fingerprint!==projectFingerprint;projects=next;projectFingerprint=fingerprint;const machineName=connectionLabel(data.device);setConnection(machineName?machineName+uiText(' 已连接'):uiText('电脑已连接'),'online');
       }else{
         let anyOk=false,primaryData=null,lastErr=null;
@@ -8745,7 +8799,7 @@ const uiText = initLanguage({
         const fingerprint=JSON.stringify([
           activeMachineIds(),
           [...selectedProviders].sort(),
-          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
+          projects.map(p=>[p._machine||'',p.id,p.name,p.provider,p.threads.map(t=>[t.id,t.title,t.can_delete,t.status,t.external_active,t.runtime_phase,t.interrupt_control,t.can_stop_current,t.stop_reason,t.model,t.queued_count,lastMessageTime(t),isThreadUnread(t.id,t._machine),t.approvals_pending,t.approval_at,t.goal?.status,t.goal?.tokens_used,t.goal?.updated_at])]),
           splitProjects(cliMode()?folderProjects(scopedNext):scopedNext).archived.map(p=>projectArchiveKey(p)).sort(),
           projects.reduce((acc,p)=>acc+p.threads.filter(t=>isRunning(t)).length,0),
           [...pinnedThreads],pinnedProjects
@@ -9506,38 +9560,114 @@ const uiText = initLanguage({
     }finally{forkBusy=false;button.disabled=false;button.removeAttribute('aria-busy');refreshComposerMode()}
   };
   let deleteBusy=false,deleteSource=null;
-  $('deleteThread').onclick=()=>{
-    if(deleteBusy||!selectedThread)return;
-    deleteSource={id:selectedThread.id,machine:currentMachine,title:selectedThread.title||uiText('当前会话')};
-    $('deleteConfirmDescription').textContent=uiText.format('确定要删除「{title}」吗？删除后会从会话列表中移除。',{title:deleteSource.title});
-    $('deleteConfirmDialog').showModal();$('deleteConfirmDialog').focus({preventScroll:true});
-  };
-  $('deleteCancel').onclick=()=>{$('deleteConfirmDialog').close();deleteSource=null};
+  function matchesDeleteTarget(target,other){
+    return other?.id===target.id&&normalizeSourceMachine(other.machine)===target.source;
+  }
+  function deleteBlockReason(target){
+    const found=findThread(target.id,target.source),thread=found?.thread;
+    if(!thread||target.user!==accountPreferencesUser||target.epoch!==machineEpoch||
+       target.title!==thread.title||target.provider!==thread.provider||target.project!==found.project.id||
+       (target.cli&&thread.can_delete!==true))return uiText('会话已变化，请刷新后重试');
+    if(isRunning(thread)||thread.queued_count>0||thread.external_active||thread.local_open||thread.approvals_pending||
+       ['running','waiting'].includes(thread.runtime_phase))return uiText('请等会话空闲并清空排队任务后再删除');
+    const draft=uiText('请先处理这条会话的草稿或待发送消息');
+    if(closedThreadDrafts.get(target.user+'|'+target.machine+'|'+target.id))return draft;
+    if(matchesDeleteTarget(target,paneTargetFor('primary'))&&
+       (directBusy||$('reply').value||composerAttachments().length||$('confirmDialog').open))return draft;
+    for(const record of paneRecords.values()){
+      if(!matchesDeleteTarget(target,record.target))continue;
+      const state=record.client?.languageChangeState();
+      if(state?.sending||state?.draft)return draft;
+    }
+    return '';
+  }
+  function requestThreadDelete(button){
+    if(deleteBusy)return;
+    const found=button?findThread(button.dataset.threadId,button.dataset.sourceMachine):
+      selectedThread&&{thread:selectedThread,project:selectedProject};
+    if(!found||button&&found.thread.can_delete!==true)return;
+    const {project,thread}=found,source=sourceMachineId(project,thread);
+    const machine=thread._machine??project._machine??currentMachine;
+    deleteSource={id:thread.id,provider:thread.provider,project:project.id,title:thread.title,source,machine,
+      user:accountPreferencesUser,epoch:machineEpoch,cli:thread.can_delete===true,key:threadPinKey(thread,project)};
+    $('deleteContext').textContent=[knownSourceMachineLabel(source,thread._machineLabel)||source,project.name,
+      providerNames[thread.provider]].filter(Boolean).join(' · ');
+    $('deleteConfirmDescription').textContent=uiText.format(deleteSource.cli?
+      '将从 Work Anywhere 删除「{title}」。CLI 原始记录和项目文件会保留。':
+      '确定要删除「{title}」吗？删除后会从会话列表中移除。',{title:thread.title||uiText('当前会话')});
+    const reason=deleteBlockReason(deleteSource);
+    $('deleteError').textContent=reason;$('deleteConfirm').disabled=!!reason;
+    $('deleteConfirmDialog').showModal();$('deleteCancel').focus({preventScroll:true});
+  }
+  function forgetDeletedSession(target){
+    const {id,machine,key,user}=target;
+    if(user!==accountPreferencesUser)return;
+    // Invalidate reads started before the delete receipt, including cached lists for offline machines.
+    projectEditRevision++;
+    const entry=machinePayloads.get(machine);
+    for(const project of new Set([...projects,...(entry?.projects||[])])){
+      project.threads=project.threads.filter(t=>t.id!==id||sourceMachineId(project,t)!==target.source);
+    }
+    for(const project of entry?.data?.projects||[])project.threads=project.threads.filter(t=>t.id!==id);
+    if(cachedThreadEntry(id,machine))threadCache.delete(id);
+    if(machine===currentMachine){
+      prefetchCache.delete(id);prefetchQueue=prefetchQueue.filter(item=>item!==id);
+    }
+    const activity=activityStateFor(machine);
+    delete activity.seen[id];delete activity.unread[id];activity.runtime.delete(id);saveActivity(machine);
+    try{
+      const last=machineKey('workanywhere-swr-thread',machine),active=machineKey('working996-thread',machine);
+      if(paneSession.getItem(active)===id)paneSession.removeItem(active);
+      const snapshot=JSON.parse(localStorage.getItem(last)||'null');
+      if(snapshot?.id===id&&snapshot.cacheUser===user)localStorage.removeItem(last);
+      const cacheKey=machineKey('workanywhere-swr-projects',machine),data=JSON.parse(localStorage.getItem(cacheKey)||'null');
+      if(data){
+        for(const project of data.projects||[])project.threads=project.threads.filter(t=>t.id!==id);
+        data.pinned_threads=data.pinned_threads?.filter(item=>item!==key);
+        localStorage.setItem(cacheKey,JSON.stringify(data));
+      }
+    }catch{}
+    void threadDb().then(db=>{
+      if(!db)return;
+      const store=db.transaction('threads','readwrite').objectStore('threads'),request=store.get(id);
+      request.onsuccess=()=>{if(request.result?.cacheMachine===machine&&request.result.cacheUser===user)store.delete(id)};
+    }).catch(()=>{});
+    if(matchesDeleteTarget(target,paneTargetFor('primary'))){
+      historyVersion++;historyCursor=null;leaveThread();selectedProject=null;
+      closedThreadDrafts.delete(user+'|'+machine+'|'+id);
+      $('reply').value='';resetChatPane();
+    }
+    for(const [pane,record] of [...paneRecords]){
+      if(pane!=='primary'&&matchesDeleteTarget(target,record.target))closePane(pane);
+    }
+    if(matchesDeleteTarget(target,splitThread))forgetSplitTarget();
+    if(pinnedThreads.has(key))void setPinned(key,false);
+    redrawArchive();syncSplitWithProjects();queueSync({projects:true});
+  }
+  $('deleteThread').onclick=()=>requestThreadDelete();
+  $('deleteConfirmDialog').oncancel=event=>{if(deleteBusy)event.preventDefault()};
+  $('deleteConfirmDialog').onclose=()=>{deleteSource=null};
+  $('deleteCancel').onclick=()=>$('deleteConfirmDialog').close();
   $('deleteConfirm').onclick=async()=>{
     const target=deleteSource;
-    if(!target||target.id!==selectedThread?.id||target.machine!==currentMachine){$('deleteConfirmDialog').close();deleteSource=null;return}
-    $('deleteConfirmDialog').close();deleteSource=null;
-    if(deleteBusy||!selectedThread)return;
-    const source=target.id,machine=target.machine,epoch=machineEpoch,button=$('deleteThread');
-    deleteBusy=true;button.disabled=true;button.setAttribute('aria-busy','true');composeError('');
+    if(!target||deleteBusy)return;
+    const reason=deleteBlockReason(target);
+    if(reason){$('deleteError').textContent=reason;$('deleteConfirm').disabled=true;return}
+    const button=$('deleteConfirm');
+    deleteBusy=true;button.disabled=true;$('deleteCancel').disabled=true;
+    button.textContent=uiText('正在删除…');$('deleteError').textContent='';
     try{
-      await api('/api/codex/threads/'+source+'/delete',{machine,method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-      if(epoch!==machineEpoch)return;
-      for(const project of projects)project.threads=project.threads.filter(t=>t.id!==source);
-      threadCache.delete(source);
-      void threadDb().then(db=>{if(!db)return;try{db.transaction('threads','readwrite').objectStore('threads').delete(source)}catch{}});
-      if(selectedThread?.id===source){
-        selectedThread=null;selectedProject=null;
-        $('shell').classList.remove('chat-open');
-        setThreadHeading(uiText('选择一条会话'));
-        $('threadProject').textContent=uiText('从左侧打开任务');
-        $('messages').replaceChildren();$('live').replaceChildren();
-        $('empty').classList.remove('hidden');$('composerWrap').classList.add('hidden');
-        leaveThread();renderActivity();updateJumpButton();
-      }
-      renderSidebar();queueSync({projects:true});
-    }catch(error){composeError(uiText('删除会话：')+error.message)}
-    finally{deleteBusy=false;button.disabled=false;button.removeAttribute('aria-busy')}
+      const result=await api('/api/codex/threads/'+target.id+'/delete',{machine:target.source,method:'POST',
+        headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout?.(20000)});
+      if(result.deleted!==true||result.thread_id!==target.id)throw Error(uiText('删除结果未确认，请刷新后核对'));
+    }catch(error){
+      $('deleteError').textContent=error.status?error.message:uiText('删除结果未确认，请刷新后核对');
+      return;
+    }finally{
+      deleteBusy=false;button.disabled=false;$('deleteCancel').disabled=false;button.textContent=uiText('确认删除');
+    }
+    $('deleteConfirmDialog').close();
+    if(paneHost)paneHost.deleted(target);else forgetDeletedSession(target);
   };
   $('activityClose').onclick=()=>$('activityDialog').close();
   const themeSettings=['gemini-light','gemini-dark','classic','orange'],themeColors={'gemini-light':'#eaf1fb','gemini-dark':'#0b0d14',classic:'#eaece3',orange:'#eeeae3'};
@@ -14497,6 +14627,7 @@ const uiText = initLanguage({
       id:record.id,target:()=>record.target,drafts:closedThreadDrafts,
       activate:()=>setActivePane(record.id),toggleSidebar,
       bindMenu:button=>bindSplitToggle(button,record.id,frame),
+      deleted:forgetDeletedSession,
       close:()=>closePane(record.id),swap:()=>swapPane(record.id),promote:()=>void promotePane(record.id),
       command:action=>{setActivePane(record.id);paneCommand(action)},
       title:(target,title)=>{

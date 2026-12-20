@@ -286,7 +286,7 @@ class GeminiBridge:
             for src in discovered:
                 item = by_native.get(session_policy.identity_key(src, "gemini"))
                 if item is None:
-                    item = {**src, "id": session_policy.catalog_id(self.state["threads"], src, "gemini"), "messages": [], "imported": True}
+                    item = {**src, "id": session_policy.catalog_id(self.state["threads"], src, "gemini", reserved=self.state.get("deleted_sessions", {})), "messages": [], "imported": True}
                     self.state["threads"][item["id"]] = item
                     by_native[session_policy.identity_key(item, "gemini")] = item
                     changed = True
@@ -360,7 +360,7 @@ class GeminiBridge:
                     "provider": "gemini", "status": {"type": "active" if active else "idle"},
                     "runtime_phase": "running" if running else "waiting" if waiting else "idle",
                     "queued_count": sum(1 for j in jobs if j.get("status") == "waiting"),
-                    "can_accept_input": True, "can_cancel_queued": True, "can_edit_queued": True, "cwd": resolved,
+                    "can_accept_input": True, "can_delete": True, "can_cancel_queued": True, "can_edit_queued": True, "cwd": resolved,
                     **self.interrupt_status(item["id"]),
                 })
         result = list(roots.values())
@@ -577,6 +577,17 @@ class GeminiBridge:
                 self._save()
                 raise
             return current_turn.result(job_id, token)
+
+    def delete_thread(self, thread_id):
+        with self.lock:
+            if self._migration_pending:
+                queue_recovery.backup_file(STATE_FILE)
+            result = session_policy.delete_session(self.state, thread_id, default_provider='gemini',
+                busy=thread_id in self.processes, persist=lambda value: queue_recovery.atomic_json(STATE_FILE, value))
+            self._migration_pending = False
+            self.lock.notify_all()
+            self._notify({'projects': True, 'jobs': True})
+            return result
 
     def stop_thread(self, thread_id: str) -> list[str]:
         cancelled = []
@@ -979,6 +990,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self.authorized():
             return self.send_json(403, {"error": "Forbidden"})
+        if session_policy.handle_delete(self, BRIDGE.delete_thread): return
         if current_turn.handle(self, urlsplit(self.path).path, BRIDGE.interrupt_current_turn): return
         if queue_recovery.handle(self, urlsplit(self.path).path, BRIDGE.recovery_controller, post=True): return
         if forward_delivery.handle(self, urlsplit(self.path).path, forward_delivery_store(), accept_forward_delivery,

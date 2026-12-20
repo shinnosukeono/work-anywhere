@@ -44,6 +44,19 @@ class StandaloneAttachments(unittest.TestCase):
             raw = response.read()
             return response.status, json.loads(raw) if response.headers.get_content_type() == 'application/json' else raw, dict(response.headers)
 
+    def test_delete_idle_thread_keeps_native_session_after_rescan(self):
+        path = '/threads/' + TID + '/delete'
+        native = dict(self.bridge.state['threads'][TID])
+        self.assertEqual(self.call(path, {}, token='wrong')[0], 403)
+        self.bridge.state['jobs']['pending'] = dict(thread_id=TID, status='waiting')
+        self.assertEqual(self.call(path, {})[0], 409)
+        self.bridge.state['jobs'].clear()
+        self.assertEqual(self.call(path, {})[0], 200)
+        with patch.object(self.bridge, '_discover_native', return_value=[native]):
+            self.bridge.refresh_native()
+        self.assertNotIn(TID, self.bridge.state['threads'])
+        self.assertEqual(self.call(path, {})[0], 404)
+
     def test_original_file_download_and_pdf_remain_authenticated(self):
         from urllib.parse import urlencode
         target=self.root/'原始 文件.docx';raw=b'PK original bytes';target.write_bytes(raw)

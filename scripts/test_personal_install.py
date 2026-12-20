@@ -236,6 +236,14 @@ record.write_text(json.dumps(dict(auth_method='consumer',id_token_email='test@ex
         data = self.call(projects, Cookie=cookie)
         self.assertEqual([p['id'] for p in data['providers']], ['claude'])
         self.assertEqual(data['projects'][0]['threads'][0]['id'], sid)
+        folder = data['projects'][0]
+        self.assertTrue(folder['threads'][0]['can_delete'])
+        draft = self.call('/api/codex/projects/'+folder['id']+'/threads', {'title':'Disposable'}, 201, Cookie=cookie)
+        disposable = '/api/codex/threads/' + draft['thread_id']
+        self.call(disposable+'/delete', {}, status=401)
+        self.call(disposable+'/delete', status=404, Cookie=cookie)
+        self.assertTrue(self.call(disposable+'/delete', {}, Cookie=cookie)['deleted'])
+        self.call(disposable, status=404, Cookie=cookie)
         thread = '/api/codex/threads/' + sid
         svg = self.project/'diagram.svg'
         svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><circle r="5"/></svg>')

@@ -609,6 +609,73 @@ for line in sys.stdin:
         path.unlink()
         self.assertNotIn('cli_resume', listing())
 
+    def test_delete_idle_session_preserves_native_history_and_cannot_be_rediscovered(self):
+        b = self.bridge
+        request = self._bridge_server()
+        keep = self._finished_bridge_thread()
+        source = Path(self.tmp.name) / 'session.jsonl'
+        source.write_text('original')
+        for i, provider in enumerate(('codex', 'claude', 'gemini')):
+            tid = '11111111-1111-4111-a111-11111111111' + str(i)
+            native = '22222222-2222-4222-a222-22222222222' + str(i)
+            self._imported_thread(tid, provider, b.ROOT, source)
+            item = b.STATE['threads'][tid]
+            item['native_id'] = native
+            rescanned = dict(item, id=native)
+            b.STATE['jobs']['old'] = dict(id='old', thread_id=tid, status='completed')
+            with patch.object(b.native_sessions, 'codex_thread_open', return_value=False):
+                self.assertEqual(request('/threads/'+tid+'/delete', {}),
+                                 (200, {'deleted': True, 'thread_id': tid}))
+            self.assertEqual(source.read_text(), 'original')
+            saved = json.loads(b.STATE_FILE.read_text())
+            self.assertNotIn(tid, saved['threads'])
+            self.assertNotIn('old', saved['jobs'])
+            self.assertIn(keep, saved['threads'])
+            self.assertEqual(b.session_policy.select_native(saved, [rescanned])[0], [])
+            other = dict(rescanned, provider='claude' if provider != 'claude' else 'codex')
+            self.assertEqual(b.session_policy.select_native(saved, [other])[0], [other])
+            with patch.object(b, 'MULTI', True), patch.object(b.native_sessions, 'discover', return_value=[rescanned]):
+                b.refresh_native()
+            self.assertEqual(set(b.STATE['threads']), {keep})
+            for path, body in [('/threads/'+tid, None), ('/threads/'+tid+'/delete', {})]:
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    request(path, body)
+                self.assertEqual(error.exception.code, 404)
+
+    def test_delete_refuses_busy_held_or_unsaved_and_emits_only_after_persistence(self):
+        b = self.bridge
+        request = self._bridge_server()
+        tid = self._finished_bridge_thread()
+        item = b.STATE['threads'][tid]
+        self.assertTrue(request('/projects')[1]['projects'][0]['threads'][0]['can_delete'])
+        job = next(iter(b.STATE['jobs'].values()))
+        url = '/threads/'+tid+'/delete'
+        def refuses(code, body=None):
+            before = json.dumps(b.STATE)
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                request(url, body if body is not None else {})
+            self.assertEqual(error.exception.code, code)
+            self.assertEqual(json.dumps(b.STATE), before)
+        refuses(400, {'all': True})
+        for status in ('running', 'waiting', 'recovery_pending'):
+            job['status'] = status
+            refuses(409)
+        job['status'] = 'completed'
+        for field in ('local_open', 'external_active'):
+            item[field] = True
+            refuses(409)
+            del item[field]
+        b.STATE['excluded_jobs'] = {'hold': dict(job)}
+        refuses(409)
+        del b.STATE['excluded_jobs']
+        with patch.object(b, 'publish_changes') as wake:
+            with patch.object(b.queue_recovery, 'atomic_json', side_effect=OSError('disk full')):
+                refuses(503)
+            wake.assert_not_called()
+            self.assertEqual(request(url, {})[0], 200)
+            wake.assert_called_once()
+        self.assertNotIn(tid, b.STATE['threads'])
+
     def test_rename_rejects_invalid_titles_and_unknown_threads(self):
         b = self.bridge
         tid = self.submit()['thread_id']

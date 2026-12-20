@@ -263,7 +263,7 @@ def main(args):
                     return self.reply(200, '{}', 'application/json', [('Set-Cookie', 'wa-lab-user=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0')])
                 # External tools and native execution endpoints are deliberately unavailable.
                 if not (path == '/api/preferences' or (path.startswith('/api/codex/') and
-                        (path.endswith(('/turns', '/threads', '/rename', '/cancel', '/stop')) or path == '/api/codex/quick-chat'))):
+                        (path.endswith(('/turns', '/threads', '/rename', '/delete', '/cancel', '/stop')) or path == '/api/codex/quick-chat'))):
                     return self.json(403, {'error': '该操作不在隔离验收范围内'})
                 return self.proxy(user)
 

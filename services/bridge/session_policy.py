@@ -5,6 +5,7 @@ metadata, never an authorization grant or a reason to delete history or jobs.
 Legacy held jobs remain held until an explicit recovery action validates them.
 """
 import json
+import re
 import uuid
 
 
@@ -27,11 +28,64 @@ def identity_key(item, default_provider='claude'):
             item.get('native_id') or item['id'], store)
 
 
-def catalog_id(threads, source, default_provider='claude'):
+def delete_session(state, thread_id, *, persist, default_provider='claude', busy=False):
+    """Remove one idle web session under the bridge lock. Leave native transcripts intact."""
+    item = state['threads'][thread_id]
+    jobs = {k: j for k, j in state['jobs'].items() if j.get('thread_id') == thread_id}
+    if (any(j.get('thread_id') == thread_id for j in state.get('excluded_jobs', {}).values())
+            or any(j.get('status') == 'recovery_pending' or j.get('recovery_reason') for j in jobs.values())):
+        raise RuntimeError('请先核对这条会话的保留队列')
+    if (busy or item.get('external_active') or item.get('local_open')
+            or any(j.get('status') not in ('completed', 'cancelled', 'failed') for j in jobs.values())):
+        raise RuntimeError('请等会话空闲并清空排队任务后再删除')
+
+    # A web-created session can have a different ID on disk. Remember both,
+    # including the provider and store, so a rescan cannot resurrect it or
+    # assign an old web link to an unrelated conversation.
+    removed = {**state.get('deleted_sessions', {}), thread_id: list(identity_key(item, default_provider))}
+    threads = dict(state['threads'])
+    del threads[thread_id]
+    # Delivery receipts have a separate owner and protect against replay.
+    remaining = {k: j for k, j in state['jobs'].items() if k not in jobs or j.get('_forward_delivery')}
+    changes = dict(threads=threads, jobs=remaining, deleted_sessions=removed, revision=state.get('revision', 0) + 1)
+    persist({**state, **changes})
+    state.update(changes)
+    return {'deleted': True, 'thread_id': thread_id}
+
+
+def handle_delete(handler, delete):
+    match = re.fullmatch(r'/threads/([0-9a-f-]{36})/delete', handler.path)
+    if not match:
+        return False
+    if handler.headers.get('Content-Type', '').split(';')[0] != 'application/json':
+        handler.send_json(415, {'error': 'JSON required'})
+        return True
+    try:
+        size = int(handler.headers.get('Content-Length', '0'))
+        if not 1 <= size <= 4096 or json.loads(handler.rfile.read(size)) != {}:
+            raise ValueError
+    except ValueError:
+        handler.send_json(400, {'error': '无效的删除请求'})
+        return True
+    try:
+        result = delete(match[1])
+    except KeyError:
+        handler.send_json(404, {'error': '会话不存在或已删除'})
+    except RuntimeError as error:
+        handler.send_json(409, {'error': str(error)})
+    except OSError:
+        handler.send_json(503, {'error': '无法保存删除结果，请稍后重试'})
+    else:
+        handler.send_json(200, result)
+    return True
+
+
+def catalog_id(threads, source, default_provider='claude', *, reserved=()):
     """Retain independent source identities even when their display IDs collide."""
     ident = source['id']
     existing = threads.get(ident)
-    if existing is None or identity_key(existing, default_provider) == identity_key(source, default_provider):
+    if ident not in reserved and (existing is None or
+                                  identity_key(existing, default_provider) == identity_key(source, default_provider)):
         return ident
     return str(uuid.uuid5(uuid.NAMESPACE_URL, 'workanywhere-catalog:' +
                          json.dumps(identity_key(source, default_provider), ensure_ascii=False)))
@@ -64,7 +118,8 @@ def select_native(state, sources=None, *, persist=None):
             persist(migrated)
         state['jobs'].update(pending)
         state['source_retention_version'] = 1
-    sources = list(sources or ())
+    deleted = {tuple(key) for key in state.get('deleted_sessions', {}).values()}
+    sources = [source for source in sources or () if identity_key(source) not in deleted]
     owned = {}
     for item in state['threads'].values():
         origin = item.get('gemini_origin') or item.get('session_origin')
@@ -86,7 +141,7 @@ def select_native(state, sources=None, *, persist=None):
     hidden = state.get('excluded_threads', {})
     restored = []
     for ident, item in hidden.items():
-        if identity_key(item) not in admitted:
+        if ident in state.get('deleted_sessions', {}) or identity_key(item) not in admitted:
             continue
         existing = threads.get(ident)
         if existing is not None and existing != item:

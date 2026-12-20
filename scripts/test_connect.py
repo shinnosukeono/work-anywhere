@@ -506,6 +506,14 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         self.req(root+'relays',status=404)
         self.req(root+'projects?machine=other',status=404)
         self.assertEqual(self.req(root+'projects')['projects'][0]['threads'][0]['id'],sid)
+        folder = self.req(root+'projects')['projects'][0]
+        self.assertTrue(folder['threads'][0]['can_delete'])
+        draft = self.req(root+'projects/'+folder['id']+'/threads', dict(title='Disposable'), 201)
+        disposable = root+'threads/'+draft['thread_id']
+        self.req(disposable+'/delete', {}, status=404, user='second')
+        self.req(disposable+'/delete', status=404)
+        self.assertEqual(self.req(disposable+'/delete', {}), dict(deleted=True, thread_id=draft['thread_id']))
+        self.req(disposable, status=404)
         # Exercise the packaged client, local server, relay and browser-facing headers.
         from urllib.parse import quote
         files = root+'threads/'+sid+'/'
