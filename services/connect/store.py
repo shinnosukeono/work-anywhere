@@ -39,6 +39,7 @@ class Store:
                     id TEXT PRIMARY KEY, uid TEXT NOT NULL, sha TEXT UNIQUE NOT NULL,
                     label TEXT NOT NULL, agents TEXT NOT NULL, seen INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS owned ON devices(uid);
+                CREATE TABLE IF NOT EXISTS encrypted_devices(device TEXT PRIMARY KEY);
             """)
             # Before password-only signup, every row required mailbox proof or verified OAuth.
             if 'email_verified' not in {r['name'] for r in db.execute('PRAGMA table_info(users)')}:
@@ -157,7 +158,9 @@ class Store:
 
     def state(self, uid):
         with self.transaction() as db:
-            devices = db.execute("SELECT id,label,agents,seen FROM devices WHERE uid=? ORDER BY rowid", (uid,))
+            devices = db.execute("""SELECT id,label,agents,seen,
+                                 id IN (SELECT device FROM encrypted_devices) AS encrypted
+                                 FROM devices WHERE uid=? ORDER BY rowid""", (uid,))
             listing = [dict(dict(d), agents=json.loads(d['agents'])) for d in devices]
             pending = db.execute("""SELECT id AS ticket,device,label,agents,expires FROM tickets
                                 WHERE uid=? AND expires>? AND (tries IS NULL OR tries>0)""",
@@ -173,6 +176,13 @@ class Store:
                           (digest(key), time.time())).fetchone():
                 return None
         raise web.HTTPUnauthorized(text='设备授权已失效')
+
+    def encrypted(self, device, enable=False):
+        # Sticky across disconnects, portal restarts and accidental client downgrades.
+        with self.transaction() as db:
+            if enable:
+                db.execute("INSERT OR IGNORE INTO encrypted_devices VALUES(?)", (device,))
+            return bool(db.execute("SELECT 1 FROM encrypted_devices WHERE device=?", (device,)).fetchone())
 
     def touch(self, device, agents=None):
         with self.transaction() as db:
@@ -190,6 +200,8 @@ class Store:
         with self.transaction() as db:
             if label is None:
                 query = db.execute("DELETE FROM devices WHERE uid=? AND id=?", (uid, device))
+                if query.rowcount:
+                    db.execute("DELETE FROM encrypted_devices WHERE device=?", (device,))
             else:
                 query = db.execute("UPDATE devices SET label=? WHERE uid=? AND id=?", (label, uid, device))
             if not query.rowcount:

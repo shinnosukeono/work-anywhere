@@ -36,7 +36,7 @@ os.umask(0o077)
 ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain('cert.pem','key.pem')
 port=int(sys.argv[1])
-web.run_app(create(f'https://127.0.0.1:{port}',Path('portal'),os.getenv('WA_REQUIRE_EMAIL_CODE')!='0',sys.argv[2]),host='127.0.0.1',port=port,
+web.run_app(create(f'https://127.0.0.1:{port}',Path(sys.argv[3]),os.getenv('WA_REQUIRE_EMAIL_CODE')!='0',sys.argv[2]),host='127.0.0.1',port=port,
             access_log=None,ssl_context=ctx,shutdown_timeout=1)
 """
 
@@ -145,8 +145,10 @@ class Connect(unittest.TestCase):
             s.bind(('127.0.0.1',0))
             self.port = s.getsockname()[1]
         self.origin = ('http' if self.http else 'https') + '://127.0.0.1:' + str(self.port)
-        self.mail = self.bundle/'portal/test-mail.txt'
-        self.path = self.bundle/'portal/connect.sqlite'
+        # Keep accounts, mail and device pins independent across scenarios.
+        self.state = self.bundle/('state-' + self._testMethodName)
+        self.mail = self.state/'test-mail.txt'
+        self.path = self.state/'connect.sqlite'
         self.launch()
         self.addCleanup(self.shutdown)
         self.cookies = {}
@@ -157,8 +159,8 @@ class Connect(unittest.TestCase):
             self.server.wait(timeout=8)
 
     def launch(self):
-        args = ['server.py','--demo','--port',str(self.port),'--state','portal',
-                '--base-path',self.prefix] if self.http else ['-c', TLS_SERVER, str(self.port),self.prefix]
+        args = ['server.py','--demo','--port',str(self.port),'--state',str(self.state),
+                '--base-path',self.prefix] if self.http else ['-c', TLS_SERVER, str(self.port),self.prefix,str(self.state)]
         self.server = subprocess.Popen([sys.executable,*args],cwd=self.bundle,
             env={'HOME':str(self.root),'PATH':'/usr/bin:/bin','LANG':'C.UTF-8',
                  'WA_REQUIRE_EMAIL_CODE':'0' if self.password_only else '1'},stdout=subprocess.DEVNULL)
@@ -310,17 +312,24 @@ class Connect(unittest.TestCase):
         self.req('/link/claim',dict(body,ticket=ticket),409,user=None)
 
     def test_relay(self):
+        self.relay_scenario(False)
+
+    def test_e2ee(self):
+        self.relay_scenario(True)
+
+    def relay_scenario(self, encrypted):
         self.signup('first')
         self.signup('second')
         self.cookies['alice'] = self.cookies['first']
-        home = self.root/'customer'
+        home = self.root/('protected' if encrypted else 'customer')
         data = home/'.local/share/workanywhere-connect'
         program = home/'.local/bin/workanywhere-connect'
         project = home/'我的项目'
         project.mkdir(parents=True)
         tools = home/'bin'
         tools.mkdir()
-        (tools/'python3').symlink_to(sys.executable)
+        if not encrypted:
+            (tools/'python3').symlink_to(sys.executable)
         fake = tools/'claude'
         fake.write_text("""#!/usr/bin/env python3
 import json,sys
@@ -334,6 +343,8 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         fake.chmod(0o700)
         env = dict(HOME=str(home),PATH=str(tools)+':/usr/bin:/bin',LANG='C.UTF-8',
                    SSL_CERT_FILE=str(self.bundle/'cert.pem'))
+        if encrypted:
+            env['PATH'] = str(Path(sys.executable).parent) + ':' + env['PATH']
         sid='9f60bc8c-a427-4dc8-9644-8ca3442ea150'
         history=home/'.claude/projects/demo'/(sid+'.jsonl')
         history.parent.mkdir(parents=True)
@@ -381,6 +392,9 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
             except AssertionError:
                 self.fail(str(cli('status').stdout.decode())+' '+(data/'service.log').read_text()[-400:])
         wait_online()
+        if encrypted:
+            from connect_e2ee_checks import check_transport
+            return check_transport(self, device, env, program, cli, wait_online, project, sid, data)
         self.check_static_update('workspace.html', '/d/'+device)
         self.assertTrue(online())
         self.assertNotIn(b'__WA_DEVICE_ID__', self.req('/d/'+device))
@@ -511,9 +525,13 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
             conn.close()
         self.req(api+'devices',status=401)
 
-    def check_ui(self):
+    def check_ui(self, mode='legacy'):
         subprocess.run(['node',Path(__file__).with_name('test_connect_ui.cjs'),self.origin+self.prefix,
-                        self.bundle,sys.executable,'password' if self.password_only else 'mail'],timeout=90,check=True)
+                        self.state,sys.executable,'password' if self.password_only else 'mail',mode],timeout=90,check=True)
+
+    @unittest.skipUnless(UI,'pass --ui with Playwright and Chromium')
+    def test_ui_e2ee_shared(self):
+        self.check_ui('encrypted')
 
     @unittest.skipUnless(UI,'pass --ui with Playwright and Chromium')
     def test_ui(self):

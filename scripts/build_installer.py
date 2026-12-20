@@ -99,6 +99,10 @@ def build(extra=None):
     payload = archive(extra)
     if extra:
         header = header.replace('connect_build=0', 'connect_build=1')
+        connect = ROOT / 'services/connect'
+        deps = (connect/'requirements-e2ee.txt').read_text().split()
+        bootstrap = (connect/'install_e2ee.sh').read_text()
+        footer = bootstrap.replace('__WA_E2EE_DEPS__', ' '.join(deps)) + footer
     # Verify before invoking Python on the archive. No GNU-only base64 or sha256sum.
     decoder = '''"$python" -I -c '
 import base64, hashlib, sys

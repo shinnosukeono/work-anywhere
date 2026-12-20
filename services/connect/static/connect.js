@@ -112,12 +112,16 @@ function showInstallCommand(windows){
   $('installGuide').textContent=useWindows
     ? '用运行 Agent 的账号，在项目目录打开普通 PowerShell，执行下方命令。请勿以管理员身份运行。'
     : '用运行 Agent 的普通账号，在项目目录打开 Bash 执行下方命令。';
-  const command=useWindows?pending.windows_command:pending.command;
+  $('encryptionOption').hidden=useWindows;
+  const encrypted=!useWindows&&$('enableEncryption').checked;
+  $('encryptionHint').hidden=!encrypted;
+  const command=useWindows?pending.windows_command:pending.command+(encrypted?' --e2ee':'');
   if($('command').textContent!==command){
     $('command').textContent=command;
     $('copy').textContent='复制命令';
   }
 }
+$('enableEncryption').onchange=()=>showInstallCommand(windowsInstall);
 $('windowsInstall').onclick=()=>showInstallCommand(true);
 $('unixInstall').onclick=()=>showInstallCommand(false);
 $('copy').onclick=async()=>{
@@ -156,6 +160,7 @@ $('manage').onsubmit=e=>{
     const {device,rename}=current;
     await api('devices/'+(rename?'rename':'revoke'),{device:device.id,label:$('label').value.trim()});
     $('edit').close();
+    if(!rename)await connectPairing(device.id,null).catch(()=>{});
     if(!rename && connected===device.id)connected='';
     await refresh();
   });
@@ -167,7 +172,7 @@ function card(device){
   node.querySelector('h2').textContent=device.label;
   node.querySelector('.name span').textContent=device.online?'在线':waiting?'正在连接':'离线';
   const client=device.version?'v'+device.version:'';
-  node.querySelector('p').textContent=[device.platform,tools(device.agents),client].filter(Boolean).join(' · ');
+  node.querySelector('p').textContent=[device.encrypted?'端到端加密':'',device.platform,tools(device.agents),client].filter(Boolean).join(' · ');
   const hint=node.querySelector('small');
   hint.hidden=device.online;
   hint.textContent=waiting?'请保持安装终端打开，设备上线后即可使用。':'请检查设备网络，并在设备上启动 Work Anywhere。';

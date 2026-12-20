@@ -1,0 +1,94 @@
+// Keep the original application inert (including cache hydration and polling)
+// until a key has been verified by the bound device.
+let waTransport;
+(async()=>{
+  const id='__WA_DEVICE_ID__',prefix='__WA_BASE__/d/'+id,mode='__WA_E2EE__';
+  const pin='wa:'+id+':encrypted',el=id=>document.getElementById(id);
+  const panel=el('waPair'),button=el('waLock'),form=el('waPairForm'),status=el('waPairStatus');
+  function launch(transport){
+    waTransport=transport;
+    panel.remove();
+    document.documentElement.removeAttribute('data-wa-locked');
+    if(transport.encrypted){
+      window.waPrivatePane={id,transport};
+      button.hidden=false;
+      button.onclick=async()=>{
+        if(!confirm('浏览器和这台电脑之间已启用端到端加密。忘记本地密钥并锁定此页？'))return;
+        try{await connectPairing(id,null)}
+        catch{alert('无法清除保存的密钥，请清除站点数据。');return}
+        location.reload();
+      };
+    }
+    const source=el('waWorkspace'),script=document.createElement('script');
+    script.textContent=source.textContent;
+    source.replaceWith(script);
+  }
+  if(mode!=='required'&&mode!=='legacy'){
+    window.waBootRecovery?.ready();
+    panel.hidden=false;
+    form.querySelector('button').disabled=true;
+    status.textContent='当前中继尚未支持此版本的工作台，请先更新中继服务。';
+    return;
+  }
+  if(mode==='legacy'&&!localStorage.getItem(pin)){
+    window.addEventListener('storage',event=>{
+      if(event.key===pin&&event.newValue)location.reload();
+    });
+    launch({request:window.fetch.bind(window),Events:window.EventSource,image:(img,url)=>{img.src=url}});
+    return;
+  }
+  window.waBootRecovery?.ready();
+  localStorage.setItem(pin,'1');
+  const parentPane=window.frameElement?.waPane&&window.parent.waPrivatePane;
+  if(parentPane?.id===id){launch(parentPane.transport);return}
+  document.documentElement.setAttribute('data-wa-locked','');
+  panel.hidden=false;
+  const submit=form.querySelector('button'),field=el('waPairSecret');
+  if(!crypto.subtle||!window.isSecureContext){
+    status.textContent='此浏览器无法使用安全加密，请通过 HTTPS 在新版浏览器中打开。';
+    submit.disabled=true;
+    return;
+  }
+  async function verify(key,remember=null){
+    const channel=encryptedTransport(prefix,key);
+    const cancel=new AbortController(),timeout=setTimeout(()=>cancel.abort(),20000);
+    try{
+      const proof=await channel.request(prefix+'/api/e2ee/verify',{signal:cancel.signal});
+      if(!proof.ok||(await proof.json()).verified!==true)throw Error();
+    }catch(error){
+      status.textContent=error.message?.includes('设备离线')?error.message:'验证失败，请检查电脑连接和配对密钥。';
+      return;
+    }finally{clearTimeout(timeout)}
+    if(remember===false)await connectPairing(id,null).catch(()=>{});
+    if(remember){
+      try{await connectPairing(id,key)}
+      catch{status.textContent='无法保存密钥，请取消勾选后重试。';return}
+    }
+    launch(channel);
+  }
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(submit.disabled)return;
+    submit.disabled=true;
+    status.textContent='';
+    const text=field.value.trim();
+    field.value='';
+    try{
+      if(!/^[A-Za-z0-9_-]{43}$/.test(text))throw Error();
+      const base64=text.replace(/-/g,'+').replace(/_/g,'/')+'=';
+      const binary=atob(base64);
+      if(btoa(binary)!==base64)throw Error();
+      const raw=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
+      const key=await crypto.subtle.importKey('raw',raw,'HKDF',false,['deriveKey']);
+      raw.fill(0);
+      await verify(key,el('waRemember').checked);
+    }catch{status.textContent='请输入电脑上显示的 43 位配对密钥。'}
+    finally{submit.disabled=false}
+  };
+  submit.disabled=true;
+  try{
+    const cached=await connectPairing(id);
+    if(cached)await verify(cached);
+  }catch{el('waRemember').disabled=true}
+  finally{submit.disabled=false}
+})();

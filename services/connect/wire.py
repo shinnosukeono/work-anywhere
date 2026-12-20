@@ -5,10 +5,17 @@ from urllib.parse import urlsplit
 
 from workspace_routes import allowed_route
 
-CLIENT_VERSION = '2026.12.17.3'
+CLIENT_VERSION = '2026.12.20.1'
 MAX_BODY = 32 * 1024 * 1024
-MAX_FRAME = MAX_BODY + 16384
+MAX_ENVELOPE = MAX_BODY + 16384
+MAX_FRAME = MAX_ENVELOPE + 16384
+CHALLENGE = '/api/e2ee/challenge'
+SEALED = '/api/e2ee'
 EVENTS = '/api/codex/events'
+
+
+def encrypted_route(method, target):
+    return method == 'POST' and target in (CHALLENGE, SEALED)
 
 
 def allowed(method, target):
@@ -33,7 +40,7 @@ def unpack(frame):
     if not isinstance(frame, bytes) or len(frame) > MAX_FRAME:
         raise ValueError()
     header, separator, body = frame.partition(b'\n')
-    if not separator or len(header) > 16384 or len(body) > MAX_BODY:
+    if not separator or len(header) > 16384 or len(body) > MAX_ENVELOPE:
         raise ValueError()
     meta = json.loads(header)
     if not isinstance(meta, dict) or not re.fullmatch('[0-9a-f]{32}', meta.get('id', '')):
