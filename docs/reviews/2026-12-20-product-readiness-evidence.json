@@ -1,0 +1,228 @@
+{
+  "checked_at": "2026-12-20T04:27:37.828749+00:00",
+  "candidate_commit": "9018320",
+  "remote_main": "c1c505a",
+  "production_modified": false,
+  "models_called": 0,
+  "verdict": "Invited Beta candidate; not approved as a public all-platform stable release",
+  "python_first_pass": {
+    "files": 107,
+    "successful_commands": 101,
+    "failed_commands": 4,
+    "not_run_commands": 2,
+    "reported_tests": 1097,
+    "passed_tests": 1084,
+    "failed_tests": 5,
+    "skipped_tests": 8,
+    "nonpassing_files": [
+      {
+        "path": "scripts/test_acceptance_deep.py",
+        "outcome": "not_run",
+        "reason": "browser acceptance run separately"
+      },
+      {
+        "path": "scripts/test_acceptance_lab.py",
+        "outcome": "fail",
+        "exit_code": 2,
+        "seconds": 0.17,
+        "tests": null,
+        "skipped": 0,
+        "log": "scripts__test_acceptance_lab.py.log",
+        "python": "/home/jghuang/anaconda3/bin/python3"
+      },
+      {
+        "path": "scripts/test_connect.py",
+        "outcome": "fail",
+        "exit_code": 1,
+        "seconds": 10.99,
+        "tests": 13,
+        "skipped": 3,
+        "log": "scripts__test_connect.py.log",
+        "python": "/tmp/wa-connect-venv/bin/python"
+      },
+      {
+        "path": "scripts/test_preview_routing.py",
+        "outcome": "fail",
+        "exit_code": 1,
+        "seconds": 35.7,
+        "tests": 7,
+        "skipped": 0,
+        "log": "scripts__test_preview_routing.py.log",
+        "python": "/home/jghuang/anaconda3/bin/python3"
+      },
+      {
+        "path": "scripts/test_shared_source_outputs.py",
+        "outcome": "fail",
+        "exit_code": 1,
+        "seconds": 22.31,
+        "tests": 22,
+        "skipped": 0,
+        "log": "scripts__test_shared_source_outputs.py.log",
+        "python": "/home/jghuang/anaconda3/bin/python3"
+      },
+      {
+        "path": "scripts/test_web_login.py",
+        "outcome": "not_run",
+        "reason": "requires Docker/nginx integration; separate auth unit tests selected"
+      }
+    ]
+  },
+  "browser_first_pass": {
+    "groups": 22,
+    "passed": 19,
+    "failed": [
+      "scripts/test_mobile_submission_ack.cjs",
+      "scripts/test_mobile_queue_edit.cjs",
+      "scripts/test_mobile_draft_process_restart.cjs"
+    ]
+  },
+  "followup": {
+    "deep_acceptance": "passed; real local HTTP, no models",
+    "connect_pairing_isolated": "passed",
+    "connect_relay_upgrade_isolated": "passed",
+    "connect_browser_signup_install_pairing_logout": "passed",
+    "draft_process_restart_with_current_expand_interaction": "passed; temporary test copy",
+    "submission_ack_queue_edit": "not fully verified; temporary expansion exposed missing fixture sidebar Origin"
+  },
+  "confirmed_svg_reproduction": {
+    "download": {
+      "status": 200,
+      "content_type": "application/octet-stream",
+      "bytes": 76
+    },
+    "vector": {
+      "status": 404,
+      "content_type": "application/json; charset=utf-8",
+      "bytes": 43
+    },
+    "connect_allows_vector": false
+  },
+  "update_ingress": {
+    "status": 302,
+    "location": "https://996.oridock.com/login"
+  },
+  "public_connect_session": {
+    "username": null,
+    "remembered": false,
+    "providers": [],
+    "demo": false,
+    "require_email_code": false
+  },
+  "live_connect_installer": {
+    "installer_sha256": "298496d7d356d8de64f6213f3c10268ee2df1f8c89fdf1033e5d8348789307ca",
+    "bytes": 510890,
+    "client_version": "2026.12.17.3",
+    "has_release_metadata": false,
+    "has_supervisor": false
+  },
+  "main_inventory": {
+    "compared_to": "c1c505a",
+    "matches": 29,
+    "different": [
+      "services/api/sprout_auth.py",
+      "services/api/sprout_monitor.py",
+      "services/api/super_agent.py",
+      "services/api/workanywhere_identity.py"
+    ],
+    "absent_in_main": [
+      "services/api/release_files.py"
+    ]
+  },
+  "code_inventory": {
+    "production_python_files": 91,
+    "production_python_lines": 32250,
+    "largest": [
+      {
+        "path": "services/bridge/claude_bridge.py",
+        "lines": 3932,
+        "bytes": 227971
+      },
+      {
+        "path": "services/bridge/native_sessions.py",
+        "lines": 2362,
+        "bytes": 118429
+      },
+      {
+        "path": "services/api/super_agent.py",
+        "lines": 2283,
+        "bytes": 107708
+      },
+      {
+        "path": "services/api/app.py",
+        "lines": 1990,
+        "bytes": 113490
+      },
+      {
+        "path": "services/bridge/desktop_bridge.py",
+        "lines": 1906,
+        "bytes": 105034
+      },
+      {
+        "path": "services/bridge/gemini_provider.py",
+        "lines": 1187,
+        "bytes": 57187
+      },
+      {
+        "path": "services/bridge/gemini_standalone_bridge.py",
+        "lines": 1104,
+        "bytes": 59742
+      },
+      {
+        "path": "services/api/plan_mode.py",
+        "lines": 1092,
+        "bytes": 46510
+      },
+      {
+        "path": "services/api/feishu.py",
+        "lines": 1090,
+        "bytes": 45831
+      },
+      {
+        "path": "services/bridge/codex_native.py",
+        "lines": 710,
+        "bytes": 28932
+      },
+      {
+        "path": "services/api/forward_store.py",
+        "lines": 641,
+        "bytes": 45419
+      },
+      {
+        "path": "services/api/team_share.py",
+        "lines": 505,
+        "bytes": 23050
+      }
+    ],
+    "mobile": {
+      "lines": 12965,
+      "bytes": 1270679
+    },
+    "exact_duplicate_groups": [
+      [
+        {
+          "path": "services/bridge/gemini_provider.py",
+          "name": "interrupt_current_turn",
+          "line": 790,
+          "lines": 32
+        },
+        {
+          "path": "services/bridge/gemini_standalone_bridge.py",
+          "name": "interrupt_current_turn",
+          "line": 548,
+          "lines": 32
+        }
+      ]
+    ],
+    "overwritten_functions": []
+  },
+  "not_verified": [
+    "Native Windows",
+    "Native macOS",
+    "iPhone Safari/PWA and native app",
+    "Production load and capacity",
+    "Database disaster recovery",
+    "Complete dependency advisory scan",
+    "Live paid-model executions"
+  ],
+  "private_evidence_directory": "~/.local/state/workanywhere/audits/product-readiness-20261220"
+}
