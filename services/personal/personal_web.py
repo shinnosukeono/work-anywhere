@@ -3,6 +3,7 @@ import hashlib
 from http.cookies import SimpleCookie, CookieError
 import json
 import mimetypes
+import os
 import re
 import socketserver
 import sys
@@ -158,6 +159,13 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
         return self.dispatch(False)
 
     def do_POST(self):
+        try:
+            with bridge.UPDATES.writer():
+                return self._personal_post()
+        except bridge.release_control.UpdateError as error:
+            return self.send_json(503, {'error': str(error)})
+
+    def _personal_post(self):
         with self.access.lock:
             if self.access.stopping:
                 return self.send_json(503, {'error': '正在停止服务'})
@@ -173,9 +181,14 @@ def control_action(op, access, link):
     with bridge.LOCK:
         if op == b'stop':
             with access.lock:
-                if access.writers or any(j['status'] in ('running', 'waiting') for j in bridge.STATE['jobs'].values()):
+                if bridge.UPDATES.gate() in ('hold','exit'):
+                    result = {'error': '正在完成版本切换，请稍后再停止服务。'}
+                elif access.writers or any(j['status'] in ('running', 'waiting') for j in bridge.STATE['jobs'].values()):
                     result = {'error': '还有执行中或排队中的任务，请在网页确认已完成或停止后再试。'}
                 else:
+                    if bridge.UPDATES.instance:
+                        from release_updates import write_json
+                        write_json(bridge.UPDATES.directory/'stop.json', {'instance':bridge.UPDATES.instance})
                     access.stopping = True
                     result = {'ok': True}
         else:
@@ -199,9 +212,32 @@ class Control(socketserver.StreamRequestHandler):
         self.wfile.write(json.dumps(result).encode() + b'\n')
 
 
+def update_sessions(access, link):
+    # Connect browser sessions belong to the server. For personal installs only,
+    # transfer existing browser sessions during a controlled version switch.
+    if link or not bridge.UPDATES.instance:
+        return
+    from release_updates import read_json, write_json
+    directory = bridge.UPDATES.directory
+    previous = os.environ.get('WORKANYWHERE_UPDATE_RESTORE_INSTANCE', '')
+    if re.fullmatch('[a-f0-9]{32}', previous):
+        record = read_json(directory/('sessions-'+previous+'.json'), {})
+        if record.get('origin') == access.origin and 0 <= time.time()-record.get('at',0) < 120:
+            access.sessions = {key:time.monotonic()+expiry-time.time() for key,expiry in record.get('sessions',{}).items()
+                               if re.fullmatch('[A-Za-z0-9_-]{43}',key) and time.time()<expiry<=time.time()+SESSION_SECONDS}
+    def checkpoint():
+        with access.lock:
+            record = {'origin':access.origin,'at':time.time(),
+                      'sessions':{key:time.time()+expiry-time.monotonic() for key,expiry in access.sessions.items()
+                                  if expiry>time.monotonic()}}
+        write_json(directory/('sessions-'+bridge.UPDATES.instance+'.json'),record)
+    bridge.UPDATES.before_hold = checkpoint
+
+
 def serve(settings, socket_path, link=None):
     bridge.native_sessions.CONFIGURED_PROJECT_ROOTS = [settings['project']]
     Web.access = access = Access(settings)
+    update_sessions(access, link)
     Web.allowed_sidebar_origin = access.origin
     # Connected clients have no TCP listener. Only the private per-user socket is reachable.
     if link:
@@ -236,6 +272,7 @@ def serve_windows(settings, link, write):
     import windows_launch
     bridge.native_sessions.CONFIGURED_PROJECT_ROOTS = [settings['project']]
     Web.access = access = Access(settings)
+    update_sessions(access, link)
     Web.allowed_sidebar_origin = access.origin
 
     def connection():

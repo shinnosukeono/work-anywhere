@@ -116,6 +116,41 @@ class MachineRoutingTests(unittest.TestCase):
         status, text = self.call(path, payload, user)
         return status, json.loads(text)
 
+    def test_update_settings_are_owned_scoped_and_cannot_set_a_download_url(self):
+        code, data = self.call_json('/api/codex/updates?machine=218')
+        self.assertEqual((code, data['bridge']), (200, '218'))
+        def post(payload, machine='218', origin=None):
+            headers={'X-WorkAnywhere-User':'jontyhuang','Content-Type':'application/json',
+                     'Origin':origin or self.app.ALLOWED_ORIGIN}
+            url=f'http://127.0.0.1:{self.api.server_port}/api/codex/updates?machine='+machine
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url,data=json.dumps(payload).encode(),headers=headers)) as r:
+                    return r.status
+            except urllib.error.HTTPError as error:return error.code
+        self.assertEqual(post({'automatic':False}),200)
+        self.assertEqual(self.b218.bodies[-1],{'automatic':False})
+        self.assertEqual(self.b217.seen,[])
+        self.assertEqual(post({'action':'install'},origin='https://other.test'),403)
+        for payload in ({'feed':'https://other.test'}, {'automatic':'yes'}, {'action':'force'}, {}, ['check']):
+            self.assertEqual(post(payload),400)
+        with patch.object(self.app.Handler,'shared_machines',return_value=[
+                dict(self.machine('217'),id='team-remote',shared_share={'id':'remote'})]):
+            self.assertEqual(post({'action':'install'},machine='team-remote'),403)
+            self.assertEqual(self.call_json('/api/codex/updates?machine=team-remote')[0],403)
+
+    def test_only_published_release_paths_are_public(self):
+        root=Path(self.tmp.name)/'releases';folder=root/'bridge';folder.mkdir(parents=True)
+        (folder/'stable.json').write_text('{"version":"fixture"}')
+        secret=root.parent/'private.txt';secret.write_text('private configuration')
+        (folder/'v2026.12.20.1-aaaaaaaaaaaa.zip').symlink_to(secret)
+        with patch.dict(os.environ,VOICEIDE_UPDATE_RELEASES=str(root)):
+            self.assertEqual(self.call_json('/updates/bridge/stable.json',user='unbound'),(200,{'version':'fixture'}))
+            for path in ('/updates/bridge/private.txt','/updates/bridge/%2e%2e/private.txt',
+                         '/updates/bridge/v2026.12.20.1-aaaaaaaaaaaa.zip'):
+                status,text=self.call(path,user='unbound')
+                self.assertEqual(status,404)
+                self.assertNotIn('private configuration',text)
+
     def test_cli_signin_requires_origin_owner_and_explicit_machine(self):
         def post(query, origin=self.app.ALLOWED_ORIGIN, **extra):
             headers = {'X-WorkAnywhere-User': 'jontyhuang', 'Content-Type': 'application/json', 'Origin': origin}

@@ -2136,6 +2136,11 @@ html:not(.cli-mode) #prefs-general>h3{margin-top:0}
 #settingsDialog .theme-option,#settingsDialog .business-mode-row{border-radius:14px}
 #settingsDialog .business-mode-row{background:var(--card);margin:0 0 20px}
 #settingsDialog .settings-note,#settingsDialog #modelDefaults small{font-size:12px;line-height:1.65}
+.update-versions{margin-top:18px;flex-wrap:wrap;font-size:14px;gap:12px}
+.update-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+#updateNotes{white-space:pre-wrap;border-top:1px solid var(--line);padding-top:14px}
+#updateMachine{width:100%;min-height:44px;margin-top:8px}
+
 #settingsDialog .relay-settings{margin:0;padding:18px}
 #prefs-devices:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 #settingsDialog #relaySettings{padding-block:0}
@@ -2467,6 +2472,7 @@ SOFTWARE.
       <button type="button" role="tab" id="tab-models" aria-controls="prefs-models"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>默认模型</button>
       <button type="button" role="tab" id="tab-appearance" aria-controls="prefs-appearance"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 0 0 0 18h1a2 2 0 0 0 1.6-3.2c-1.25-1.6-.3-3.3 1.65-3.3H18c2.1 0 3.5-1.4 3-4A9 9 0 0 0 12 3Z"/><path stroke-width="3" d="M7.5 12h0M10.5 8h0M15.5 8.5h0"/></svg>外观</button>
       <button type="button" role="tab" id="tab-devices" aria-controls="prefs-devices"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2.5"/><path d="M9 21h6m-3-4v4"/></svg>设备与通知</button>
+      <button type="button" role="tab" id="tab-updates" aria-controls="prefs-updates"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2"/></svg>版本与更新</button>
     </nav>
     <div class="settings-body">
       <section class="settings-section" role="tabpanel" id="prefs-general" aria-labelledby="tab-general" hidden>
@@ -2530,6 +2536,20 @@ SOFTWARE.
             <span class="my-avatar" aria-hidden="true"></span>
           </div>
         </div>
+      </section>
+      <section class="settings-section" role="tabpanel" id="prefs-updates" aria-labelledby="tab-updates" hidden>
+        <section class="relay-settings" aria-labelledby="updateHeading">
+          <h3 id="updateHeading">设备版本</h3>
+          <label for="updateMachine">选择设备</label><select id="updateMachine"></select>
+          <div class="settings-extension-row update-versions"><span>当前版本 <strong id="updateCurrent">—</strong></span><span>最新版本 <strong id="updateLatest">—</strong></span></div>
+          <p id="updateStatus" class="settings-note" role="status" aria-live="polite">读取中…</p>
+          <label class="settings-extension-toggle"><input id="updateAutomatic" type="checkbox" disabled><span>自动安装稳定版本</span></label>
+          <p class="settings-note">后台下载，等当前任务结束后更新。排队消息和会话会保留，更新失败会恢复旧版程序。</p>
+          <div class="update-actions"><button id="updateCheck" type="button" class="secondary" disabled>检查更新</button><button id="updateInstall" type="button" class="primary" hidden>空闲时更新</button></div>
+          <p id="updateChecked" class="settings-note"></p>
+          <div id="updateNotes" class="settings-note" hidden></div>
+        </section>
+        <p class="settings-note">网页会在下次打开或刷新时使用新版，正在进行的聊天不会被强制刷新。</p>
       </section>
       <section class="settings-section" role="tabpanel" id="prefs-devices" aria-labelledby="tab-devices" hidden>
         <section id="machineNames" class="relay-settings hidden" aria-labelledby="machineNamesTitle">
@@ -8444,6 +8464,55 @@ SOFTWARE.
     ++accountReadSequence;clearTimeout(accountReadTimer);stopLogin();
     (accountReturn?.offsetWidth?accountReturn:$('reply')).focus({preventScroll:true});
   });
+  let updateRead=0,updateTimer=0,updateBusy=false;
+  const updateVisible=()=>$('settingsDialog').open&&!$('prefs-updates').hidden;
+  const updateLabels={idle:'自动检查已开启',checking:'正在检查更新…',downloading:'正在后台下载…',waiting_idle:'等待当前任务结束',installing:'正在切换版本，稍后会自动重新连接',up_to_date:'已是最新版本',available:'有新版本可用',rollout_wait:'新版正在分批发布',rolled_back:'已恢复旧版程序',error:'更新暂未完成',setup_required:'此设备需要先接入版本更新',unavailable:'更新服务暂时未响应'};
+  function renderUpdates(data){
+    $('updateCurrent').textContent=data.current_version||'—';$('updateLatest').textContent=data.latest_version||'—';
+    $('updateStatus').textContent=data.message||updateLabels[data.state]||'等待设备返回更新状态';
+    $('updateAutomatic').checked=!!data.automatic;$('updateAutomatic').disabled=!data.supported||updateBusy;
+    $('updateCheck').disabled=!data.supported||updateBusy||['checking','installing'].includes(data.state);
+    $('updateInstall').hidden=!data.supported||!['available','rolled_back','error'].includes(data.state)||!data.latest_version||data.latest_version===data.current_version;
+    $('updateInstall').disabled=updateBusy;
+    $('updateNotes').textContent=data.notes||'';$('updateNotes').hidden=!data.notes;
+    $('updateChecked').textContent=data.last_check?'上次检查：'+new Date(data.last_check*1000).toLocaleString():'';
+  }
+  async function loadUpdates(){
+    clearTimeout(updateTimer);if(!updateVisible()||updateBusy)return;
+    const sequence=++updateRead,machine=$('updateMachine').value;
+    try{
+      const data=await api('/api/codex/updates',{machine});
+      if(sequence!==updateRead||!updateVisible()||machine!==$('updateMachine').value)return;
+      renderUpdates(data);
+      if(data.supported)updateTimer=setTimeout(()=>void loadUpdates(),3000);
+    }catch(error){
+      if(sequence!==updateRead||!updateVisible())return;
+      renderUpdates({state:'unavailable',message:'暂时无法读取设备版本，请确认设备在线并已接入版本更新。'});
+      updateTimer=setTimeout(()=>void loadUpdates(),5000);
+    }
+  }
+  function openUpdates(){
+    const choices=machines.length?machines:[{id:currentMachine||'',label:machineLabel()||'当前设备'}];
+    $('updateMachine').replaceChildren(...choices.map(m=>new Option(m.label,m.id)));
+    $('updateMachine').value=currentMachine||choices[0].id;
+    renderUpdates({state:'checking'});void loadUpdates();
+  }
+  async function changeUpdates(value){
+    if(updateBusy)return;
+    const machine=$('updateMachine').value,sequence=++updateRead;
+    updateBusy=true;clearTimeout(updateTimer);
+    $('updateCheck').disabled=$('updateInstall').disabled=$('updateAutomatic').disabled=true;
+    try{
+      await api('/api/codex/updates',{method:'POST',machine,body:JSON.stringify(value)});
+      if(sequence===updateRead&&updateVisible())$('updateStatus').textContent=value.action==='check'?'已请求检查更新…':'设置已保存，正在读取设备状态…';
+    }catch(error){if(sequence===updateRead&&updateVisible())$('updateStatus').textContent='操作未完成：'+(error.message||'请稍后重试')}
+    finally{updateBusy=false;if(updateVisible())updateTimer=setTimeout(()=>void loadUpdates(),900)}
+  }
+  $('updateMachine').onchange=()=>{++updateRead;renderUpdates({state:'checking'});void loadUpdates()};
+  $('updateAutomatic').onchange=()=>void changeUpdates({automatic:$('updateAutomatic').checked});
+  $('updateCheck').onclick=()=>void changeUpdates({action:'check'});
+  $('updateInstall').onclick=()=>void changeUpdates({action:'install'});
+  $('settingsDialog').addEventListener('close',()=>{++updateRead;clearTimeout(updateTimer)});
   const preferencesPage=$('settingsDialog');
   const preferencesBody=preferencesPage.querySelector('.settings-body');
   const settingsTabs=preferencesPage.querySelector('.settings-nav');
@@ -8458,6 +8527,7 @@ SOFTWARE.
     }
     preferencesBody.scrollTop=0;
     if(tab.id==='tab-devices'){void loadRelays();void renderPush()}
+    ++updateRead;clearTimeout(updateTimer);if(tab.id==='tab-updates')openUpdates();
     // Keep browser Back for returning to the conversation, even after several tab switches.
     if(!paneHost&&location.hash==='#settings'&&window.history.state?.settingsTab!==tab.id){
       window.history.replaceState({...window.history.state,settingsTab:tab.id},'');

@@ -4,6 +4,7 @@ import ast
 import base64
 import hashlib
 import io
+import json
 from pathlib import Path
 import zipfile
 
@@ -13,9 +14,18 @@ MOBILE = ROOT / 'apps/mobile'
 BRIDGE = ROOT / 'services/bridge'
 
 
+def release_metadata(kind, files):
+    constants = {node.targets[0].id: ast.literal_eval(node.value)
+                 for node in ast.parse((BRIDGE/'release_info.py').read_bytes()).body
+                 if isinstance(node, ast.Assign)}
+    return dict(schema=1, kind=kind, version=constants['VERSION'], sequence=constants['SEQUENCE'],
+                channel='stable', data_schema=constants['DATA_SCHEMA'], min_updater=constants['UPDATE_PROTOCOL'],
+                files={name:hashlib.sha256(data).hexdigest() for name,data in sorted(files.items())})
+
+
 def bridge_modules():
     """Only the local Python import closure of the Linux bridge, including lazy imports."""
-    seen, todo = set(), ['claude_bridge']
+    seen, todo = set(), ['claude_bridge', 'release_supervisor']
     while todo:
         name = todo.pop()
         if name in seen:
@@ -74,6 +84,7 @@ def archive(extra=None):
         files.update(assets())
         files['index.html'] = mobile()
         files['WORKANYWHERE_PERSONAL'] = b'1'
+    files['release.json'] = json.dumps(release_metadata('connect' if extra else 'personal', files), sort_keys=True).encode()
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, 'w') as output:
         for name, content in sorted(files.items()):

@@ -17,6 +17,10 @@ python3.11 -m venv .venv-connect
 
 用浏览器访问 `http://127.0.0.1:19770/register`。本地测试邮箱在 `~/.local/share/wa-vps/test-mail.txt`。正式版需要 HTTPS 和发信配置，可在已有网站的 `/connect/` 下部署并共用证书。部署包为 `dist/workanywhere-connect.tar.gz`，请勿将整个服务端目录当作静态网站发布。
 
+## 版本更新
+
+新版客户端在「设置 → 版本与更新」检查稳定版本、后台下载，并在当前任务完成后升级。旧设备需要先安装一次支持更新的客户端。发布、首次接入和恢复步骤见 [自动更新说明](docs/AUTOMATIC-UPDATES.md)。
+
 ## Linux 个人版快速安装
 
 使用平时运行 Agent 的普通账号。需要 Python 3.10+，以及已登录的 Codex、Claude Code 或 Antigravity CLI（`agy`）中的至少一个。

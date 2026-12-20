@@ -14,6 +14,7 @@ from auth import Auth
 from store import Store
 from relay import Relay, device_key, tools
 from wire import MAX_BODY
+from release_files import release_file
 from user_preferences import MAX_AVATAR_BODY, PreferenceStore
 
 ROOT = Path(__file__).resolve().parent
@@ -188,6 +189,14 @@ def create(origin, state, demo=False, base_path=''):
         current = db.authorize(device_key(req))
         return web.json_response({'approved': bool(current)})
 
+    async def release_download(req):
+        try:
+            path = release_file(os.environ.get('WA_UPDATE_RELEASES', str(STATIC/'releases')),
+                                req.match_info['kind'], req.match_info['name'])
+        except (OSError, ValueError):
+            raise web.HTTPNotFound(text='尚未发布此版本')
+        return web.FileResponse(path)
+
     async def download(req):
         auth.limit(('download', req.remote), 60)
         name = 'install.ps1' if req.path.endswith('/install.ps1') else 'install.sh'
@@ -206,6 +215,7 @@ def create(origin, state, demo=False, base_path=''):
     app.add_routes([
         web.get(base_path+'/', page), *(web.get(path, page) for path in auth_pages),
         web.get(base_path+'/d/{device:[a-f0-9]{24}}', page),
+        web.get(base_path+'/updates/{kind}/{name}', release_download),
         web.get(base_path+'/install.sh', download), web.get(base_path+'/install.ps1', download),
         web.get(base_path+'/manifest.webmanifest', manifest),
         web.get(base_path+'/{name:connect\\.(js|css)}', asset),

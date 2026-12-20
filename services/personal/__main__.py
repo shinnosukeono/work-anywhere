@@ -12,6 +12,9 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 import zipfile
+if '_worker' in sys.argv[1:]:
+    from release_control import acquire_process_lock
+    acquire_process_lock()
 from personal_access import unix_address
 
 with zipfile.ZipFile(sys.argv[0]) as bundle:
@@ -158,7 +161,13 @@ def configure(args):
             raise ValueError('--origin 只能填写你控制的完整 HTTPS 站点地址，不含路径。')
         if parsed.port == 443:
             origin = origin[:-4]
-    return dict(project=str(project), port=port, origin=origin)
+    result = dict(project=str(project), port=port, origin=origin)
+    if not CONNECT:
+        from release_updates import feed_url
+        feed = args.update_feed or saved.get('update_feed') or 'https://996.oridock.com/updates/personal/stable.json'
+        feed_url(feed)
+        result['update_feed'] = feed
+    return result
 
 
 def serve():
@@ -267,7 +276,7 @@ def main():
     parser = argparse.ArgumentParser(prog=PROGRAM.name, description='Work Anywhere · 在你自己的设备上接续 Agent 会话')
     parser.add_argument('command', nargs='?', default='start',
                         metavar='操作', help='start 启动，login 生成链接，status 查看状态，doctor 检查环境，stop 停止，uninstall 卸载',
-                        choices=['install', 'start', 'login', 'status', 'doctor', 'stop', 'uninstall', '_serve'])
+                        choices=['install', 'start', 'login', 'status', 'doctor', 'stop', 'uninstall', '_serve', '_worker'])
     parser.add_argument('--project', help='默认项目目录，首次默认为当前目录。还会发现本账号的 CLI 会话。')
     if CONNECT:
         parser.set_defaults(port=None, origin=None)
@@ -275,6 +284,7 @@ def main():
         parser.add_argument('--pair', help='网站生成的短期绑定请求编号')
         parser.add_argument('--autostart', action='store_true', help='尝试配置登录自启服务')
     else:
+        parser.add_argument('--update-feed', help='可信发布站点的 HTTPS 稳定版本清单地址')
         parser.add_argument('--port', type=int, help='本机回环端口，默认为 19686')
         parser.add_argument('--origin', help='已配置的私有 HTTPS 反向代理地址，传空字符串可恢复本机访问')
     parser.add_argument('--no-start', action='store_true', help='仅安装或配置，暂不启动')
@@ -288,8 +298,23 @@ def main():
         show(request('status'))
         return
     private_directory()
-    if args.command == '_serve':
+    if args.command == '_worker':
         return serve()
+    if args.command == '_serve':
+        from release_supervisor import Supervisor
+        settings = json.loads(CONFIG.read_text())
+        feed = (settings['server'] + '/updates/connect/stable.json' if CONNECT
+                else settings.get('update_feed', 'https://996.oridock.com/updates/personal/stable.json'))
+        # The parent remains alive while the child closes its archive and sockets.
+        # This also permits atomic replacement of the zipapp on Windows.
+        def update_probe():
+            from release_updates import file_lock
+            with file_lock(DATA/'command.lock', blocking=False):
+                return bool(request('status'))
+        code = Supervisor(PROGRAM, 'connect' if CONNECT else 'personal', DATA/'updates', feed,
+                          [sys.executable, '-I', '-X', 'utf8', str(PROGRAM), '_worker'], probe=update_probe,
+                          restart_command=[sys.executable,'-I','-X','utf8',str(PROGRAM),'_serve']).run()
+        raise SystemExit(code)
     with (DATA / 'command.lock').open('a') as lock:
         acquire(lock)
         if args.command in ('start', 'install'):
@@ -299,6 +324,9 @@ def main():
         if request('stop'):
             with (DATA / 'service.lock').open('a') as service_lock:
                 acquire(service_lock)
+            from release_updates import file_lock
+            with file_lock(DATA/'updates/supervisor.lock'):
+                pass
         print('Work Anywhere 已停止，登录链接与浏览器会话已失效。')
         if args.command == 'uninstall' and installed():
             if CONNECT:

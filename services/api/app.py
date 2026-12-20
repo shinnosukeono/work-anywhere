@@ -588,6 +588,32 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             data = {**data, "machines": self.machine_list(machines), "machine": machine["id"]}
         return code, data
 
+    def updates_request(self, post=False):
+        machine, _, error = self.machine_target()
+        if error:
+            return self.send_json(*error)
+        if machine.get('shared_share'):
+            return self.send_json(403, {'error': '只有设备所有者可以管理版本更新'})
+        payload = None
+        if post:
+            if self.headers.get_all('Origin') != [ALLOWED_ORIGIN]:
+                return self.send_json(403, {'error': '更新设置来源无效'})
+            try:
+                if (self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding')
+                        or len(self.headers.get_all('Content-Length', [])) != 1
+                        or not 0 < int(self.headers['Content-Length']) <= 1024):
+                    raise ValueError()
+                payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                if not isinstance(payload, dict) or not payload or set(payload)-{'automatic','action'}:
+                    raise ValueError()
+                if 'automatic' in payload and type(payload['automatic']) is not bool:
+                    raise ValueError()
+                if 'action' in payload and payload['action'] not in ('check','install'):
+                    raise ValueError()
+            except (ValueError, TypeError, RecursionError):
+                return self.send_json(400, {'error': '无效的更新设置'})
+        return self.send_json(*bridge_request('/updates', payload, base=machine['base'], token_file=machine['token_file']))
+
     def account_login(self):
         """Only an authenticated owner can sign a CLI into an explicitly selected device."""
         if self.headers.get_all("Origin") != [ALLOWED_ORIGIN]:
@@ -799,6 +825,15 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
     def do_GET(self) -> None:
         url = urlsplit(self.path)
         path = url.path
+        if path.startswith('/updates/'):
+            from release_files import release_file
+            try:
+                _, _, kind, name = path.split('/')
+                resource = release_file(os.environ.get('VOICEIDE_UPDATE_RELEASES', str(ROOT/'releases')), kind, name)
+                return self._write_body(200, 'application/json' if name=='stable.json' else 'application/octet-stream',
+                                        resource.read_bytes(), 'no-store', [])
+            except (ValueError, OSError):
+                return self.send_json(404, {'error': '尚未发布此版本'})
         if path == '/sprout-resources':
             body=(ROOT / 'apps' / 'mobile' / 'sprout-resources.html').read_bytes()
             return self._write_body(200,'text/html; charset=utf-8',body,'no-store',[('Content-Security-Policy',"frame-ancestors https://research.oridock.com https://996.oridock.com 'self'")])
@@ -909,6 +944,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             return
         if path == "/api/codex/relays":
             return self.relay_settings(path)
+        if path == '/api/codex/updates':
+            return self.updates_request()
         if path == "/api/codex/usage":
             code, data = self.bridge_request("/usage")
             return self.send_json(code, data)
@@ -1347,6 +1384,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             return
         if self.meeting_post(path, self.dispatch_meeting):
             return
+        if path == '/api/codex/updates':
+            return self.updates_request(post=True)
         if path == "/api/codex/account-login":
             return self.account_login()
         if path == "/api/codex/machine-name":

@@ -1,5 +1,7 @@
 """Real TLS+WSS relay, generated installer and fake CLI, all confined to temporary user directories."""
 import http.client
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -388,6 +391,11 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         self.assertEqual(live_device['platform'], 'Linux')
         self.assertRegex(live_device['version'], r'^\d{4}\.\d+\.\d+\.\d+$')
         root = '/d/'+device+'/api/codex/'
+        self.req(root+'updates',status=404,user='second')
+        self.assertTrue(self.req(root+'updates')['supported'])
+        self.req(root+'updates',dict(automatic=False))
+        self.assertFalse(self.req(root+'updates')['automatic'])
+        self.req(root+'updates',dict(feed='https://other.test'),400)
         self.req(root+'projects',status=404,user='second')
         sidebar = '/d/'+device+'/api/sidebar'
         self.req(sidebar,status=404,user='second')
@@ -439,6 +447,44 @@ print(json.dumps(dict(type='result',result='done',is_error=False)),flush=True)
         wait_online()
         self.assertEqual(len(received.read_text().splitlines()),1)
         self.assertEqual(self.req(root+'projects')['online'],True)
+        # Publish a real package through the TLS portal, then update this
+        # already paired client without rebinding or replaying its prior task.
+        binding=(data/'device.json').read_bytes()
+        with zipfile.ZipFile(program) as archive:
+            members={name:archive.read(name) for name in archive.namelist()}
+        release=json.loads(members['release.json'])
+        old=release['version'];new=old.rsplit('.',1)[0]+'.'+str(int(old.rsplit('.',1)[1])+1)
+        members['release_info.py']=members['release_info.py'].replace(old.encode(),new.encode()).replace(
+            str(release['sequence']).encode(),str(release['sequence']+1).encode())
+        release.update(version=new,sequence=release['sequence']+1)
+        release['files']={name:hashlib.sha256(content).hexdigest() for name,content in members.items() if name!='release.json'}
+        members['release.json']=json.dumps(release).encode()
+        stream=io.BytesIO()
+        with zipfile.ZipFile(stream,'w') as archive:
+            for name,content in members.items():archive.writestr(name,content,compress_type=zipfile.ZIP_DEFLATED)
+        payload=stream.getvalue();checksum=hashlib.sha256(payload).hexdigest()
+        manifest={k:v for k,v in release.items() if k!='files'}
+        manifest.update(artifact='v'+new+'-'+checksum[:12]+'.pyz',sha256=checksum,size=len(payload),
+                        platforms=['linux'],rollout=100,notes='测试已绑定设备更新')
+        published=self.bundle/'static/releases/connect';published.mkdir(parents=True)
+        (published/manifest['artifact']).write_bytes(payload)
+        (published/'stable.json').write_text(json.dumps(manifest))
+        self.req(root+'updates',dict(action='check'))
+        def update_state(expected):
+            status=json.loads((data/'updates/status.json').read_bytes())
+            self.assertNotIn(status.get('state'),('error','rolled_back'),status)
+            return status.get('state')==expected
+        wait_for(lambda:update_state('available'),25)
+        self.assertEqual(self.req(root+'updates')['current_version'],old)
+        self.req(root+'updates',dict(action='install'))
+        wait_for(lambda:update_state('up_to_date'),35)
+        wait_online()
+        wait_for(lambda:self.req('/api/devices')['devices'][0]['version']==new)
+        self.assertEqual((data/'device.json').read_bytes(),binding)
+        self.assertEqual(self.req(root+'updates')['current_version'],new)
+        self.assertEqual(self.req(root+'projects')['pinned_projects'],['demo'])
+        self.assertEqual(self.req(root+'projects')['projects'][0]['threads'][0]['id'],sid)
+        self.assertEqual(len(received.read_text().splitlines()),1)
         cli('stop')
         wait_for(lambda:not online())
         self.req(root+'projects',status=503)

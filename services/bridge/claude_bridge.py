@@ -15,6 +15,10 @@ import sqlite3
 import stat
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import release_control
+if __name__ == "__main__":
+    release_control.acquire_process_lock()
+
 import queue_recovery
 import bridge_updates
 import queue_edit
@@ -106,6 +110,7 @@ STEER_ANSWER_WAIT = 3  # seconds a Codex task whose turn is over still waits for
 # job id -> {'process': Popen, 'interrupt': callable or None, 'steer': callable or None}, for stopping a task and
 # for putting a message into its turn
 RUNNING = {}
+UPDATES = release_control.Control(STATE_FILE.parent/'updates', LOCK, STATE, RUNNING)
 GEMINI_POOL_MAX_IDLE = max(0, int(CONFIG.get('gemini_max_idle', 2)))
 GEMINI_POOL_IDLE_SECONDS = max(0, int(CONFIG.get('gemini_idle_seconds', 900)))
 GEMINI_POOL = {}  # thread_id -> warm idle agy worker entry
@@ -3199,6 +3204,8 @@ def stop_thread(thread_id):
 
 
 def claim_job():
+    if UPDATES.paused():
+        return None
     # Called under LOCK: serialize turns only within the same thread so distinct chats run concurrently.
     busy = {j['thread_id'] for j in STATE['jobs'].values() if j['status'] == 'running'}
     waiting = sorted(
@@ -3537,6 +3544,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.authorized():
             return self.send_json(403, {'error': 'Forbidden'})
+        if urlsplit(self.path).path == '/updates':
+            return UPDATES.handle(self)
         if self.path.startswith('/relay/'):
             return RELAYS.proxy(self, 'GET')
         if queue_recovery.handle(self, urlsplit(self.path).path, recovery_controller): return
@@ -3767,8 +3776,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404, {'error': 'Not found'})
 
     def do_POST(self):
+        try:
+            with UPDATES.writer():
+                return self._do_POST()
+        except release_control.UpdateError as error:
+            return self.send_json(503, {'error': str(error)})
+
+    def _do_POST(self):
         if not self.authorized():
             return self.send_json(403, {'error': 'Forbidden'})
+        if urlsplit(self.path).path == '/updates':
+            return UPDATES.handle(self, post=True)
         if self.path.startswith('/relay/'):
             return RELAYS.proxy(self, 'POST')
         if self.path == '/account-login':
@@ -3899,6 +3917,7 @@ def start_workers():
     threading.Thread(target=account_monitor, daemon=True).start()
     for _ in range(MAX_WORKERS):
         threading.Thread(target=worker, daemon=True).start()
+    UPDATES.start()
 
 
 if __name__ == '__main__':

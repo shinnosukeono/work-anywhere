@@ -160,6 +160,7 @@ import sys,json
 from pathlib import Path
 record = Path.home()/'.gemini/antigravity-cli/antigravity-oauth-token'
 if sys.argv[-1]=='--status':
+    print('Signed in as test@example.test (Google OAuth).' if record.exists() else 'Not signed in')
     sys.exit(0 if record.exists() else 1)
 if sys.argv[-1]!='--no-browser':
     sys.exit(1)
