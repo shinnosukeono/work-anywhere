@@ -198,6 +198,36 @@ class Hosted(unittest.TestCase):
         self.assertEqual(json.loads(header)['status'],status)
         return json.loads(body)
 
+    def via_217(self):
+        entry=self.entries.pop()
+        self.assertEqual(entry['id'],'130')
+        self.devices['217'].RELAYS.items['130']=dict(id='130',label='130',local_port=entry['bridge_port'],
+                                                    token=Path(entry['bridge_token_file']).read_text())
+        self.registry.write_text(json.dumps(dict(jontyhuang=dict(machines=self.entries),guest=dict(machines=[]))))
+
+    def test_encrypted_relay_through_locked_host(self):
+        self.via_217()
+        self.assertFalse(self.get('130','e2ee/verify')['active'])
+        self.activate('217')
+        self.assertFalse(self.get('130','e2ee/verify')['active'])
+        # The host is locked while the target still has a readable catalog.
+        self.request('/api/codex/projects?machine=217/130',expected=423)
+        self.request(self.api('130')+'/challenge',b'',user='guest',expected=404)
+        self.activate('130')
+        self.assertEqual(self.get('130','codex/projects')['device'],'130')
+        self.assertTrue(self.get('130','codex/private-notices',dict(enabled=True))['enabled'])
+        host=self.entries[0]
+        client=http.client.HTTPConnection('127.0.0.1',host['bridge_port'],timeout=5)
+        try:
+            client.request('GET','/relay/130/e2ee/notice',headers={
+                'X-Voiceide-Bridge-Token':Path(host['bridge_token_file']).read_text()})
+            self.assertEqual(set(json.load(client.getresponse())),{'session','change'})
+        finally:
+            client.close()
+        self.devices['217'].RELAYS.items.clear()
+        self.request(self.api('130')+'/challenge',b'',expected=502)
+        self.assertEqual(self.get('217','codex/projects')['device'],'217')
+
     def test_prepare_and_restrict(self):
         for name in self.keys:
             self.assertNotEqual(self.cli(name,'enable').returncode,0)
@@ -417,6 +447,7 @@ class Hosted(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('WA_UI'),'Set WA_UI=1 for real browser checks')
     def test_web(self):
+        self.via_217()
         self.simulate_lost_ack = True
         for rank,name in enumerate(self.keys):
             self.activate(name)

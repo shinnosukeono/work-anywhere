@@ -165,6 +165,24 @@ class NotifierTest(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
+    def test_encrypted_relay_notice_survives_host_activation(self):
+        login='jontyhuang'
+        self.machines[0]['_owner']=login
+        self.notifier.machines_for=lambda user:self.machines
+        def fetch(machine,path):
+            if path=='/projects':
+                if machine['id']=='217' and not locked:
+                    return 200,dict(projects=[],relays=[dict(id='130')])
+                return 423,{}
+            self.assertEqual(path,'/e2ee/notice')
+            if machine['id']=='217':
+                return 200,{}
+            self.assertEqual(machine['base'],'http://127.0.0.1:18998/relay/130')
+            return 200,dict(session='a'*32,change='b'*32)
+        self.notifier.fetch=fetch
+        for locked in (False,True):
+            self.assertEqual(self.notifier.look(login)['217/130'],('a'*32,'b'*32))
+
     def test_encrypted_notices_never_forward_identifiers_or_content(self):
         self.machines[0]['_owner']='jonty'
         self.store.add('jonty', SUB)

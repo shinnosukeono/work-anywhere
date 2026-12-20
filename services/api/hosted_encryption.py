@@ -21,17 +21,26 @@ def machines(handler):
     if not workspace:
         return {}
     login, _ = workspace
-    # Never resolve a relay id, a guest share or another user's device.
+    # Only direct ownership or the owner's fixed 217 -> 130 route. Never
+    # resolve a user-provided path, discovered relay or guest share.
     if login != 'jontyhuang':
         return {}
-    return {hashlib.sha256(f'wa-ssh:{login}:{m["id"]}'.encode()).hexdigest()[:24]: m
-            for m in handler.own_machines() if m['id'] in ('217', '218', '130')}
+    owned = {m['id']: m for m in handler.own_machines() if m['id'] in ('217', '218', '130')}
+    if '217' in owned and '130' not in owned:
+        owned['130'] = dict(owned['217'], id='130', label='130', via_217=True)
+    return {hashlib.sha256(f'wa-ssh:{login}:{name}'.encode()).hexdigest()[:24]: m
+            for name, m in owned.items()}
 
 
 def upstream(machine, method, target, body=None):
     url = urlsplit(machine['base'])
     if url.hostname != '127.0.0.1' or url.scheme != 'http' or not url.port:
         raise ValueError()
+    if machine.get('via_217'):
+        if machine['id'] != '130' or (method, target) not in (
+                ('GET', '/e2ee'), ('POST', '/e2ee/challenge'), ('POST', '/e2ee')):
+            raise ValueError()
+        target = '/relay/130' + target
     headers = {'X-Voiceide-Bridge-Token': machine['token_file'].read_text(encoding='ascii').strip(),
                'Content-Type': BINARY, 'Connection':'close'}
     client = http.client.HTTPConnection('127.0.0.1', url.port, timeout=35 if body is not None else 2)
@@ -185,7 +194,11 @@ def post(handler, origin):
         client, response = upstream(machine, 'POST', '/e2ee'+(route[2] or ''), body)
         if response.status != 200 or response.headers.get_content_type() != BINARY:
             raise ValueError()
-        if response.getheader('X-WA-Stream') == '1' and not route[2]:
+        # The existing relay forwards Content-Length but drops extension
+        # headers. Only event streams have no length. The browser verifies
+        # the opening record before dispatching events.
+        relayed_stream = machine.get('via_217') and response.getheader('Content-Length') is None
+        if not route[2] and (response.getheader('X-WA-Stream') == '1' or relayed_stream):
             streaming = True
             handler.close_connection = True
             handler.send_response(200)

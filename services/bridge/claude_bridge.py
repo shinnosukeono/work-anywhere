@@ -3647,6 +3647,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             try:
                 from wa_hosted_v2 import intercept
+                # 130 uses the existing SSH forward on 217. Only pass the
+                # sealed protocol through to RELAYS.proxy after the token check.
+                if CONFIG['device_name'] == '217' and (
+                        (self.command == 'GET' and self.path in ('/relay/130/e2ee', '/relay/130/e2ee/notice'))
+                        or (self.command == 'POST' and self.path in ('/relay/130/e2ee', '/relay/130/e2ee/challenge'))):
+                    return False
             except ModuleNotFoundError as missing:
                 # Standalone hosts still using the original package can upgrade
                 # separately. A broken dependency must never change packages.

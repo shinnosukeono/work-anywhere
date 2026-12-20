@@ -308,16 +308,26 @@ class Notifier:
         """{machine or "<machine>/<device>" id: its sessions}, None for one that did not answer."""
         found = {}
         names = self.names_for(login) if self.names_for else {}
-        for machine in self.machines_for(login):
+        def marker(machine):
+            code, signal = self.fetch(machine, '/e2ee/notice')
+            if (code == 200 and isinstance(signal, dict)
+                    and all(isinstance(signal.get(k), str) and len(signal[k]) == 32
+                            for k in ('session', 'change'))):
+                return signal['session'], signal['change']
+            return None
+
+        machines = list(self.machines_for(login))
+        for machine in machines:
+            via_217 = (login == machine.get('_owner') == 'jontyhuang' and machine['id'] == '217'
+                       and not any(m['id'] == '130' for m in machines))
             code, listing = self.fetch(machine, "/projects")
             if code == 423 and machine.get('_owner') == login and machine['id'] in ('217', '218', '130'):
                 # Enrolled agents refuse the ordinary catalog. This optional signal
                 # carries no workspace data, even for a previously subscribed browser.
-                code, signal = self.fetch(machine, '/e2ee/notice')
-                valid = (code == 200 and isinstance(signal, dict)
-                         and all(isinstance(signal.get(k), str) and len(signal[k]) == 32
-                                 for k in ('session', 'change')))
-                found[machine['id']] = (signal['session'], signal['change']) if valid else None
+                found[machine['id']] = marker(machine)
+                if via_217:
+                    # An encrypted host no longer returns its relay catalog.
+                    found['217/130'] = marker(dict(machine, id='217/130', base=machine['base']+'/relay/130'))
                 continue
             if code != 200 or not isinstance(listing, dict):
                 found[machine["id"]] = None
@@ -328,6 +338,9 @@ class Notifier:
                     relayed = {**machine, "id": machine["id"] + "/" + relay["id"], "label": str(relay.get("label") or relay["id"]),
                                "base": machine["base"] + "/relay/" + relay["id"]}
                     code, inner = self.fetch(relayed, "/projects")
+                    if code == 423 and via_217 and relay['id'] == '130':
+                        found['217/130'] = marker(relayed)
+                        continue
                     found[relayed["id"]] = (sessions(inner, relayed["id"], names.get(relayed["id"], relayed["label"]))
                                             if code == 200 and isinstance(inner, dict) else None)
         return found
