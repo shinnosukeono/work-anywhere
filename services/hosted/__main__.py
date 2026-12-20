@@ -41,19 +41,19 @@ def main():
         raise ValueError('本安装程序仅适用于 217、218 的独立桥接')
     dependencies()
     root = DATA/'e2ee'
-    if args.action == 'prepare':
+    active = os.path.lexists(DATA/'e2ee-required') or os.path.lexists(root/'required')
+    if args.action == 'prepare' and not active:
         root.mkdir(mode=0o700, exist_ok=True)
     private(root)
     key_file = root/'device.json'
     with (root/'control.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.action == 'prepare' and not key_file.exists():
-            if (root/'required').exists():
+            if active:
                 raise ValueError('已启用设备缺少密钥，请从本机私有备份恢复')
             write(key_file, dict(key=secrets.token_urlsafe(32), epoch=secrets.token_hex(16)))
         record = json.loads(key_file.read_bytes())
         decode_key(record['key'])
-        active = (root/'required').exists()
         if args.action == 'show':
             if not sys.stdout.isatty():
                 raise ValueError('配对密钥只能在自己的交互式终端查看')
@@ -82,6 +82,9 @@ def main():
             print('请确认任务已结束并关闭旧工作台。切换会阻止云端直接读取会话、共享和消息推送。')
             if input('输入本机设备名确认启用  ').strip() != name:
                 raise ValueError('已取消')
+            if not 0 <= time.time()-proof.stat().st_mtime <= 600:
+                raise ValueError('验证已过期，请重新验证后再启用')
+            write(DATA/'e2ee-required', dict(version=1))
             write(root/'required', dict(version=1))
             active = True
         print(name, '已要求端到端加密' if active else '密钥已准备，尚未启用端到端加密')

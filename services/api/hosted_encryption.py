@@ -64,12 +64,31 @@ def private_page(handler, body):
         ('Referrer-Policy','no-referrer'), ('X-Content-Type-Options','nosniff')])
 
 
-def selector(handler, entries):
+def enrollment(handler, entries, *, refresh=False):
+    # An unavailable device cannot attest to being unencrypted. Remember a
+    # confirmed cutover across API restarts, separate from editable settings.
+    marker = handler.preference_store.directory.parent/'hosted-e2ee'/'jontyhuang'
+    try:
+        marker.lstat()
+        pinned = True
+    except FileNotFoundError:
+        pinned = False
+    except OSError:
+        pinned = True
+    if pinned and not refresh:
+        return True, {}
+    states = {scope: state(machine) for scope,machine in entries.items()}
+    if not pinned and 'active' in states.values():
+        marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        marker.touch(mode=0o600, exist_ok=True)
+        pinned = True
+    return pinned, states
+
+
+def selector(handler, entries, pinned, states):
     cards = []
-    ordinary = True
     for scope, machine in entries.items():
-        status = state(machine)
-        ordinary = ordinary and status != 'active'
+        status = states[scope]
         label = {'active':'端到端加密', 'prepared':'等待配对 · 尚未启用', 'unavailable':'离线或尚未安装'}[status]
         name = html.escape(machine['label'])
         if name != machine['id']:
@@ -85,29 +104,33 @@ color:inherit;text-decoration:none;margin-bottom:12px;gap:12px;overflow-wrap:any
 span,small{color:#146a56;font-size:14px}a:focus-visible,a:hover{outline:2px solid #146a56}
 footer a{justify-content:center;background:transparent;color:#435663;font-size:14px}
 </style><main><small>Work Anywhere</small><h1>加密工作台</h1>''' + ''.join(cards) +
-        ('<footer><a href="/">返回普通工作台</a></footer>' if ordinary else '') + '</main></html>')
+        ('<footer><a href="/">返回普通工作台</a></footer>' if not pinned else '') + '</main></html>')
 
 
 def get(handler, url, root):
     path = url.path
     page = PAGE.fullmatch(path)
-    if not page and path not in ('/secure','/api/devices','/'):
+    if not page and path not in ('/secure','/api/devices','/','/inbox'):
         return False
     entries = machines(handler)
-    if path == '/':
-        if not entries:
+    if not entries or (page and page[1] not in entries):
+        if path in ('/', '/inbox'):
             return False
-        # Route the owner to a picker once a device has actually cut over.
-        if not any(state(m) == 'active' for m in entries.values()):
+        handler.send_json(404, {'error':'未找到此设备'})
+        return True
+    try:
+        pinned, states = enrollment(handler, entries, refresh=path in ('/secure','/api/devices'))
+    except OSError:
+        handler.send_json(503, {'error':'无法保存加密状态，请重试'})
+        return True
+    if path in ('/', '/inbox'):
+        if not pinned:
             return False
         handler._write_body(303, 'text/plain', b'', extra_headers=[('Location','/secure')])
-        return True
-    if not entries or (page and page[1] not in entries):
-        handler.send_json(404, {'error':'未找到此设备'})
     elif path == '/secure':
-        selector(handler, entries)
+        selector(handler, entries, pinned, states)
     elif path == '/api/devices':
-        handler.send_json(200, dict(devices=[dict(id=k, label=m['label'], online=state(m)=='active', encrypted=True)
+        handler.send_json(200, dict(devices=[dict(id=k, label=m['label'], online=states[k]=='active', encrypted=True)
                                              for k,m in entries.items()]))
     else:
         scope = page[1]

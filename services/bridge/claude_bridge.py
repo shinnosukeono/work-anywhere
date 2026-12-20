@@ -3501,18 +3501,32 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {'error': str(exc)})
         return self.send_json(200, {'relay': relay, 'relays': RELAYS.listing(detail=True)})
 
+    @staticmethod
+    def encryption_required():
+        # A missing or unreadable key directory must not reopen the plain API.
+        for path in (STATE_FILE.parent / 'e2ee-required', STATE_FILE.parent / 'e2ee/required'):
+            try:
+                path.lstat()
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return True
+            return True
+        return False
+
     def encryption_request(self):
         if getattr(self, '_wa_private', False):
             return False
         root = STATE_FILE.parent / 'e2ee'
-        if not os.path.lexists(root):
+        active = self.encryption_required()
+        if not active and not os.path.lexists(root):
             return False
         try:
             from wa_hosted import intercept
         except ImportError:
             self.send_json(503, {'error': '加密模块未就绪'})
             return True
-        return intercept(self, root, CONFIG['device_name'])
+        return intercept(self, root, CONFIG['device_name'], active=active)
 
     def authorized(self):
         return hmac.compare_digest(self.headers.get('X-Voiceide-Bridge-Token', ''), TOKEN)
@@ -3611,7 +3625,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 while True:
                     events = subscriber.drain(8)
-                    if not getattr(self, '_wa_private', False) and os.path.lexists(STATE_FILE.parent / 'e2ee/required'):
+                    if not getattr(self, '_wa_private', False) and self.encryption_required():
                         break
                     if not events:
                         self.wfile.write(b': keepalive\n\n')

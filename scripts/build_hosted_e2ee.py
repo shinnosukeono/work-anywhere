@@ -23,7 +23,7 @@ def build(out):
     shutil.copyfile(__file__, out/'stage.py')
     shutil.copyfile(ROOT/'scripts/check_hosted_candidate.py', out/'check.py')
     current = (ROOT/'services/bridge/claude_bridge.py').read_bytes()
-    hook = current[current.index(b'    def encryption_request(self):'):current.index(b'    def authorized(self):')]
+    hook = current[current.index(b'    @staticmethod\n    def encryption_required():'):current.index(b'    def authorized(self):')]
     (out/'handler.txt').write_bytes(hook)
 
 
@@ -39,7 +39,7 @@ def patch(source, hook):
         (b"            return self.send_json(403, {'error': 'Forbidden'})", 2,
          b"        if self.encryption_request():\n            return\n", False),
         (b'                    events = subscriber.drain(8)', 1,
-         b"                    if not getattr(self, '_wa_private', False) and os.path.lexists(STATE_FILE.parent / 'e2ee/required'):\n                        break\n", False),
+         b"                    if not getattr(self, '_wa_private', False) and self.encryption_required():\n                        break\n", False),
     ):
         indexes = [i for i,line in enumerate(lines) if line.rstrip() == text]
         if len(indexes) != count:

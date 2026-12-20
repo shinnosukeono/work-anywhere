@@ -156,6 +156,18 @@ class Hosted(unittest.TestCase):
         self.request(self.api('217')+'/challenge',b'',user='guest',expected=404)
         self.request(self.api('217')+'?machine=218',b'',expected=404)
 
+    def test_entry_after_activation_and_disconnect(self):
+        for path in ('/', '/inbox'):
+            self.request(path)
+        self.activate('217')
+        self.request('/inbox',expected=303)
+        self.entries[0]['bridge_token_file']=str(self.root/'unavailable')
+        self.registry.write_text(json.dumps(dict(jontyhuang=dict(machines=self.entries),guest=dict(machines=[]))))
+        for path in ('/', '/inbox'):
+            self.request(path,expected=303)
+            self.request(path,user='guest')
+        self.assertNotIn('返回普通工作台'.encode(),self.request('/secure'))
+
     def test_local_activation_and_confidential_turn(self):
         name='217'
         self.assertFalse(self.get(name,'e2ee/verify')['active'])
@@ -198,6 +210,28 @@ class Hosted(unittest.TestCase):
         self.assertNotIn(b'private-document',wire)
         raw=key.decrypt((1).to_bytes(12,'big'),wire,INFO+b'/response')
         self.assertEqual(raw.split(b'\n',1)[1],sample)
+        # Loss of either activation marker, or of the entire key directory,
+        # must never silently open the ordinary bridge.
+        root=self.root/name/'.config/workanywhere/e2ee'
+        (root/'required').unlink()
+        self.request('/api/codex/projects?machine='+name,expected=423)
+        self.assertTrue(self.get(name,'e2ee/verify')['active'])
+        root.rename(root.with_name('unavailable'))
+        self.request('/api/codex/projects?machine='+name,expected=423)
+        self.assertNotEqual(self.cli(name,'status').returncode,0)
+
+    def test_legacy_stream_closes_on_activation(self):
+        entry=self.entries[0]
+        conn=http.client.HTTPConnection('127.0.0.1',entry['bridge_port'],timeout=5)
+        self.addCleanup(conn.close)
+        conn.request('GET','/events',headers={'X-Voiceide-Bridge-Token':Path(entry['bridge_token_file']).read_text()})
+        response=conn.getresponse()
+        self.addCleanup(response.close)
+        self.assertEqual(response.status,200)
+        self.assertEqual(response.read(23),b'event: ready\ndata: {}\n\n')
+        self.activate('217')
+        self.devices['217'].publish_changes({'private-after-activation':True})
+        self.assertEqual(response.read(),b'')
 
     def test_stream_and_replay(self):
         for name in self.keys:
@@ -219,6 +253,8 @@ class Hosted(unittest.TestCase):
             kind=b'/open' if i==1 else b'/line'
             self.assertEqual(cipher.decrypt(i.to_bytes(12,'big'),wire,INFO+kind),line)
         self.assertEqual(self.cli('218','rotate').returncode,0)
+        self.devices['218'].publish_changes({'private-after-rotate':True})
+        self.assertEqual(response.read(),b'')
         _,stale=self.seal('218','codex/projects')
         self.request(target,stale,expected=502)
         self.assertEqual(self.get('217','codex/projects')['device'],'217')

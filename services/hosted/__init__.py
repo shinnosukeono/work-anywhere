@@ -171,9 +171,8 @@ class Private(PreferenceMixin, SectionMixin):
         return super().do_GET()
 
 
-def intercept(outer, root, name):
+def intercept(outer, root, name, *, active):
     """Called only after validating the original SSH bridge token."""
-    active = os.path.lexists(root/'required')
     if outer.path not in ('/e2ee', '/e2ee/challenge'):
         if not active:
             return False
@@ -214,7 +213,8 @@ def intercept(outer, root, name):
         inner = type('SealedRequest', (Private, type(outer)), {})(outer, device, reply, method, target, body)
         inner.dispatch()
         if inner.stream:
-            outer.wfile.write(reply.record(b'line'))
+            if device.current():
+                outer.wfile.write(reply.record(b'line'))
         elif inner.status and inner.mime and device.current():
             send(outer, reply.response(inner.status, inner.mime, inner.output.getvalue()))
         else:
