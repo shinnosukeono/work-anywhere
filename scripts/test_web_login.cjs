@@ -46,13 +46,20 @@ const origin=process.env.LOGIN_TEST_ORIGIN,password=process.env.LOGIN_TEST_PASSW
  const replay=await browserType.launch(browserOptions);
  try{const c=await replay.newContext({ignoreHTTPSErrors:true});await c.addCookies([session]);const p=await c.newPage();await p.goto(origin+'/');await p.waitForURL('**/login')}finally{await replay.close()}
  // Accounts awaiting a computer binding can also sign out.
+ await page.selectOption('#uiLanguage','ja');
+ await page.waitForSelector('html[lang=ja]');
  await page.fill('#username','bob');await page.fill('#password',password);await page.click('#submit');await page.waitForURL(origin+'/');
+ await page.waitForSelector('html[lang=ja]');
+ assert.equal(await page.innerText('#signOut'),'ログアウト');
  await page.click('#signOut');await page.waitForURL('**/login');
+ await page.waitForSelector('html[lang=ja]');
  // Private/session-only choice creates no persistent login cookie.
  await page.fill('#username','alice');await page.fill('#password',password);await page.uncheck('#remember');
  await page.click('#submit');await page.waitForURL(origin+'/');
  assert.equal((await context.cookies()).find(c=>c.name==='__Host-workanywhere-session').expires,-1);
  // Expiry while the page is open returns to login when a protected API responds 401.
+ await page.waitForFunction(()=>typeof api==='function' && accountPreferencesUser==='alice');
+ assert.equal(await page.getAttribute('html','lang'),'ja');
  await context.clearCookies({name:'__Host-workanywhere-session'});
  await page.evaluate(()=>{void api('/api/auth/session').catch(()=>{})}).catch(e=>{if(!e.message.includes('Execution context was destroyed'))throw e});
  await page.waitForURL('**/login');

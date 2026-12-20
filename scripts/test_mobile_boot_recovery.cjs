@@ -46,7 +46,7 @@ test('a started but incomplete boot needs manual recovery; ready cleans up',()=>
   assert.equal([...f.window.listeners.values(),...f.document.listeners.values()].reduce((n,set)=>n+set.size,0),0);
 });
 function apiFixture(fetch){
-  let serial=0;const timers=new Map(),context=vm.createContext({AbortController,Promise,Set,Error,
+  let serial=0;const timers=new Map(),context=vm.createContext({AbortController,Promise,Set,Error,uiText:text=>text,
     authRedirecting:false,machineEpoch:0,currentMachine:'alpha',activeReadRequests:new Set(),machineRequests:new Set(),
     machineUrl:(p,m)=>p+'?machine='+m,supportedThread:()=>true,requireLogin:()=>{context.authRedirecting=true},fetch,
     setTimeout:(fn,delay)=>{const id=++serial;timers.set(id,fn);return id},clearTimeout:id=>timers.delete(id)});

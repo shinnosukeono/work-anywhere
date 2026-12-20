@@ -3,11 +3,25 @@
 import json
 import sqlite3
 
-from login_page import login_html
+from login_page import LANGUAGE_RUNTIME, login_html
 from web_sessions import BROWSER_COOKIE, cookie_token, session_cookie
 
 LOGOUT_HTML = '''<button type="button" id="signOut" style="min-height:44px;padding:10px 20px">退出登录</button>
 <p id="logoutError" role="alert"></p><script>
+''' + LANGUAGE_RUNTIME + '''
+const uiText = initLanguage({
+  '的工作区': ['workspace','のワークスペース'],
+  '账号已开通，等待绑定你的电脑。': ['Your account is ready. Link your computer to continue.','アカウントを作成しました。PC の登録をお待ちください。'],
+  '绑定后，这里会显示你自己的项目和会话。': ['Your projects and sessions will appear here after pairing.','登録が完了するとプロジェクトとセッションが表示されます。'],
+  '查看站内消息': ['Open inbox','受信箱を開く'],
+  '退出登录': ['Sign out','ログアウト'],
+  '退出失败，请检查网络后重试。': ['Could not sign out. Check your connection.','ログアウトできません。接続をご確認ください。']
+});
+const workspaceTitle = document.querySelector('h2');
+if(workspaceTitle?.textContent.endsWith(' 的工作区')){
+  const owner = workspaceTitle.textContent.slice(0,-' 的工作区'.length);
+  workspaceTitle.textContent = owner + ' ' + uiText('的工作区');
+}
 document.getElementById('signOut').onclick=async function(){
   this.disabled=true;
   try{
@@ -15,7 +29,7 @@ document.getElementById('signOut').onclick=async function(){
     if(!response.ok)throw new Error();
     try{const accountSettings=!!localStorage.getItem('workanywhere-preferences-user');for(const storage of [localStorage,sessionStorage])for(const key of Object.keys(storage))if(/^(workanywhere-|working996-)/.test(key)&&(accountSettings||key!=='workanywhere-theme'))storage.removeItem(key)}catch{}
     location.replace('/login');
-  }catch{document.getElementById('logoutError').textContent='退出失败，请检查网络后重试。';this.disabled=false}
+  }catch{document.getElementById('logoutError').textContent=uiText('退出失败，请检查网络后重试。');this.disabled=false}
 };</script>'''
 
 

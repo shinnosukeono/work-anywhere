@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import workbench_ui
+from login_page import LANGUAGE_RUNTIME
 
 MAX_ENVELOPE = 32*1024*1024 + 16384
 PAGE = re.compile(r'/d/([a-f0-9]{24})')
@@ -86,6 +87,15 @@ def enrollment(handler, entries, *, refresh=False):
 
 
 def selector(handler, entries, pinned, states):
+    labels = {
+        '加密工作台 · Work Anywhere': ['Encrypted workspace · Work Anywhere', '暗号化ワークスペース · Work Anywhere'],
+        '加密工作台': ['Encrypted workspace', '暗号化ワークスペース'],
+        '端到端加密 ›': ['End-to-end encrypted ›', 'エンドツーエンド暗号化 ›'],
+        '等待配对 · 尚未启用 ›': ['Pairing pending · Inactive ›', 'ペアリング待ち · 無効 ›'],
+        '离线或尚未安装 ›': ['Offline or not installed ›', 'オフラインまたは未導入 ›'],
+    }
+    if not pinned:
+        labels['返回普通工作台'] = ['Back to workspace', 'ワークスペースに戻る']
     cards = []
     for scope, machine in entries.items():
         status = states[scope]
@@ -93,7 +103,7 @@ def selector(handler, entries, pinned, states):
         name = html.escape(machine['label'])
         if name != machine['id']:
             name += ' · '+machine['id']
-        cards.append(f'<a href="/d/{scope}"><strong>{name}</strong><span>{label} ›</span></a>')
+        cards.append(f'<a href="/d/{scope}"><strong translate="no">{name}</strong><span>{label} ›</span></a>')
     private_page(handler, '''<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>加密工作台 · Work Anywhere</title>
 <style>
@@ -104,7 +114,10 @@ color:inherit;text-decoration:none;margin-bottom:12px;gap:12px;overflow-wrap:any
 span,small{color:#146a56;font-size:14px}a:focus-visible,a:hover{outline:2px solid #146a56}
 footer a{justify-content:center;background:transparent;color:#435663;font-size:14px}
 </style><main><small>Work Anywhere</small><h1>加密工作台</h1>''' + ''.join(cards) +
-        ('<footer><a href="/">返回普通工作台</a></footer>' if not pinned else '') + '</main></html>')
+        ('<footer><a href="/">返回普通工作台</a></footer>' if not pinned else '') + '</main><script>' +
+        LANGUAGE_RUNTIME + '''
+initLanguage(''' + json.dumps(labels, ensure_ascii=False) + ''');
+</script></html>''')
 
 
 def get(handler, url, root):

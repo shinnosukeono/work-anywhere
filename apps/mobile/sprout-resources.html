@@ -31,13 +31,114 @@
 </section>
 <section class="cli-section"><div class="section-heading"><h3>CLI</h3><div class="cli-controls"><label class="device-picker"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="1.5" y="2" width="13" height="9" rx="1.5"/><path d="M5 14h6m-3-3v3"/></svg><select id="device" aria-label="执行设备"></select></label><span id="deviceState"></span><button id="refresh" class="refresh-button" type="button" aria-label="刷新资源" title="刷新资源"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M13 6a5.3 5.3 0 1 0 .2 4M13 2v4H9"/></svg></button></div></div><div id="usage" class="usage-grid"></div><p id="notice" class="connection-note" role="status"></p></section>
 <script>
+// BEGIN shared language runtime
+// Bind static labels before any user data is rendered. Dynamic views call
+// uiText only on UI strings, never on a rendered message or a project name.
+function initLanguage(labels) {
+  const key = 'wa-ui-language';
+  let language;
+  try { language = localStorage.getItem(key) } catch {}
+  const index = ['en', 'ja'].indexOf(language);
+  if (index < 0) language = 'zh-CN';
+  document.documentElement.lang = language;
+  function translate(text) {
+    if (index < 0 || typeof text !== 'string') return text;
+    const source = text.trim();
+    const pair = Object.hasOwn(labels, source) && labels[source];
+    if (!pair) return text;
+    const label = pair[index];
+    const offset = text.indexOf(source);
+    const before = text.slice(0, offset), after = text.slice(offset + source.length);
+    return (before && label.startsWith(' ') ? before.trimEnd() : before) + label +
+      (after && label.endsWith(' ') ? after.trimStart() : after);
+  }
+  function apply(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.parentElement?.matches('style,script,code,pre,textarea,[translate=no]')) continue;
+        const text = translate(node.data);
+        if (node.data !== text) node.data = text;
+      } else {
+        for (const attr of ['aria-label','aria-description','placeholder','title','label','alt']) {
+          if (node.hasAttribute(attr)) node.setAttribute(attr, translate(node.getAttribute(attr)));
+        }
+        if (node.tagName === 'TEMPLATE') apply(node.content);
+      }
+    }
+  }
+  if (index >= 0) apply(document);
+  const select = document.getElementById('uiLanguage');
+  if (select) {
+    select.value = language;
+    select.onchange = () => {
+      const next = select.value;
+      if (next === language) return;
+      if (translate.beforeChange && !translate.beforeChange()) {
+        select.value = language;
+        return;
+      }
+      try { localStorage.setItem(key, next) }
+      catch {
+        select.value = language;
+        alert(translate('无法保存语言设置，请允许浏览器使用本地存储。'));
+        return;
+      }
+      location.reload();
+    };
+  }
+  translate.format = (source, values) => translate(source).replace(/[{](\w+)[}]/g,
+    (token, name) => Object.hasOwn(values, name) ? String(values[name]) : token);
+  translate.applyLabels = apply;
+  return translate;
+}
+// END shared language runtime
+const uiText = initLanguage({
+  "验证资源": ["Validation resources","検証リソース"],
+  "小熊猫助手": ["Red panda assistant","レッサーパンダアシスタント"],
+  "小助理": ["Assistant","アシスタント"],
+  "连接中": ["Connecting","接続中"],
+  "跟进实验 · 汇总结论": ["Track experiments and summarize results","実験を追跡して結果を要約"],
+  "正在读取模型": ["Loading model","モデルを取得中"],
+  "设置小助理模型": ["Set assistant model","モデルを設定"],
+  "小助理模型": ["Assistant model","アシスタントのモデル"],
+  "留空使用系统默认模型": ["Blank for system default","空欄で既定値"],
+  "填写已接入的模型 ID，仅用于你的验证监控与总结。": ["Use a configured model ID for your monitoring and summaries only.","監視と要約にのみ使用する接続済みのモデル ID を指定します。"],
+  "保存设置": ["Save settings","設定を保存"],
+  "执行设备": ["Device","実行デバイス"],
+  "刷新资源": ["Refresh resources","リソースを更新"],
+  "无访问权限": ["Access denied","権限なし"],
+  "仅 lipengwan 可访问验证资源。": ["Only lipengwan can access validation resources.","lipengwan のみアクセスできます。"],
+  "已保存，从下一次总结生效。": ["Saved. Applies to the next summary.","保存しました。次の要約から適用します。"],
+  "未连接": ["Disconnected","未接続"],
+  "每周额度重置时间": ["Weekly reset","週間リセット"],
+  "上次读取结果": ["Last result","前回の結果"],
+  "连接后显示周额度": ["Connect to see weekly quota","接続後に週間枠を表示"],
+  "接口未提供周额度": ["Weekly quota not reported","週間枠データなし"],
+  "等待周额度重置更新": ["Waiting for weekly reset","次のリセット待ち"],
+  "重置时间": ["Resets","リセット時刻"],
+  "本周剩余": ["Left this week","今週の残り"],
+  "可用": ["Available","利用可能"],
+  "图标": ["Icon","アイコン"],
+  "设备已连接": ["Device connected","接続済み"],
+  "设备离线": ["Device offline","オフライン"],
+  "暂无自有设备": ["No devices","所有デバイスなし"],
+  "检测设备…": ["Checking devices…","確認中…"],
+  "模型未配置": ["No model configured","モデル未設定"],
+  "离线": ["Offline","オフライン"],
+  "在线": ["Online","オンライン"],
+  "读取失败（": ["Load failed (","取得失敗（"],
+  "请先打开 WorkAnywhere 登录，再刷新资源。": ["Sign in to Work Anywhere, then refresh.","ログインしてから更新してください。"]
+});
+
 const $=id=>document.getElementById(id);let generation=0,refreshing=false;
-async function api(path,options={}){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(30000),...options});if(r.status===401)throw Error('请先打开 WorkAnywhere 登录，再刷新资源。');if(!r.ok)throw Error('读取失败（'+r.status+'）');return r.json()}
+async function api(path,options={}){const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(30000),...options});if(r.status===401)throw Error(uiText('请先打开 WorkAnywhere 登录，再刷新资源。'));if(!r.ok)throw Error(uiText('读取失败（')+r.status+'）');return r.json()}
 function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
-function assistant(a){$('assistantCard').dataset.online=String(Boolean(a.online));$('assistant').textContent=a.online?'在线':'离线';$('assistantModel').textContent=a.model||'模型未配置';if(document.activeElement!==$('model'))$('model').value=a.custom_model||''}
-async function device(){const token=++generation,id=$('device').value;$('usage').replaceChildren();$('deviceState').textContent='检测设备…';if(!id)$('deviceState').textContent='暂无自有设备';
+function assistant(a){$('assistantCard').dataset.online=String(Boolean(a.online));$('assistant').textContent=a.online?uiText('在线'):uiText('离线');$('assistantModel').textContent=a.model||uiText('模型未配置');if(document.activeElement!==$('model'))$('model').value=a.custom_model||''}
+async function device(){const token=++generation,id=$('device').value;$('usage').replaceChildren();$('deviceState').textContent=uiText('检测设备…');if(!id)$('deviceState').textContent=uiText('暂无自有设备');
 const results=id?await Promise.allSettled([api('/api/codex/projects?machine='+encodeURIComponent(id)),api('/api/codex/usage?machine='+encodeURIComponent(id))]):[{status:'fulfilled',value:{online:false,providers:[]}},{status:'fulfilled',value:{}}];if(token!==generation)return;
-const d=results[0].status==='fulfilled'?results[0].value:{online:false,providers:[]};$('deviceState').textContent=!id?'暂无自有设备':d.online===false?'设备离线':'设备已连接';
+const d=results[0].status==='fulfilled'?results[0].value:{online:false,providers:[]};$('deviceState').textContent=!id?uiText('暂无自有设备'):d.online===false?uiText('设备离线'):uiText('设备已连接');
 
 const reported=d.providers||[...new Set((d.projects||[]).map(p=>p.provider||'codex'))].map(id=>({id,ready:true}));
 const payload=results[1].status==='fulfilled'?results[1].value:null;
@@ -48,15 +149,15 @@ claude:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=
 for(const id of ['codex','gemini','claude']){
  const provider=reported.find(p=>p.id===id),ready=Boolean(provider&&provider.ready!==false);
  const box=node('article','');box.className='quota-card '+id;box.dataset.ready=String(ready);
- const icon=document.createElement('div');icon.className='provider-logo';icon.innerHTML=icons[id];icon.setAttribute('aria-label',({codex:'Codex / GPT',gemini:'Gemini',claude:'Claude'}[id])+' 图标');
- const name=node('h4',({codex:'Codex',gemini:'Gemini',claude:'Claude'}[id]));const dot=node('span',ready?'可用':'未连接');dot.className='provider-status';
+ const icon=document.createElement('div');icon.className='provider-logo';icon.innerHTML=icons[id];icon.setAttribute('aria-label',({codex:'Codex / GPT',gemini:'Gemini',claude:'Claude'}[id])+uiText(' 图标'));
+ const name=node('h4',({codex:'Codex',gemini:'Gemini',claude:'Claude'}[id]));const dot=node('span',ready?uiText('可用'):uiText('未连接'));dot.className='provider-status';
  const header=node('div','');header.className='provider-head';const copy=node('div','');copy.className='provider-copy';copy.append(name,dot);header.append(icon,copy);box.append(header);
  const u=payload?(payload.usageByProvider?(payload.usageByProvider[id]||{}):((d.provider===id||(!d.provider&&id==='codex'))?payload:{})):{};
  const limits=Object.values(u.rateLimitsByLimitId||{});if(!limits.length&&u.rateLimits)limits.push(u.rateLimits);
  const windows=limits.filter(l=>!l.extra).flatMap(l=>[l.primary,l.secondary].filter(w=>typeof w?.usedPercent==='number'));
  const main=windows.find(w=>w.windowDurationMins===10080);
  const value=node('div','');value.className='quota-value';
- const label=node('p','本周剩余');label.className='quota-label';
+ const label=node('p',uiText('本周剩余'));label.className='quota-label';
  const expired=main?.resetsAt&&main.resetsAt*1000<=Date.now();
  if(main&&!expired){value.textContent=String(Math.round(Math.max(0,Math.min(100,100-main.usedPercent))));value.append(node('small','%'))}else value.textContent='—';
  const summary=node('div','');summary.className='quota-summary';summary.append(value,label);box.append(summary);
@@ -64,15 +165,15 @@ for(const id of ['codex','gemini','claude']){
  const detail=node('p','');detail.className='quota-detail';
  const reset=node('time',main?.resetsAt?new Date(main.resetsAt*1000).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—');
  if(main?.resetsAt)reset.dateTime=new Date(main.resetsAt*1000).toISOString();
- detail.append(node('span','重置时间'),reset);
- detail.title=u.error||u.reason||(expired?'等待周额度重置更新':!main?(ready?'接口未提供周额度':'连接后显示周额度'):u.stale?'上次读取结果':'每周额度重置时间');box.append(detail);
+ detail.append(node('span',uiText('重置时间')),reset);
+ detail.title=u.error||u.reason||(expired?uiText('等待周额度重置更新'):!main?(ready?uiText('接口未提供周额度'):uiText('连接后显示周额度')):u.stale?uiText('上次读取结果'):uiText('每周额度重置时间'));box.append(detail);
  if(u.error)box.title=u.error;
  $('usage').append(box);
 }
 
 }
-async function refresh(){if(refreshing)return;refreshing=true;$('refresh').disabled=true;try{const d=await api('/api/sprout-verifications/resources');assistant(d.assistant);const old=$('device').value;$('device').replaceChildren();for(const m of d.machines||[])$('device').add(new Option(m.label||m.id,m.id));if([...$('device').options].some(o=>o.value===old))$('device').value=old;$('notice').textContent='';await device()}catch(e){$('notice').textContent=e.message;$('assistantCard').dataset.online='false';$('assistant').textContent='未连接';$('assistantModel').textContent='';$('usage').replaceChildren();$('deviceState').textContent='未连接';$('device').replaceChildren()}finally{refreshing=false;$('refresh').disabled=false}}
-$('device').onchange=device;$('refresh').onclick=refresh;$('save').onclick=async()=>{$('save').disabled=true;try{const d=await api('/api/sprout-verifications/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:$('model').value.trim()})});assistant(d.assistant);$('saved').textContent='已保存，从下一次总结生效。'}catch(e){$('saved').textContent=e.message}finally{$('save').disabled=false}};
+async function refresh(){if(refreshing)return;refreshing=true;$('refresh').disabled=true;try{const d=await api('/api/sprout-verifications/resources');assistant(d.assistant);const old=$('device').value;$('device').replaceChildren();for(const m of d.machines||[])$('device').add(new Option(m.label||m.id,m.id));if([...$('device').options].some(o=>o.value===old))$('device').value=old;$('notice').textContent='';await device()}catch(e){$('notice').textContent=e.message;$('assistantCard').dataset.online='false';$('assistant').textContent=uiText('未连接');$('assistantModel').textContent='';$('usage').replaceChildren();$('deviceState').textContent=uiText('未连接');$('device').replaceChildren()}finally{refreshing=false;$('refresh').disabled=false}}
+$('device').onchange=device;$('refresh').onclick=refresh;$('save').onclick=async()=>{$('save').disabled=true;try{const d=await api('/api/sprout-verifications/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:$('model').value.trim()})});assistant(d.assistant);$('saved').textContent=uiText('已保存，从下一次总结生效。')}catch(e){$('saved').textContent=e.message}finally{$('save').disabled=false}};
 const sproutOrigin='https://research.oridock.com';
 let lastHeight=0;
 function reportHeight(){const height=Math.ceil(document.body.getBoundingClientRect().height);if(height!==lastHeight){lastHeight=height;parent.postMessage({type:'sprout-resource-height',height},sproutOrigin)}}
@@ -95,7 +196,7 @@ window.addEventListener('message',async event=>{
  if(event.data?.type==='sprout-resource-session'){
   try{await api('/api/auth/sprout-session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket:event.data.ticket})});document.querySelector('.panda-avatar img').src='/assets/redpanda.png?v=2&connected=1';await refresh()}
   catch(e){$('notice').textContent=e.message}
- }else if(event.data?.type==='sprout-resource-denied'){$('notice').textContent='仅 lipengwan 可访问验证资源。';$('assistant').textContent='无访问权限';$('assistantModel').textContent=''}
+ }else if(event.data?.type==='sprout-resource-denied'){$('notice').textContent=uiText('仅 lipengwan 可访问验证资源。');$('assistant').textContent=uiText('无访问权限');$('assistantModel').textContent=''}
 });
 parent.postMessage({type:'sprout-resource-ready'},sproutOrigin);
 setInterval(()=>{if(!document.hidden&&$('device').options.length)refresh()},45000);if(parent===window)refresh();

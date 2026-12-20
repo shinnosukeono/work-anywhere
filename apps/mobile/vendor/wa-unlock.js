@@ -5,6 +5,10 @@ let waTransport;
   const id='__WA_DEVICE_ID__',prefix='__WA_BASE__/d/'+id,mode='__WA_E2EE__';
   const pin='wa:'+id+':encrypted',el=id=>document.getElementById(id);
   const panel=el('waPair'),button=el('waLock'),form=el('waPairForm'),status=el('waPairStatus');
+  if(document.documentElement.lang!=='zh-CN'){
+    uiText.applyLabels(panel);
+    if(panel.dataset.device)el('waPairTitle').textContent=uiText('解锁设备')+' '+panel.dataset.device;
+  }
   function launch(transport){
     waTransport=transport;
     panel.remove();
@@ -13,9 +17,9 @@ let waTransport;
       window.waPrivatePane={id,transport};
       button.hidden=false;
       button.onclick=async()=>{
-        if(!confirm('浏览器和这台电脑之间已启用端到端加密。忘记本地密钥并锁定此页？'))return;
+        if(!confirm(uiText('浏览器和这台电脑之间已启用端到端加密。忘记本地密钥并锁定此页？')))return;
         try{await connectPairing(id,null)}
-        catch{alert('无法清除保存的密钥，请清除站点数据。');return}
+        catch{alert(uiText('无法清除保存的密钥，请清除站点数据。'));return}
         location.reload();
       };
     }
@@ -27,7 +31,7 @@ let waTransport;
     window.waBootRecovery?.ready();
     panel.hidden=false;
     form.querySelector('button').disabled=true;
-    status.textContent='当前中继尚未支持此版本的工作台，请先更新中继服务。';
+    status.textContent=uiText('当前中继尚未支持此版本的工作台，请先更新中继服务。');
     return;
   }
   if(mode==='legacy'&&!localStorage.getItem(pin)){
@@ -45,7 +49,7 @@ let waTransport;
   panel.hidden=false;
   const submit=form.querySelector('button'),field=el('waPairSecret');
   if(!crypto.subtle||!window.isSecureContext){
-    status.textContent='此浏览器无法使用安全加密，请通过 HTTPS 在新版浏览器中打开。';
+    status.textContent=uiText('此浏览器无法使用安全加密，请通过 HTTPS 在新版浏览器中打开。');
     submit.disabled=true;
     return;
   }
@@ -59,22 +63,22 @@ let waTransport;
       const device=panel.dataset.device;
       if(device&&result.device!==device)throw Error();
       if(device&&result.active!==true){
-        status.textContent='设备 '+device+' 验证成功。尚未启用加密，请在该电脑上确认切换后再解锁。';
+        status.textContent=uiText('设备')+' '+device+' '+uiText('验证成功。尚未启用加密，请在该电脑上确认切换后再解锁。');
         el('waPairCommand').textContent='~/.local/bin/workanywhere-e2ee enable';
         if(remember)await connectPairing(id,key);
-        submit.textContent='重新检查';
+        submit.textContent=uiText('重新检查');
         field.required=false;
         form.onsubmit=event=>{event.preventDefault();location.reload()};
         return;
       }
     }catch(error){
-      status.textContent=error.message?.includes('设备离线')?error.message:'验证失败，请检查电脑连接和配对密钥。';
+      status.textContent=error.message?.includes('设备离线')?uiText(error.message):uiText('验证失败，请检查电脑连接和配对密钥。');
       return;
     }finally{clearTimeout(timeout)}
     if(remember===false)await connectPairing(id,null).catch(()=>{});
     if(remember){
       try{await connectPairing(id,key)}
-      catch{status.textContent='无法保存密钥，请取消勾选后重试。';return}
+      catch{status.textContent=uiText('无法保存密钥，请取消勾选后重试。');return}
     }
     launch(channel);
   }
@@ -94,7 +98,7 @@ let waTransport;
       const key=await crypto.subtle.importKey('raw',raw,'HKDF',false,['deriveKey']);
       raw.fill(0);
       await verify(key,el('waRemember').checked);
-    }catch{status.textContent='请输入电脑上显示的 43 位配对密钥。'}
+    }catch{status.textContent=uiText('请输入电脑上显示的 43 位配对密钥。')}
     finally{submit.disabled=false}
   };
   submit.disabled=true;

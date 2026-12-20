@@ -145,3 +145,13 @@ code{width:100%;font-size:13px}
 #encryptionOption label{display:flex;align-items:center;gap:8px;margin:0 0 8px;cursor:pointer}
 #enableEncryption{width:16px;height:16px;padding:0;margin:0;accent-color:var(--blue)}
 #encryptionHint{margin-bottom:12px}
+
+#uiLanguage{min-height:40px;margin-left:auto;border:1px solid var(--line,#d1d6de);border-radius:12px;padding:0 6px;background:var(--card,white);color:inherit;font:500 14px/1.4 system-ui;cursor:pointer}
+.bar{height:auto;min-height:72px;flex-wrap:wrap;gap:4px 12px;padding-block:8px}
+.account{margin-left:auto}
+@media(max-width:600px){
+ .bar{min-height:64px}
+ .account{max-width:100%}
+ html:not(:lang(zh)) :is(.row,.heading,.actions,.links,.inline){flex-wrap:wrap}
+ html:not(:lang(zh)) :is(button,.primary,.secondary){white-space:normal;line-height:1.4}
+}

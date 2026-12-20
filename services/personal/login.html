@@ -17,9 +17,11 @@
   button{display:block;margin-left:auto;border:0;font-weight:600;font-family:inherit;font-size:14px;height:44px;padding:0 18px;background:#d3e3fd;border-radius:22px;cursor:pointer}
   button:focus-visible{outline:2px solid #0b57d0;outline-offset:3px}
   footer{border-top:1px solid #e1e5ea;margin-top:24px;padding-top:18px;color:#5e6368;font-size:13px;line-height:1.6}
+#uiLanguage{min-height:40px;margin-left:auto;border:1px solid var(--line,#d1d6de);border-radius:12px;padding:0 6px;background:var(--card,white);color:inherit;font:500 14px/1.4 system-ui;cursor:pointer}
+header{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 </style>
 <main>
-  <header>Work <span>Anywhere</span></header>
+  <header>Work <span>Anywhere</span><select id="uiLanguage" aria-label="界面语言"><option value="zh-CN" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option><option value="ja" lang="ja">日本語</option></select></header>
   <h1 id="state" role="status">连接你的工作台</h1>
   <div id="help">
     <p>在运行 Agent 的服务器上执行这条命令，再用当前浏览器打开终端给出的一次性链接。</p>
@@ -29,23 +31,103 @@
   <footer>链接在 10 分钟内有效。登录后可以查看会话、让 Agent 操作文件和运行命令，请只在自己的设备上打开。</footer>
 </main>
 <script>
+// BEGIN shared language runtime
+// Bind static labels before any user data is rendered. Dynamic views call
+// uiText only on UI strings, never on a rendered message or a project name.
+function initLanguage(labels) {
+  const key = 'wa-ui-language';
+  let language;
+  try { language = localStorage.getItem(key) } catch {}
+  const index = ['en', 'ja'].indexOf(language);
+  if (index < 0) language = 'zh-CN';
+  document.documentElement.lang = language;
+  function translate(text) {
+    if (index < 0 || typeof text !== 'string') return text;
+    const source = text.trim();
+    const pair = Object.hasOwn(labels, source) && labels[source];
+    if (!pair) return text;
+    const label = pair[index];
+    const offset = text.indexOf(source);
+    const before = text.slice(0, offset), after = text.slice(offset + source.length);
+    return (before && label.startsWith(' ') ? before.trimEnd() : before) + label +
+      (after && label.endsWith(' ') ? after.trimStart() : after);
+  }
+  function apply(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.parentElement?.matches('style,script,code,pre,textarea,[translate=no]')) continue;
+        const text = translate(node.data);
+        if (node.data !== text) node.data = text;
+      } else {
+        for (const attr of ['aria-label','aria-description','placeholder','title','label','alt']) {
+          if (node.hasAttribute(attr)) node.setAttribute(attr, translate(node.getAttribute(attr)));
+        }
+        if (node.tagName === 'TEMPLATE') apply(node.content);
+      }
+    }
+  }
+  if (index >= 0) apply(document);
+  const select = document.getElementById('uiLanguage');
+  if (select) {
+    select.value = language;
+    select.onchange = () => {
+      const next = select.value;
+      if (next === language) return;
+      if (translate.beforeChange && !translate.beforeChange()) {
+        select.value = language;
+        return;
+      }
+      try { localStorage.setItem(key, next) }
+      catch {
+        select.value = language;
+        alert(translate('无法保存语言设置，请允许浏览器使用本地存储。'));
+        return;
+      }
+      location.reload();
+    };
+  }
+  translate.format = (source, values) => translate(source).replace(/[{](\w+)[}]/g,
+    (token, name) => Object.hasOwn(values, name) ? String(values[name]) : token);
+  translate.applyLabels = apply;
+  return translate;
+}
+// END shared language runtime
+const uiText = initLanguage({
+  "连接工作台 · Work Anywhere": ["Connect · Work Anywhere","接続 · Work Anywhere"],
+  "连接你的工作台": ["Connect your workspace","ワークスペースに接続"],
+  "在运行 Agent 的服务器上执行这条命令，再用当前浏览器打开终端给出的一次性链接。": ["Run this command on the server running your agent. Open the one-time link from the terminal in this browser.","エージェントを実行するサーバーで以下のコマンドを実行し、表示されたワンタイムリンクをこのブラウザで開きます。"],
+  "复制命令": ["Copy command","コマンドをコピー"],
+  "链接在 10 分钟内有效。登录后可以查看会话、让 Agent 操作文件和运行命令，请只在自己的设备上打开。": ["The link expires in 10 minutes. Signing in allows you to view sessions and have the agent access files and run commands. Use only your own device.","リンクは 10 分間有効です。ログインするとセッションの閲覧、エージェントによるファイル操作とコマンド実行が可能になります。自分の端末でのみ開いてください。"],
+  "暂时连不上服务器": ["Server unavailable","サーバーに接続できません"],
+  "访问地址与配置不符": ["Address does not match configuration","接続先が設定と一致しません"],
+  "链接已使用或失效": ["This link was used or has expired","リンクは使用済みか期限切れです"],
+  "正在连接工作台…": ["Connecting…","接続中…"],
+  "已选中，请复制": ["Selected. Copy the command.","選択しました。コピーしてください"],
+  "已复制": ["Copied","コピーしました"],
+  "界面语言": ["Language","表示言語"],
+  "无法保存语言设置，请允许浏览器使用本地存储。": ["Allow local storage to save your language preference.","言語を保存するにはブラウザのローカルストレージを許可してください。"],
+  "有未保存的输入，切换语言会重新加载页面。要放弃输入并继续吗？": ["Changing language reloads the page. Discard unsaved input and continue?","言語を変更するとページが再読み込みされます。入力内容を破棄して続けますか？"]
+});
+
   const state=document.querySelector('#state'),help=document.querySelector('#help');
   document.querySelector('#copy').onclick=async function(){
     const cmd=document.querySelector('#cmd');
-    try{await navigator.clipboard.writeText(cmd.textContent);this.textContent='已复制'}
-    catch{getSelection().selectAllChildren(cmd);this.textContent='已选中，请复制'}
+    try{await navigator.clipboard.writeText(cmd.textContent);this.textContent=uiText('已复制')}
+    catch{getSelection().selectAllChildren(cmd);this.textContent=uiText('已选中，请复制')}
   };
   async function signIn(){
     const link=location.hash.slice(1);
     if(!link)return;
     history.replaceState(null,'','/login');
     help.hidden=true;
-    state.textContent='正在连接工作台…';
+    state.textContent=uiText('正在连接工作台…');
     try{
       const response=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(link)});
       if(response.ok){location.replace('/');return}
-      state.textContent=response.status===401?'链接已使用或失效':'访问地址与配置不符';
-    }catch{state.textContent='暂时连不上服务器'}
+      state.textContent=response.status===401?uiText('链接已使用或失效'):uiText('访问地址与配置不符');
+    }catch{state.textContent=uiText('暂时连不上服务器')}
     help.hidden=false;
   }
   addEventListener('hashchange',signIn);
