@@ -424,6 +424,8 @@ def managed_project_paths():
         paths = {'workspace/' + name for name in project_children('workspace')}
     except OSError:
         paths = set()
+    # Per-device exclusions apply only to automatic workspace discovery.
+    paths.difference_update(CONFIG.get('workspace_auto_exclude', ()))
     for path in STATE.get('project_paths', []):
         try:
             with project_directory(path):
@@ -453,7 +455,8 @@ def manage_project(payload):
                 raise ValueError('请选择要添加的文件夹')
             with project_directory(path):
                 registered = STATE.get('project_paths', [])
-                if path not in registered and not (path.startswith('workspace/') and path.count('/') == 1):
+                if path not in registered and (path in CONFIG.get('workspace_auto_exclude', ()) or
+                        not (path.startswith('workspace/') and path.count('/') == 1)):
                     STATE['project_paths'] = [*registered, path]
                     try:
                         save({'projects': True})

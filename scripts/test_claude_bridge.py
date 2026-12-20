@@ -368,6 +368,19 @@ for line in sys.stdin:
             self.assertNotIn('research/existing', b.managed_project_paths())
             self.assertFalse(any(p['root'] == str(external) for p in request('/projects')[1]['projects']))
 
+    def test_workspace_exclusions_preserve_explicit_add_and_session_roots(self):
+        b = self.bridge
+        home = Path(self.tmp.name)
+        target = home / 'workspace' / 'excluded'
+        target.mkdir(parents=True)
+        with patch.object(b.native_sessions, 'HOME', home), patch.dict(b.CONFIG, workspace_auto_exclude=['workspace/excluded']):
+            self.assertNotIn('workspace/excluded', b.managed_project_paths())
+            b.STATE['threads']['existing'] = {'id':'existing','provider':'claude','cwd':str(target),'title':'existing','messages':[]}
+            self.assertTrue(any(p['root']==str(target) for p in b.project_index()[0].values()))
+            b.manage_project({'action':'add','path':'workspace/excluded'})
+            self.assertIn('workspace/excluded', b.managed_project_paths())
+            self.assertIn('workspace/excluded', json.loads(b.STATE_FILE.read_text())['project_paths'])
+
     def test_project_browser_limits_choices_to_visible_real_directories(self):
         b = self.bridge
         home = Path(self.tmp.name)
