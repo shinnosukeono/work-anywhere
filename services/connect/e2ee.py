@@ -6,7 +6,8 @@ import secrets
 import threading
 import time
 
-from wire import MAX_BODY
+# Shared by the Connect zipapp and the standalone SSH-bridge extension.
+MAX_BODY = 32 * 1024 * 1024
 
 INFO = b'Work Anywhere Connect/e2ee/v1'
 VERIFY = '/api/e2ee/verify'

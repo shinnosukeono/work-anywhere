@@ -11998,6 +11998,12 @@ SOFTWARE.
   const sproutDialog=$('sproutVerificationDialog'),sproutFrame=$('sproutVerificationFrame');
   let sproutOwner=false,sproutCliOnly=false;
   const sproutIdentityReady=fetch('/api/auth/session',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+    if(d.username==='jontyhuang'&&typeof hostedServices==='undefined'){
+      const secure=document.createElement('a');
+      secure.href='/secure';secure.textContent='加密工作台';
+      secure.style.cssText='color:var(--accent);font-size:13px;white-space:nowrap;text-decoration:none';
+      $('settingsButton').before(secure);
+    }
     sproutOwner=d.username==='lipengwan267';$('sproutButton').hidden=!sproutOwner;renderFeishuShortcut();sproutCliOnly=d.username==='yuhao';return sproutOwner||sproutCliOnly;
   }).catch(()=>false);
   window.addEventListener('message',async event=>{

@@ -3501,6 +3501,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {'error': str(exc)})
         return self.send_json(200, {'relay': relay, 'relays': RELAYS.listing(detail=True)})
 
+    def encryption_request(self):
+        if getattr(self, '_wa_private', False):
+            return False
+        root = STATE_FILE.parent / 'e2ee'
+        if not os.path.lexists(root):
+            return False
+        try:
+            from wa_hosted import intercept
+        except ImportError:
+            self.send_json(503, {'error': '加密模块未就绪'})
+            return True
+        return intercept(self, root, CONFIG['device_name'])
+
     def authorized(self):
         return hmac.compare_digest(self.headers.get('X-Voiceide-Bridge-Token', ''), TOKEN)
 
@@ -3544,6 +3557,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.authorized():
             return self.send_json(403, {'error': 'Forbidden'})
+        if self.encryption_request():
+            return
         if urlsplit(self.path).path == '/updates':
             return UPDATES.handle(self)
         if self.path.startswith('/relay/'):
@@ -3596,6 +3611,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 while True:
                     events = subscriber.drain(8)
+                    if not getattr(self, '_wa_private', False) and os.path.lexists(STATE_FILE.parent / 'e2ee/required'):
+                        break
                     if not events:
                         self.wfile.write(b': keepalive\n\n')
                         self.wfile.flush()
@@ -3785,6 +3802,8 @@ class Handler(BaseHTTPRequestHandler):
     def _do_POST(self):
         if not self.authorized():
             return self.send_json(403, {'error': 'Forbidden'})
+        if self.encryption_request():
+            return
         if urlsplit(self.path).path == '/updates':
             return UPDATES.handle(self, post=True)
         if self.path.startswith('/relay/'):

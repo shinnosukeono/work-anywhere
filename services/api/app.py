@@ -33,6 +33,7 @@ from super_agent import SuperAgentMixin, SuperAgentStore, prewarm_all_user_summa
 from plan_mode import PlanMixin, PlanStore, start_plan_watch_loop
 import sprout_monitor
 import sprout_auth
+import hosted_encryption
 from feishu import FeishuMixin, FeishuService
 from team_share import (
     SHARED_MACHINE_PREFIX,
@@ -841,6 +842,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
             return
         if not self.allow_request(path):
             return
+        if hosted_encryption.get(self, url, ROOT):
+            return
         if onboarding_handle(self,path):
             return
         if self.sections_request(path):
@@ -1357,6 +1360,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
         if not self.allow_request(urlsplit(self.path).path):
             return
         path = urlsplit(self.path).path
+        if hosted_encryption.post(self, ALLOWED_ORIGIN):
+            return
         if onboarding_handle(self,path,post=True):
             return
         if self.sections_request(path, post=True):

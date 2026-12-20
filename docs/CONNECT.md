@@ -18,7 +18,7 @@
 
 ### 端到端加密（试用）
 
-Connect 的 Linux、WSL 和 macOS 客户端可以按设备选择端到端加密。已有设备保留原设置。Windows 原生安装包和主站的 SSH 桥接工作区暂未提供此选项。
+Connect 的 Linux、WSL 和 macOS 客户端可以按设备选择端到端加密。已有设备保留原设置。Windows 原生安装包暂未提供此选项。主站的 SSH 桥接使用[独立的设备配对流程](HOSTED-E2EE.md)。
 
 1. 在「添加设备」选择 Linux / macOS / WSL，勾选「启用端到端加密」，再复制安装命令。命令末尾会带上 \`--e2ee\`。需要支持 venv 的 Python 3.10+。如果当前解释器缺少依赖，安装程序会用 pip 在 \`~/.local/share/workanywhere-connect/e2ee-runtime\` 下创建独立运行环境。安装失败时请解决依赖问题后重试，保留加密参数。
 2. 用六位数字确认设备归属。电脑上线后，在这台电脑的可信交互式终端执行 \`~/.local/bin/workanywhere-connect e2ee\`。终端会显示 43 位配对密钥，装有 qrcode 时同时显示包含该密钥的二维码。请避免录屏和终端日志，勿通过消息、邮件或工单传递密钥。

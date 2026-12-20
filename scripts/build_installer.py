@@ -7,11 +7,13 @@ import io
 import json
 from pathlib import Path
 import zipfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PERSONAL = ROOT / 'services/personal'
 MOBILE = ROOT / 'apps/mobile'
 BRIDGE = ROOT / 'services/bridge'
+sys.path.append(str(ROOT / 'services/api'))
 
 
 def release_metadata(kind, files):
@@ -46,29 +48,8 @@ def bridge_modules():
 
 
 def mobile():
-    # Keep these overrides confined to the personal release. Fail on layout drift.
-    page = (MOBILE / 'index.html').read_text(encoding='utf-8')
-    overrides = [
-        ('</head>', '<script>const hostedServices=false;</script><style>\n'
-         + (PERSONAL / 'personal.css').read_text(encoding='utf-8') + '\n</style></head>'),
-        ("if(!paneHost){\n    void loadInbox();", "if(!paneHost&&hostedServices){\n    void loadInbox();"),
-        ('async function loadTeamShares(silent=false){', 'async function loadTeamShares(silent=false){if(!hostedServices)return;'),
-        ("if(!paneHost&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){",
-         "if(hostedServices&&!paneHost&&'serviceWorker' in navigator){"),
-        ('async function loadRelays(){', 'async function loadRelays(){if(!hostedServices)return;'),
-        ('async function renderPush(){', 'async function renderPush(){if(!hostedServices)return;'),
-        ("valid(permissionChoices.default))||'full'", "valid(permissionChoices.default))||'ask'"),
-        ('const available=mergedProviderInfo(primary,single);',
-         "const available=mergedProviderInfo(primary,single).filter(p=>p.ready||p.status==='signed_out');"),
-        ("d.username==='lipengwan267'", 'false'),
-        ("d.username==='yuhao'", 'false'),
-        ('https://research.oridock.com', 'https://disabled.invalid'),
-    ]
-    for original, replacement in overrides:
-        if original not in page:
-            raise ValueError('Check personal UI compatibility: ' + original)
-        page = page.replace(original, replacement)
-    return page.encode()
+    from workbench_ui import mobile as render
+    return render(MOBILE)
 
 
 def archive(extra=None):

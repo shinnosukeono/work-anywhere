@@ -54,7 +54,19 @@ let waTransport;
     const cancel=new AbortController(),timeout=setTimeout(()=>cancel.abort(),20000);
     try{
       const proof=await channel.request(prefix+'/api/e2ee/verify',{signal:cancel.signal});
-      if(!proof.ok||(await proof.json()).verified!==true)throw Error();
+      const result=await proof.json();
+      if(!proof.ok||result.verified!==true)throw Error();
+      const device=panel.dataset.device;
+      if(device&&result.device!==device)throw Error();
+      if(device&&result.active!==true){
+        status.textContent='设备 '+device+' 验证成功。尚未启用加密，请在该电脑上确认切换后再解锁。';
+        el('waPairCommand').textContent='~/.local/bin/workanywhere-e2ee enable';
+        if(remember)await connectPairing(id,key);
+        submit.textContent='重新检查';
+        field.required=false;
+        form.onsubmit=event=>{event.preventDefault();location.reload()};
+        return;
+      }
     }catch(error){
       status.textContent=error.message?.includes('设备离线')?error.message:'验证失败，请检查电脑连接和配对密钥。';
       return;

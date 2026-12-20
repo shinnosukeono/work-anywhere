@@ -7,7 +7,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost');url.pathname=url.pathname.replace('/d/test-device','');
   if(url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
-  if(url.pathname==='/storage.js'){res.writeHead(200,{'Content-Type':'application/javascript'});return res.end(fs.readFileSync('services/connect/static/storage.js'))}
+  if(url.pathname==='/storage.js'){res.writeHead(200,{'Content-Type':'application/javascript'});return res.end(fs.readFileSync('apps/mobile/vendor/wa-storage.js'))}
   if(url.pathname==='/assets/markdown-it.min.js'){res.writeHead(200,{'Content-Type':'application/javascript'});return res.end(fs.readFileSync('apps/mobile/vendor/markdown-it.min.js'))}
   if(/^\/assets\/[\w.-]+$/.test(url.pathname)&&fs.existsSync('apps/mobile'+url.pathname)){res.writeHead(200);return res.end(fs.readFileSync('apps/mobile'+url.pathname))}
   if(url.pathname==='/api/codex/events'){res.writeHead(200,{'Content-Type':'text/event-stream'});res.write('event: ready\ndata: {}\n\n');return}

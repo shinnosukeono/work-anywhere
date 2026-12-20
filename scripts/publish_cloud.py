@@ -108,6 +108,8 @@ def main():
     parser.add_argument('--backup-manifest', help='Verified local ZIP backup manifest covering the reviewed online files')
     args = parser.parse_args()
     paths = ['apps/mobile/index.html', 'apps/mobile/vendor/markdown-it.min.js']
+    paths += [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / 'apps/mobile/vendor').glob('wa-*'))
+              if p.suffix in ('.js', '.css')]
     for folder in ['services/api', 'services/runner']:
         paths += [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / folder).glob('*.py')) if not p.name.startswith('test_')]
     if not args.deploy:
