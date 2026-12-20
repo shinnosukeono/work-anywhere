@@ -232,7 +232,7 @@ class NativeTests(unittest.TestCase):
                 return json.dumps({'type': 'event_msg', 'payload': {'type': 'user_message', 'message': text}}) + '\n'
             path.write_text(row('first'))
             item = {'provider': 'codex', 'native_path': str(path), 'native_id': 'test'}
-            with patch.object(native, 'codex_rollout', wraps=native.codex_rollout) as parse:
+            with patch.object(native, '_codex_update', wraps=native._codex_update) as parse:
                 self.assertEqual(native.history(item)[0]['text'], 'first')
                 self.assertEqual(native.history(item)[0]['text'], 'first')
                 self.assertEqual(parse.call_count, 1)
@@ -246,6 +246,7 @@ class NativeTests(unittest.TestCase):
                 path.write_text(row('reset'))
                 self.assertEqual([m['text'] for m in native.history(item)], ['reset'])
                 self.assertEqual(parse.call_count, 4)
+            native.forget(path)
 
     def test_claude_branch_and_tool_results(self):
         with tempfile.TemporaryDirectory() as directory:

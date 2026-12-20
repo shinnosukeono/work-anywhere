@@ -1,4 +1,5 @@
 """Read the Linux user's native Claude/Codex sessions without modifying their stores."""
+import copy
 import codex_native
 import gemini_links
 import question_replies
@@ -35,6 +36,7 @@ READ_CHUNK = 2 * 1024 * 1024
 # Claude parse states still in use, so a request and the pre-read thread share one
 # state (and its lock) even after the cache has evicted it.
 CLAUDE_STATES = weakref.WeakValueDictionary()
+CODEX_STATES = weakref.WeakValueDictionary()
 USER_REQUEST_RE = re.compile(r'<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>', re.DOTALL)
 # An unfinished Codex turn, or a Gemini conversation marked running, whose transcript has been
 # silent this long is taken to have died. The longest silence measured inside a live Codex turn was ~36 minutes.
@@ -992,6 +994,8 @@ def history(item):
         return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
     if item['provider'] == 'claude':
         return _claude_history(key, path)
+    if not item.get('codex_parents'):
+        return _codex_history(key, path, item['native_id'])
     stamp = signature()
     with HISTORY_CACHE_LOCK:
         cached = HISTORY_CACHE.get(key)
@@ -1012,7 +1016,8 @@ def forget(path):
     with HISTORY_CACHE_LOCK:
         for key in [key for key in HISTORY_CACHE if key[2] == path]:
             del HISTORY_CACHE[key]
-        states = [state for key, state in list(CLAUDE_STATES.items()) if key[2] == path]
+        states = [state for registry in (CLAUDE_STATES, CODEX_STATES)
+                  for key, state in list(registry.items()) if key[2] == path]
     for state in states:
         with state.lock:
             state.reset(None)
@@ -1024,7 +1029,7 @@ def _cache_history(key, entry, weight):
         if weight <= HISTORY_CACHE_BYTES:
             HISTORY_CACHE[key] = entry
         while (len(HISTORY_CACHE) > HISTORY_CACHE_LIMIT or
-               sum(e.weight if isinstance(e, _ClaudeHistory) else e[2] for e in HISTORY_CACHE.values()) > HISTORY_CACHE_BYTES):
+               sum(e.weight if isinstance(e, (_ClaudeHistory, _CodexHistory)) else e[2] for e in HISTORY_CACHE.values()) > HISTORY_CACHE_BYTES):
             HISTORY_CACHE.popitem(last=False)
 
 
@@ -1487,70 +1492,197 @@ def _codex_complete(records, message_id, payload, last_reply):
                     'phase': 'turn_completed', 'completed_at': payload.get('completed_at')})
 
 
+class _CodexRollout:
+    """Keep only display records and the native parser context, never raw tool output."""
+
+    def __init__(self, session_id):
+        self.session_id = session_id
+        self.index = 0
+        self.commands = _CodexCommands()
+        self.records = []
+        self.last_reply = None
+        self.user_events = False
+        self.phases = {}
+        self.questions = question_replies.QuestionReplies()
+
+    def ingest(self, line):
+        self.index += 1
+        try:
+            row = json.loads(line)
+        except ValueError:
+            return
+        records, commands, phases, questions = self.records, self.commands, self.phases, self.questions
+        start = len(records)
+        payload = row.get('payload', {})
+        typ = payload.get('type')
+        if _codex_reply_boundary(row.get('type'), payload):
+            self.last_reply = None
+        command = commands.observe(row.get('type'), payload)
+        if command:
+            records.append(command)
+        if row.get('type') == 'response_item': questions.observe(payload)
+        message_id = self.session_id + ':line:' + str(self.index - 1)
+        if row.get('type') == 'response_item' and typ in ('message', 'agent_message'):
+            role = payload.get('role') or ('assistant' if typ == 'agent_message' else '')
+            text = codex_user_text(payload.get('content'), questions) if role == 'user' else codex_answer(text_parts(payload.get('content')))
+            note = codex_subagent_note(text) if typ == 'agent_message' else None
+            if note:
+                records.append({'id': message_id, 'role': 'system', 'text': note, 'phase': None})
+            elif role in ('user', 'assistant') and text:
+                records.append({'id': message_id, 'role': role, 'text': text[:30000], '_source': 'response', 'phase': payload.get('phase')})
+                if role == 'assistant':
+                    self.last_reply = records[-1]
+        elif row.get('type') == 'event_msg' and typ == 'user_message':
+            self.user_events = True
+            text = codex_user_text(payload.get('message') or '', questions)
+            receipt = attachment_message_id(payload.get('client_id'))
+            if text or receipt:
+                records.append({'id': receipt or message_id, 'role': 'user', 'text': text[:30000], '_source': 'event'})
+        elif row.get('type') == 'event_msg' and typ == 'agent_message':
+            phases[codex_answer(payload.get('message', ''))[:30000]] = payload.get('phase')
+        elif row.get('type') == 'compacted':
+            self.last_reply = None
+            _codex_compacted(records, message_id, payload)
+        elif row.get('type') == 'event_msg' and typ == 'turn_aborted':
+            records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已中断', 'phase': 'turn_interrupted'})
+        elif row.get('type') == 'event_msg' and typ == 'item_completed':
+            done = payload.get('item') or {}
+            codex_completed_user(done, records, questions, row.get('timestamp'))
+        elif row.get('type') == 'event_msg' and typ == 'task_complete':
+            _codex_complete(records, message_id, payload, self.last_reply)
+            self.last_reply = None
+        stamp_messages(records[start:], row.get('timestamp'))
+
+    def snapshot(self):
+        result = []
+        for record in self.records:
+            record = dict(record)
+            source = record.pop('_source', '')
+            if self.user_events and record['role'] == 'user' and source == 'response':
+                continue
+            if record['role'] == 'assistant' and not record.get('phase'):
+                record['phase'] = self.phases.get(record['text']) or 'final_answer'
+            result.append(record)
+        return question_replies.annotate(result)
+
+
 def codex_rollout(path, session_id, limit=None):
-    commands = _CodexCommands()
-    records = []
-    last_reply = None
-    user_events = False
-    phases = {}
-    questions = question_replies.QuestionReplies()
+    parser = _CodexRollout(session_id)
     with path.open(encoding='utf-8') as handle:
         for index, line in enumerate(handle):
             if limit is not None and index >= limit:
                 break
+            parser.ingest(line)
+    return parser.snapshot()
+
+
+class _CodexHistory:
+    """Serialize readers and retain the parsed prefix of an append-only native rollout."""
+
+    def __init__(self, session_id):
+        self.session_id = session_id
+        self.lock = threading.Lock()
+        self.handle = self.closer = None
+        self.reset(None)
+
+    def reset(self, ident):
+        if self.closer:
+            self.closer()
+        self.handle = self.closer = None
+        self.ident, self.offset, self.head, self.tail = ident, 0, b'', b''
+        self.parser = _CodexRollout(self.session_id)
+        self.stamp, self.messages, self.weight = None, [], 0
+
+    def resume(self, path):
+        if self.handle is None:
+            self.handle = path.open('rb')
+            self.closer = weakref.finalize(self, self.handle.close)
+            stat = os.fstat(self.handle.fileno())
+            self.ident = (stat.st_dev, stat.st_ino)
+        handle = self.handle
+        # Guard replacement/truncation and common in-place rewrites, as for Claude.
+        handle.seek(0)
+        if handle.read(len(self.head)) != self.head:
+            return False
+        handle.seek(self.offset - len(self.tail))
+        return handle.read(len(self.tail)) == self.tail
+
+
+def _codex_history(key, path, session_id):
+    with HISTORY_CACHE_LOCK:
+        state = CODEX_STATES.get(key)
+        if state is None:
+            state = CODEX_STATES[key] = _CodexHistory(session_id)
+    with state.lock:
+        stat = path.stat()
+        stamp = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+        if state.stamp != stamp:
             try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            start = len(records)
-            payload = row.get('payload', {})
-            typ = payload.get('type')
-            if _codex_reply_boundary(row.get('type'), payload):
-                last_reply = None
-            command = commands.observe(row.get('type'), payload)
-            if command:
-                records.append(command)
-            if row.get('type') == 'response_item': questions.observe(payload)
-            message_id = session_id + ':line:' + str(index)
-            if row.get('type') == 'response_item' and typ in ('message', 'agent_message'):
-                role = payload.get('role') or ('assistant' if typ == 'agent_message' else '')
-                text = codex_user_text(payload.get('content'), questions) if role == 'user' else codex_answer(text_parts(payload.get('content')))
-                note = codex_subagent_note(text) if typ == 'agent_message' else None
-                if note:
-                    records.append({'id': message_id, 'role': 'system', 'text': note, 'phase': None})
-                elif role in ('user', 'assistant') and text:
-                    records.append({'id': message_id, 'role': role, 'text': text[:30000], '_source': 'response', 'phase': payload.get('phase')})
-                    if role == 'assistant':
-                        last_reply = records[-1]
-            elif row.get('type') == 'event_msg' and typ == 'user_message':
-                user_events = True
-                text = codex_user_text(payload.get('message') or '', questions)
-                receipt = attachment_message_id(payload.get('client_id'))
-                if text or receipt:
-                    records.append({'id': receipt or message_id, 'role': 'user', 'text': text[:30000], '_source': 'event'})
-            elif row.get('type') == 'event_msg' and typ == 'agent_message':
-                phases[codex_answer(payload.get('message', ''))[:30000]] = payload.get('phase')
-            elif row.get('type') == 'compacted':
-                last_reply = None
-                _codex_compacted(records, message_id, payload)
-            elif row.get('type') == 'event_msg' and typ == 'turn_aborted':
-                records.append({'id': message_id + ':end', 'role': 'system', 'text': '本轮已中断', 'phase': 'turn_interrupted'})
-            elif row.get('type') == 'event_msg' and typ == 'item_completed':
-                done = payload.get('item') or {}
-                codex_completed_user(done, records, questions, row.get('timestamp'))
-            elif row.get('type') == 'event_msg' and typ == 'task_complete':
-                _codex_complete(records, message_id, payload, last_reply)
-                last_reply = None
-            stamp_messages(records[start:], row.get('timestamp'))
-    result = []
-    for record in records:
-        source = record.pop('_source', '')
-        if user_events and record['role'] == 'user' and source == 'response':
-            continue
-        if record['role'] == 'assistant' and not record.get('phase'):
-            record['phase'] = phases.get(record['text']) or 'final_answer'
-        result.append(record)
-    return question_replies.annotate(result)
+                _codex_update(state, path, stat)
+            except BaseException:
+                state.reset(None)
+                raise
+            # Bytes appended during this read are picked up by the next request.
+            state.stamp = stamp
+        messages, weight = state.messages, state.weight
+    _cache_history(key, state, weight)
+    return messages
+
+
+def _codex_update(state, path, stat):
+    ident = (stat.st_dev, stat.st_ino)
+    if ident != state.ident or stat.st_size < state.offset or (state.stamp and stat.st_size == state.stamp[2]):
+        state.reset(ident)
+    if not state.resume(path):
+        state.reset(ident)
+        state.resume(path)
+    # Bound this snapshot: a constantly writing CLI must not keep a read alive forever.
+    remaining = max(0, stat.st_size - state.offset)
+    pieces = []
+    while remaining:
+        chunk = state.handle.read(min(READ_CHUNK, remaining))
+        if not chunk:
+            break
+        remaining -= len(chunk)
+        cut = chunk.rfind(b'\n') + 1
+        if cut:
+            complete = b''.join(pieces) + chunk[:cut]
+            for line in complete.splitlines():
+                state.parser.ingest(line.decode('utf-8'))
+            state.offset += len(complete)
+            state.head = (state.head + complete)[:64]
+            state.tail = (state.tail + complete)[-64:]
+            pieces = []
+        pieces.append(chunk[cut:])
+    partial = b''.join(pieces)
+    parser = state.parser
+    if partial:
+        # A valid JSON row without a newline is visible, but it is never committed:
+        # the CLI may still finish or change that line on the next append.
+        try:
+            line = partial.decode('utf-8')
+            json.loads(line)
+        except (ValueError, UnicodeDecodeError):
+            pass
+        else:
+            parser = copy.deepcopy(parser)
+            parser.ingest(line)
+    state.messages = parser.snapshot()
+    # Snapshots copy dictionaries but share text strings with parser records. Count
+    # retained objects once so long transcripts fit the same bounded cache budget.
+    seen = set()
+    def retained_size(value):
+        if id(value) in seen:
+            return 0
+        seen.add(id(value))
+        size = sys.getsizeof(value)
+        if isinstance(value, dict):
+            size += sum(retained_size(k) + retained_size(v) for k, v in value.items())
+        elif isinstance(value, (tuple, list, set)):
+            size += sum(map(retained_size, value))
+        return size
+    state.weight = retained_size([state.parser.__dict__, state.parser.commands.__dict__,
+                                  state.parser.questions.__dict__, state.messages])
 
 
 @lru_cache(maxsize=4)

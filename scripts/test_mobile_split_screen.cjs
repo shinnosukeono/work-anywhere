@@ -10,7 +10,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
   try {
     const now = Math.floor(Date.now() / 1000);
     const turnsPosted = [];
-    let pauseSend;
+    let pauseSend, pausePaneHistory;
     const histories = {
       [tid(1)]: [{id: 'p1', role: 'user', text: '主屏问题'}, {id: 'p2', role: 'assistant', text: '主屏回复内容'},{id:'file-preview-test',role:'assistant',text:'[Preview file](notes.md)'}],
       [tid(2)]: [{id: 's1', role: 'user', text: '副屏问题'}, {id: 's2', role: 'assistant', text: '副屏对照回复'},{id:'secondary-preview-test',role:'assistant',text:'[Secondary file](secondary.md)'}],
@@ -84,6 +84,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         }
         const histMatch = path.match(/^\/api\/codex\/threads\/([0-9a-f-]+)$/);
         if (histMatch) {
+          if(pausePaneHistory&&histMatch[1]===tid(2)&&route.request().frame().parentFrame())await pausePaneHistory;
           return route.fulfill({json: {messages: histories[histMatch[1]] || [], next_cursor: null, queued_instructions: []}});
         }
         return route.fulfill({json: {}});
@@ -155,6 +156,31 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       }else{
         assert(button.x>=0&&button.x<=16,'opener stays at the left edge');
       }
+    }
+
+    // A slow first history response must not hide the pane's navigation controls.
+    {
+      const {ctx,page,errors}=await openPage({width:1440,height:900});
+      let release;
+      pausePaneHistory=new Promise(resolve=>release=resolve);
+      try{
+        await page.evaluate(()=>openThread(projects[0],projects[0].threads[0]));
+        await chooseLayout(page,'columns');
+        await page.locator('#splitEmptyPicks .split-pick').filter({hasText:'Secondary thread'}).click();
+        const right=page.frameLocator('#splitWindow');
+        await right.locator('#threadTitle').filter({hasText:'Secondary thread'}).waitFor({timeout:2500});
+        await right.locator('#reply').fill('draft while history is loading');
+        await page.evaluate(()=>openSplitThread(projects[0],projects[0].threads.find(t=>t.title==='Third thread')));
+        await right.locator('#messages').getByText('第三会话内容',{exact:true}).waitFor({timeout:2500});
+        release();pausePaneHistory=null;
+        await page.waitForTimeout(100);
+        assert.equal(await right.locator('#threadTitle').innerText(),'Third thread');
+        assert.equal(await right.locator('#messages').getByText('副屏对照回复',{exact:true}).count(),0);
+        await page.evaluate(()=>openSplitThread(projects[0],projects[0].threads.find(t=>t.title==='Secondary thread')));
+        await right.locator('#messages').getByText('副屏对照回复',{exact:true}).waitFor();
+        assert.equal(await right.locator('#reply').inputValue(),'draft while history is loading');
+        assert.deepEqual(errors,[]);
+      }finally{release();pausePaneHistory=null;await ctx.close()}
     }
 
     // The collapsed state survives reload without hiding the phone's navigation.

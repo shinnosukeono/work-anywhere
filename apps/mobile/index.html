@@ -14896,9 +14896,12 @@ const uiText = initLanguage({
   async function navigatePane(record){
     const client=record.client,target=record.target;if(!client||!target)return;
     const version=++record.version,current=()=>version===record.version&&paneRecords.get(record.id)===record&&client===record.client;
+    const ready=()=>{
+      if(!current()||record.el.classList.contains('connected'))return;
+      record.el.classList.add('connected');record.notice.textContent='';record.retry.hidden=true;layoutPanes();
+    };
     try{
-      await client.open(target,current);if(!current())return;
-      record.el.classList.add('connected');record.notice.textContent='';layoutPanes();
+      await client.open(target,current,ready);ready();
     }catch(err){if(current())showPaneProblem(record,err.message||uiText('会话加载失败，请重试'))}
   }
   function mountPaneFrame(record){
@@ -15134,7 +15137,7 @@ const uiText = initLanguage({
         }
         return true;
       },
-      async open(target,current){
+      async open(target,current,ready){
         const {id,machine,user}=target;
         if(user&&!accountPreferencesUser)await syncAccountPreferences();
         if(!current())return;
@@ -15152,7 +15155,11 @@ const uiText = initLanguage({
         const found=findThread(id,machine);
         if(!found||target.provider&&found.thread.provider!==target.provider)throw Error(uiText('未找到对应设备上的会话，请重新选择'));
         if(selectedThread?.id===id&&sourceMachineId(selectedProject,selectedThread)===machine&&$('shell').classList.contains('chat-open'))return;
-        await openThread(found.project,found.thread);
+        const opening=openThread(found.project,found.thread);
+        // The title, draft and history skeleton are ready before the network history.
+        // Keep navigation available while a large native transcript is being read.
+        if(current())ready();
+        await opening;
       }
     });
   }
