@@ -33,7 +33,10 @@ class PersonalUpdate(unittest.TestCase):
         original=native.read_bytes()
         with zipfile.ZipFile(io.BytesIO(build_installer.archive())) as archive:
             files={n:archive.read(n) for n in archive.namelist()}
-        meta=json.loads(files['release.json']);old=meta['version'];new=old.rsplit('.',1)[0]+'.2'
+        meta = json.loads(files['release.json'])
+        old = meta['version']
+        date, revision = old.rsplit('.', 1)
+        new = f'{date}.{int(revision) + 1}'
         files['release_info.py']=files['release_info.py'].replace(old.encode(),new.encode()).replace(str(meta['sequence']).encode(),str(meta['sequence']+1).encode())
         # Force the supervisor itself to take over the new code as well.
         files['release_supervisor.py']=files['release_supervisor.py'].replace(b'from release_updates import',
