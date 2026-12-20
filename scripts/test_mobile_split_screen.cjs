@@ -183,6 +183,41 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       }finally{release();pausePaneHistory=null;await ctx.close()}
     }
 
+    // Every leaf owns a visible text-labelled split control, including a narrow
+    // embedded chat, its file viewer, and a newly created empty leaf.
+    {
+      const {ctx,page,errors}=await openPage({width:1180,height:1000});
+      try{
+        await page.evaluate(()=>openThread(projects[0],projects[0].threads[0]));
+        await chooseLayout(page,'columns');
+        await page.locator('#splitEmptyPicks .split-pick').filter({hasText:'Secondary thread'}).click();
+        const right=page.frameLocator('#splitWindow');
+        await right.locator('#messages').getByText('副屏对照回复',{exact:true}).waitFor();
+        assert(await right.locator('#splitToggle span').isVisible(),'narrow pane must retain the 分屏 label');
+        await right.locator('#reply').fill('keep my pane draft');
+        await right.locator('#messages').getByRole('link',{name:'Secondary file',exact:true}).click();
+        await right.locator('#filePreviewBody h1').waitFor();
+        assert(await right.locator('html').evaluate(el=>el.classList.contains('file-preview-full')),'narrow file preview uses the whole owning pane');
+        assert(await right.locator('#filePreviewSplit span').isVisible());
+        await right.locator('#filePreviewSplit').click();
+        await page.locator('#splitMenu [data-pane-action="add-rows"]').click();
+        const leaf=await page.evaluate(()=>activePane);
+        assert.notEqual(leaf,'primary');assert.notEqual(leaf,'split');
+        assert.equal(await page.evaluate(id=>paneParent(id).a.id,leaf),'split','preview splits its own leaf, not the primary');
+        const empty=page.locator('#pane-'+leaf);
+        assert(await empty.locator('.split-toggle span').isVisible());
+        await empty.locator('.split-toggle').click();
+        await page.locator('#splitMenu [data-pane-action="add-columns"]').click();
+        assert.equal(await page.evaluate(()=>paneLeaves().length),4);
+        assert.equal(await page.evaluate(id=>paneParent(id).a.id,leaf),leaf,'an empty leaf can split itself again');
+        await right.locator('#filePreviewExpand').click();
+        assert(await right.locator('#splitToggle span').isVisible());
+        assert.equal(await right.locator('#reply').inputValue(),'keep my pane draft');
+        assert.equal(await right.locator('#threadTitle').innerText(),'Secondary thread');
+        assert.deepEqual(errors,[]);
+      }finally{await ctx.close()}
+    }
+
     // The collapsed state survives reload without hiding the phone's navigation.
     {
       const {ctx,page,errors}=await openPage({width:1280,height:800});
@@ -707,8 +742,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       await page.keyboard.press('Escape');
       assert.equal(await page.evaluate(()=>document.activeElement.id),'splitToggle','Escape returns focus to layout');
       await page.setViewportSize({width:915,height:768});
-      await page.waitForFunction(()=>document.querySelector('#splitToggle').offsetWidth<=36);
-      assert(!await compactToggle.locator('span').isVisible());
+      await compactToggle.locator('span').waitFor({state:'visible'});
+      assert((await compactToggle.boundingBox()).width>=64,'narrow layouts keep a named split action');
       await page.setViewportSize({width:1440,height:1000});
       await compactToggle.locator('span').waitFor({state:'visible'});
       await page.locator('#splitEmptyPicks .split-pick',{hasText:'Secondary thread'}).click();

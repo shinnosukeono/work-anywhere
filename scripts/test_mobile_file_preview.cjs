@@ -123,6 +123,7 @@ const tid='11111111-1111-1111-1111-111111111111',other='22222222-2222-2222-2222-
   const paths=await page.evaluate(()=>['E:/my%20project/%E4%B8%AD%E6%96%87.md','E:\\my project\\中文.md','file:///E:/my%20project/%E4%B8%AD%E6%96%87.md','notes.md#L12'].map(localTextPath));
   assert.deepEqual(paths,['E:/my project/中文.md','E:\\my project\\中文.md','E:/my project/中文.md','notes.md']);
   assert.equal(await page.evaluate(()=>localTextPath('file:///E:/literal%2520.md')),'E:/literal%20.md','file URI is decoded exactly once');
+  assert.deepEqual(await page.evaluate(()=>['notes.md#L12-L24','notes.md#L12C3-L24C7','plot.png:12','code.py:12:3'].map(localTextPath)),['notes.md','notes.md','plot.png','code.py']);
   page.off('download',countDownload);assert.equal(staleDownloads,0);
   assert.deepEqual(errors,[]);console.log('PASS file pane/modal boundary, draft, geometry, source/render, refresh, pointer/keyboard resize, fullscreen/restore, exact download, late file response, XSS/code/Office fallback, machine/thread paths and distinct errors (synthetic HTTP)');
  }finally{await browser.close()}

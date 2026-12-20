@@ -1948,11 +1948,13 @@ html.chat-window #splitClose{width:32px;height:32px;min-height:32px}
 .pane-tabs{position:absolute;inset:0 0 auto;height:48px;display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--surface);border-bottom:1px solid var(--line)}
 .pane-tab-row{height:40px;min-width:0;flex:1;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:thin}
 .primary-pane-close{display:none}
-@container split-head (max-width:436px){
-  :is(.split-open,html.chat-window) .chat-head .split-toggle{width:34px;padding:0}
-  :is(.split-open,html.chat-window) .chat-head .split-toggle span,
-  :is(.split-open,html.chat-window) .chat-head .split-toggle::after{display:none}
-}
+/* Every pane keeps a named split control, even when its viewport is narrow. */
+:is(.split-open,html.chat-window) .chat-head .split-toggle{flex:none;min-width:64px;padding-inline:8px;font-size:12px}
+#filePreviewSplit{display:none;min-width:64px}
+@media(min-width:901px) and (any-pointer:fine){#filePreviewSplit{display:inline-flex}}
+html.chat-window #filePreviewSplit{display:inline-flex}
+.file-preview-header:has(#filePreviewSplit) #filePreviewTitle{flex-basis:100%}
+
 #shell.split-open #primaryPane .primary-pane-close{display:inline-flex}
 .settings-extension{margin:0 0 20px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .settings-extension h3{margin:0 0 12px;font-size:13px;font-weight:600;color:var(--muted)}
@@ -3070,6 +3072,8 @@ const uiText = initLanguage({
   "调整侧边栏宽度": ["Resize sidebar","サイドバーの幅を調整"],
   "拖拽调整侧边栏宽度（双击恢复默认）": ["Drag to resize the sidebar. Double-click to reset.","ドラッグで幅を調整し、ダブルクリックで元に戻します"],
   "返回会话列表": ["Back to sessions","セッション一覧に戻る"],
+  "返回会话": ["Back to chat","チャットに戻る"],
+  "分割当前窗格": ["Split this pane","このペインを分割"],
   "选择一条会话": ["Select a session","セッションを選択"],
   "在终端继续当前会话": ["Continue in terminal","ターミナルで続ける"],
   "重命名会话": ["Rename session","セッション名を変更"],
@@ -4996,10 +5000,12 @@ const uiText = initLanguage({
     let path;
     const bare=url.split(/[?#]/,1)[0];if(isImagePath(bare))url=bare;
     try{if(/^file:/i.test(url)){const u=new URL(url);if(u.hostname&&u.hostname!=='localhost')return null;path=decodeURIComponent(u.pathname).replace(/^\/([a-z]:)/i,'$1')}else path=decodeURIComponent(url)}catch{return null}
+    path=path.replace(/#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$/,'');
+    if(/\.[^/\\:]+:\d+(?::\d+)?$/.test(path))path=path.replace(/:\d+(?::\d+)?$/,'');
     if(/^[a-z][a-z0-9+.-]*:/i.test(path)&&! /^[a-z]:[\\/]/i.test(path))return null;
-    return path.replace(/#L\d+(?:C\d+)?$/,'');
+    return path;
   }
-  let filePreviewVersion=0,filePreviewContext=null,filePreviewData=null,filePreviewSourceMode=false,filePreviewFull=false,filePreviewFocus=null,filePreviewScroll=null;
+  let filePreviewVersion=0,filePreviewContext=null,filePreviewData=null,filePreviewSourceMode=false,filePreviewFull=false,filePreviewCompact=false,filePreviewFocus=null,filePreviewScroll=null;
   function filePreviewOpen(){return !$('filePreviewPane').hidden||$('filePreviewDialog').open}
   function filePreviewCurrent(context){
     return filePreviewContext===context&&context.user===accountPreferencesUser&&context.epoch===machineEpoch&&selectedThread?.id===context.thread&&normalizeSourceMachine(threadMachineOf(context.thread))===context.viewerMachine;
@@ -5009,13 +5015,15 @@ const uiText = initLanguage({
     const desktop=Boolean(paneHost)||matchMedia('(min-width:701px)').matches,dialog=$('filePreviewDialog'),pane=$('filePreviewPane'),content=$('filePreviewContent');
     if(desktop){if(dialog.open)dialog.close();pane.append(content);pane.hidden=false}
     else{pane.hidden=true;dialog.append(content);if(!dialog.open)dialog.showModal()}
-    document.documentElement.classList.toggle('file-preview-docked',desktop&&!filePreviewFull);
-    document.documentElement.classList.toggle('file-preview-full',desktop&&filePreviewFull);
-    $('filePreviewResizer').hidden=!desktop||filePreviewFull;
+    filePreviewCompact=desktop&&innerWidth<700;
+    const full=desktop&&(filePreviewFull||filePreviewCompact);
+    document.documentElement.classList.toggle('file-preview-docked',desktop&&!full);
+    document.documentElement.classList.toggle('file-preview-full',full);
+    $('filePreviewResizer').hidden=!desktop||full;
     dialog.classList.toggle('file-preview-modal-full',!desktop&&filePreviewFull);
-    $('filePreviewExpand').textContent=filePreviewFull?(desktop?uiText('恢复分栏'):uiText('退出全屏')):uiText('全屏预览');
+    $('filePreviewExpand').textContent=filePreviewCompact?uiText('返回会话'):filePreviewFull?(desktop?uiText('恢复分栏'):uiText('退出全屏')):uiText('全屏预览');
     const shell=$('shell'),count=Math.max(1,document.querySelectorAll('.tile-pane').length);
-    $('filePreviewLayoutHint').hidden=!desktop||filePreviewFull||shell.getBoundingClientRect().width/count>=500;
+    $('filePreviewLayoutHint').hidden=!desktop||full||shell.getBoundingClientRect().width/count>=500;
     requestAnimationFrame(applyFileImageZoom);
   }
   let fileImageScale=1;
@@ -5145,7 +5153,7 @@ const uiText = initLanguage({
   $('filePreviewMode').onclick=()=>{filePreviewSourceMode=!filePreviewSourceMode;renderFilePreviewText()};
   $('filePreviewRefresh').onclick=()=>{if(filePreviewContext)void loadFilePreview(filePreviewContext)};
   $('filePreviewDownload').onclick=downloadPreviewFile;
-  $('filePreviewExpand').onclick=()=>{filePreviewFull=!filePreviewFull;filePreviewLayout()};
+  $('filePreviewExpand').onclick=()=>{if(filePreviewCompact){closeFilePreview();return}filePreviewFull=!filePreviewFull;filePreviewLayout()};
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('filePreviewPane').hidden&&!document.querySelector('dialog:modal'))closeFilePreview()});
   addEventListener('resize',()=>{if(filePreviewOpen())filePreviewLayout()});
   const fileResizer=$('filePreviewResizer');let fileResize=null;
@@ -14805,10 +14813,13 @@ const uiText = initLanguage({
   function initSplitMenu(){
     const menu=$('splitMenu');
     bindSplitToggle($('splitToggle'),'primary');
+    bindSplitToggle($('filePreviewSplit'),'primary');
     menu.onclick=e=>{
       const item=e.target.closest('button');if(!item||item.hidden||item.disabled)return;
       const button=splitMenuTrigger,owner=activePane;
-      closeSplitMenu();paneCommand(item.dataset.paneAction);
+      closeSplitMenu();
+      if(owner==='primary'&&filePreviewFull&&item.dataset.paneAction.startsWith('add-')){filePreviewFull=false;filePreviewLayout()}
+      paneCommand(item.dataset.paneAction);
       if(owner===activePane&&button?.isConnected&&button.getClientRects().length)button.focus({preventScroll:true});
     };
     menu.onkeydown=e=>{
@@ -15102,6 +15113,8 @@ const uiText = initLanguage({
     toggle.after($('splitClose'));
     toggle.removeAttribute('aria-controls');
     paneHost.bindMenu(toggle);
+    $('filePreviewSplit').removeAttribute('aria-controls');
+    paneHost.bindMenu($('filePreviewSplit'));
     $('splitClose').title=uiText('关闭当前分屏');$('splitClose').setAttribute('aria-label',uiText('关闭当前分屏'));
     $('splitClose').onclick=paneHost.close;
     document.addEventListener('pointerdown',paneHost.activate,true);
@@ -15164,6 +15177,8 @@ const uiText = initLanguage({
     });
   }
   (function initPaneLayout(){
+    const previewSplit=$('splitToggle').cloneNode(true);previewSplit.id='filePreviewSplit';
+    previewSplit.title=uiText('分割当前窗格');$('filePreviewClose').before(previewSplit);
     window.addEventListener('keydown',e=>{
       if(e.defaultPrevented||!e.ctrlKey||!e.altKey||e.metaKey||e.repeat||e.isComposing||document.querySelector('dialog[open]'))return;
       const actions={ArrowLeft:'focus-left',ArrowRight:'focus-right',ArrowUp:'focus-up',ArrowDown:'focus-down',Enter:'zoom',Backslash:'add-columns',Minus:'add-rows'};
