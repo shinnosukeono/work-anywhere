@@ -2150,6 +2150,14 @@ html:not(.cli-mode) #prefs-general>h3{margin-top:0}
 #settingsDialog .delivery-modes label:has(input:checked){background:var(--card);color:var(--accent);font-weight:600;box-shadow:0 1px 3px rgb(0 0 0 / 10%)}
 #runningSendOptions small,#providerModeOptions small{display:none;font-size:12px;line-height:1.55;color:var(--muted);margin-top:8px}
 #runningSendOptions:has([value=steer]:checked) small,#providerModeOptions:has([value=multi]:checked) small{display:block}
+#settingsDialog .visible-agents-options legend{float:none;min-height:0;margin-bottom:10px}
+#settingsDialog .agent-toggles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:3px;border-radius:12px;background:var(--surface-strong)}
+#settingsDialog .agent-toggles label{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:6px 8px;border-radius:10px;border:1px solid transparent;background:transparent;font-size:13px;color:var(--muted);cursor:pointer;user-select:none;transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
+#settingsDialog .agent-toggles label input{width:15px;height:15px;margin:0;accent-color:var(--accent);flex:none;cursor:pointer}
+#settingsDialog .agent-toggles label:has(input:checked){background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgb(0 0 0 / 10%)}
+#settingsDialog .agent-toggles label:has(input:disabled){cursor:not-allowed;opacity:.75}
+#settingsDialog .agent-toggles label:has(input:disabled) input{cursor:not-allowed}
+#visibleAgentsOptions small{display:block;font-size:12px;line-height:1.55;color:var(--muted);margin-top:8px}
 #settingsDialog .settings-entry{gap:14px;min-height:58px;padding:12px 18px;margin:0;line-height:1.45;border:none;border-radius:0;background:transparent}
 #settingsDialog .settings-entry>span{min-width:0;flex:1}
 #settingsDialog .settings-entry>svg{color:var(--ink-2)}
@@ -2560,6 +2568,11 @@ SOFTWARE.
             <legend>侧栏 Agent</legend>
             <div class="delivery-modes"><label><input type="radio" name="providerMode" value="single"><span>单选</span></label><label><input type="radio" name="providerMode" value="multi" aria-describedby="providerModeHint"><span>多选</span></label></div>
             <small id="providerModeHint">在左侧多选，消息仍只发给当前会话。</small>
+          </fieldset>
+          <fieldset id="visibleAgentsOptions" class="running-send-options visible-agents-options">
+            <legend>展示 Agent</legend>
+            <div class="agent-toggles" role="group" aria-label="展示 Agent" aria-describedby="visibleAgentsHint"><label><input type="checkbox" name="visibleAgent" value="codex" checked><span>Codex</span></label><label><input type="checkbox" name="visibleAgent" value="gemini" checked><span>Gemini</span></label><label><input type="checkbox" name="visibleAgent" value="claude" checked><span>Claude Code</span></label></div>
+            <small id="visibleAgentsHint">关闭后将从左侧列表和新建选项中隐藏，至少保留一个。</small>
           </fieldset>
         </div>
         <h3>账号与工作区</h3>
@@ -3184,6 +3197,8 @@ const uiText = initLanguage({
   "单选": ["Single","単一選択"],
   "多选": ["Multiple","複数選択"],
   "在左侧多选，消息仍只发给当前会话。": ["Select multiple agents in the sidebar. Messages go only to the active session.","サイドバーで複数選択できます。送信先は現在のセッションのみです。"],
+  "展示 Agent": ["Visible agents","表示するエージェント"],
+  "关闭后将从左侧列表和新建选项中隐藏，至少保留一个。": ["Hidden agents are removed from the sidebar and new-session options. Keep at least one enabled.","オフにしたエージェントはサイドバーと新規作成から非表示になります（最低1つ必要）。"],
   "账号与工作区": ["Account & workspace","アカウントとワークスペース"],
   "账号与订阅": ["Accounts & plans","アカウントとプラン"],
   "实验": ["Beta","ベータ"],
@@ -5556,6 +5571,25 @@ const uiText = initLanguage({
   let agentName='Codex',workspaceProvider='codex',activeProvider='claude',providerFallback=null,usageData=null;
   // Keep each workspace's sidebar filters local to this tab after startup, like machine navigation.
   try{activeProvider=paneHost?.target()?.provider||navStorage.getItem('workanywhere-provider')||'claude'}catch{}
+  const allProviders=['codex','gemini','claude'],hiddenProvidersKey='workanywhere-hidden-providers';
+  function readHiddenProviders(){
+    try{
+      const saved=JSON.parse(localStorage.getItem(hiddenProvidersKey)||'[]');
+      if(!Array.isArray(saved))return new Set();
+      const valid=saved.filter(id=>allProviders.includes(id));
+      return new Set(valid.length>=allProviders.length?valid.slice(0,allProviders.length-1):valid);
+    }catch{return new Set()}
+  }
+  let hiddenProviders=readHiddenProviders(),shownProviders=[...allProviders],lastWorkspaceData=null;
+  function syncVisibleAgentsUI(){
+    const box=$('visibleAgentsOptions');if(!box)return;
+    const enabledCount=allProviders.length-hiddenProviders.size;
+    for(const input of box.querySelectorAll('input[name="visibleAgent"]')){
+      const enabled=!hiddenProviders.has(input.value);
+      input.checked=enabled;
+      input.disabled=enabled&&enabledCount<=1;
+    }
+  }
   let selectedProviders=new Set();
   function readProviderFilter(key,mode){
     const filter={key,mode,choices:[]};
@@ -5584,7 +5618,10 @@ const uiText = initLanguage({
   function cliBridge(){return cliMode()&&!document.documentElement.classList.contains('desktop-multi')}
   // A projects answer from a CLI bridge: several tools and no desktop page.
   function cliData(data){return data?.provider==='multi'&&!data.desktop_ui}
-  function visibleProjects(source=projects){return selectedProviders.size?source.filter(p=>selectedProviders.has(p.provider||'codex')):source}
+  function visibleProjects(source=projects){
+    const allowed=hiddenProviders.size?source.filter(p=>!hiddenProviders.has(p.provider||'codex')):source;
+    return selectedProviders.size?allowed.filter(p=>selectedProviders.has(p.provider||'codex')):allowed;
+  }
   function visibleThreadEntries(){return visibleProjects().flatMap(project=>project.threads.map(thread=>({project,thread})))}
   // A project in the new-task dialog: the desktop workspace lists several machines' projects, so its options name the machine too.
   function projectOptionKey(project){return cliBridge()?project?.id||'':(project?._machine||'')+'\u0000'+(project?.id||'')}
@@ -5673,16 +5710,17 @@ const uiText = initLanguage({
   function syncProviderFilter(){
     const bar=$('providerSwitch');
     const filter=providerFilter(),multi=filter.mode==='multi';
+    const fallbackTool=workspaceTools[0]||shownProviders[0]||'codex';
     if(!multi){
       // A signed-out tool temporarily hands over to another without overwriting the saved choice.
       if(providerFallback&&!selectedThread&&workspaceTools.includes(providerFallback)){activeProvider=providerFallback;providerFallback=null}
-      if(!workspaceTools.includes(activeProvider)){providerFallback=providerFallback||activeProvider;activeProvider=workspaceTools[0]||'codex'}
+      if(!workspaceTools.includes(activeProvider)){providerFallback=providerFallback||activeProvider;activeProvider=fallbackTool}
       selectedProviders=new Set([activeProvider]);
     }else{
       providerFallback=null;
       const valid=filter.choices.filter(id=>workspaceTools.includes(id));
       const available=valid.length?valid:workspaceTools;
-      activeProvider=available[0]||'codex';
+      activeProvider=available[0]||fallbackTool;
       selectedProviders=new Set(available.length?available:[activeProvider]);
     }
     for(const input of $('providerModeOptions').querySelectorAll('input'))input.checked=input.value===filter.mode;
@@ -5728,6 +5766,51 @@ const uiText = initLanguage({
     }
     applyProviderChoices([...next]);
   }
+  function setHiddenProviders(next,revealed=null){
+    const valid=new Set([...next].filter(id=>allProviders.includes(id)));
+    if(valid.size>=allProviders.length){syncVisibleAgentsUI();return}
+    hiddenProviders=valid;
+    try{
+      if(hiddenProviders.size)localStorage.setItem(hiddenProvidersKey,JSON.stringify([...hiddenProviders]));
+      else localStorage.removeItem(hiddenProvidersKey);
+    }catch{}
+    const filter=providerFilter();
+    if(revealed&&filter.mode==='multi'&&filter.choices.length&&!filter.choices.includes(revealed)){
+      filter.choices=[...new Set([...filter.choices,revealed])];
+      try{navStorage.setItem(filter.key,JSON.stringify(filter.choices))}catch{}
+    }
+    if(selectedThread&&hiddenProviders.has(selectedThread.provider||selectedProject?.provider||'codex')){
+      historyVersion++;pendingNewJobId=null;pendingNewThreadId=null;
+      leaveThread();selectedProject=null;resetChatPane();
+    }
+    syncVisibleAgentsUI();
+    projectFingerprint='';
+    if(workspaceConfigured)configureWorkspace(lastWorkspaceData);
+    else syncProviderFilter();
+    renderSidebar();refreshNewProjects();refreshModelPicker();
+  }
+  $('visibleAgentsOptions').onchange=event=>{
+    const input=event.target;
+    if(input?.name!=='visibleAgent')return;
+    const id=input.value;
+    if(!allProviders.includes(id))return;
+    const next=new Set(hiddenProviders);
+    if(input.checked)next.delete(id);
+    else next.add(id);
+    setHiddenProviders(next,input.checked?id:null);
+  };
+  window.addEventListener('storage',event=>{
+    if(event.key!==hiddenProvidersKey)return;
+    const next=readHiddenProviders();
+    if([...next].sort().join(',')===[...hiddenProviders].sort().join(','))return;
+    hiddenProviders=next;
+    syncVisibleAgentsUI();
+    projectFingerprint='';
+    if(workspaceConfigured)configureWorkspace(lastWorkspaceData);
+    else syncProviderFilter();
+    renderSidebar();refreshNewProjects();refreshModelPicker();
+  });
+  syncVisibleAgentsUI();
   // Creating a session reveals its tool, even if it was filtered out. Never toggle it off.
   function revealProvider(id){
     if(selectedProviders.has(id)){renderSidebar();return}
@@ -5736,13 +5819,13 @@ const uiText = initLanguage({
   // A CLI bridge's answer configures the page from that machine alone (one machine at a time); the desktop workspace merges
   // the tools of every machine picked.
   function configureWorkspace(data){
-    workspaceConfigured=true;
+    workspaceConfigured=true;lastWorkspaceData=data;
     const single=cliData(data),primary=single?data:machinePayloads.get(currentMachine)?.data||data||{};
     imagePasteSupported=primary.image_paste===true;fileAttachmentsSupported=primary.file_attachments===true;imageDeliveryMode=primary.image_delivery||'';
     rememberDeviceMode(primary);
     const available=mergedProviderInfo(primary,single);
-    workspaceTools=available.filter(p=>p.ready).map(p=>p.id);
-    const anyMulti=single||activeMachineIds().some(id=>machinePayloads.get(id)?.data?.provider==='multi')||primary.provider==='multi'||workspaceTools.length>1;
+    const visible=available.filter(p=>!hiddenProviders.has(p.id));const shown=visible.length?visible:available;shownProviders=shown.map(p=>p.id);workspaceTools=shown.filter(p=>p.ready).map(p=>p.id);
+    const anyMulti=single||activeMachineIds().some(id=>machinePayloads.get(id)?.data?.provider==='multi')||primary.provider==='multi'||available.filter(p=>p.ready).length>1;
     document.documentElement.classList.toggle('desktop-multi',Boolean(primary.desktop_ui));
     setWorkspaceMode(anyMulti?'multi':(primary.provider||'codex'));
     // A cold desktop can learn its mode after adoptMachines. Match its normal default
@@ -5753,11 +5836,11 @@ const uiText = initLanguage({
     projectDeviceLabel=single?primary.device||'':primary.device||projectDeviceLabel||'';
     syncNewManageProjects();
     const bar=$('providerSwitch');bar.classList.remove('hidden');
-    const nextFingerprint=JSON.stringify([workspaceProvider,cliBridge(),available.map(p=>[p.id,p.ready,p.status])]);
+    const nextFingerprint=JSON.stringify([workspaceProvider,cliBridge(),shown.map(p=>[p.id,p.ready,p.status])]);
     if(nextFingerprint!==workspaceFingerprint){
       workspaceFingerprint=nextFingerprint;
       bar.replaceChildren();
-      for(const provider of available){
+      for(const provider of shown){
         const button=document.createElement('button');button.type='button';
         button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+providerIcons[provider.id]+'</svg>';
         const label=document.createElement('span');label.textContent=providerNames[provider.id];button.append(label);
