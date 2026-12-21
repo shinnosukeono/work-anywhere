@@ -406,7 +406,7 @@ class ClaudeAccount:
         if now - self.usage_at >= USAGE_INTERVAL and now >= self.usage_paused_until:
             self.usage_at = now
             try:
-                credentials = json.loads((Path.home() / '.claude/.credentials.json').read_text())
+                credentials = json.loads((Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / '.credentials.json').read_text())
                 token = credentials['claudeAiOauth']['accessToken']
                 request = urllib.request.Request('https://api.anthropic.com/api/oauth/usage', headers={
                     'Authorization': 'Bearer ' + token, 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': 'workanywhere'})

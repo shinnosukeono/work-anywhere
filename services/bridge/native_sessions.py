@@ -24,6 +24,12 @@ from urllib.request import url2pathname
 from urllib.parse import urlsplit, unquote
 
 HOME = Path.home()
+
+
+def claude_home():
+    """Claude Code's data directory: CLAUDE_CONFIG_DIR when set, as Claude Code itself does."""
+    return Path(os.environ['CLAUDE_CONFIG_DIR']) if os.environ.get('CLAUDE_CONFIG_DIR') else HOME / '.claude'
+
 # Trusted launcher configuration only; never populated from an HTTP request.
 CONFIGURED_PROJECT_ROOTS = ()
 CACHE = {}
@@ -863,7 +869,7 @@ def local_claude_sessions():
         import macos_sessions
         active, uncertain = macos_sessions.claude_sessions(HOME)
         return None if uncertain else active
-    registry = HOME / '.claude/sessions'
+    registry = claude_home() / 'sessions'
     if not registry.is_dir():
         return None
     found, me = {}, os.getpid()
@@ -899,7 +905,7 @@ def discover():
     found = []
     seen_claude = set()
     local = local_claude_sessions()
-    for path in (HOME / '.claude/projects').glob('*/*.jsonl'):
+    for path in (claude_home() / 'projects').glob('*/*.jsonl'):
         seen_claude.add(str(path))
         try:
             uuid.UUID(path.stem)
