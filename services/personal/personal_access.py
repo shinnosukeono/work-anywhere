@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-SESSION_SECONDS = 7 * 86400
+SESSION_SECONDS = 30 * 86400
 
 
 @contextmanager

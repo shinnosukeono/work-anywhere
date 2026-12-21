@@ -19,6 +19,10 @@
   footer{border-top:1px solid #e1e5ea;margin-top:24px;padding-top:18px;color:#5e6368;font-size:13px;line-height:1.6}
 #uiLanguage{min-height:40px;margin-left:auto;border:1px solid var(--line,#d1d6de);border-radius:12px;padding:0 6px;background:var(--card,white);color:inherit;font:500 14px/1.4 system-ui;cursor:pointer}
 header{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+#paste{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+#paste label{width:100%;font-size:14px;color:#444746}
+#pasted{flex:1;min-width:0;box-sizing:border-box;height:44px;padding:0 14px;border:1px solid #d1d6de;border-radius:12px;font:16px ui-monospace,monospace}
+#paste button{margin:0}
 </style>
 <main>
   <header>Work <span>Anywhere</span><select id="uiLanguage" aria-label="界面语言"><option value="zh-CN" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option><option value="ja" lang="ja">日本語</option></select></header>
@@ -27,6 +31,11 @@ header{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
     <p>在运行 Agent 的服务器上执行这条命令，再用当前浏览器打开终端给出的一次性链接。</p>
     <code id="cmd">~/.local/bin/workanywhere login</code>
     <button id="copy">复制命令</button>
+    <form id="paste">
+      <label for="pasted">或粘贴登录链接</label>
+      <input id="pasted" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/login#…">
+      <button type="submit">登录</button>
+    </form>
   </div>
   <footer>链接在 10 分钟内有效。登录后可以查看会话、让 Agent 操作文件和运行命令，请只在自己的设备上打开。</footer>
 </main>
@@ -110,7 +119,10 @@ const uiText = initLanguage({
   "已复制": ["Copied","コピーしました"],
   "界面语言": ["Language","表示言語"],
   "无法保存语言设置，请允许浏览器使用本地存储。": ["Allow local storage to save your language preference.","言語を保存するにはブラウザのローカルストレージを許可してください。"],
-  "有未保存的输入，切换语言会重新加载页面。要放弃输入并继续吗？": ["Changing language reloads the page. Discard unsaved input and continue?","言語を変更するとページが再読み込みされます。入力内容を破棄して続けますか？"]
+  "有未保存的输入，切换语言会重新加载页面。要放弃输入并继续吗？": ["Changing language reloads the page. Discard unsaved input and continue?","言語を変更するとページが再読み込みされます。入力内容を破棄して続けますか？"],
+  "或粘贴登录链接": ["Or paste a sign-in link","またはログインリンクを貼り付け"],
+  "登录": ["Sign in","ログイン"],
+  "这不是登录链接": ["That is not a sign-in link","ログインリンクではありません"]
 });
 
   const state=document.querySelector('#state'),help=document.querySelector('#help');
@@ -119,10 +131,7 @@ const uiText = initLanguage({
     try{await navigator.clipboard.writeText(cmd.textContent);this.textContent=uiText('已复制')}
     catch{getSelection().selectAllChildren(cmd);this.textContent=uiText('已选中，请复制')}
   };
-  async function signIn(){
-    const link=location.hash.slice(1);
-    if(!link)return;
-    history.replaceState(null,'','/login');
+  async function signIn(link){
     help.hidden=true;
     state.textContent=uiText('正在连接工作台…');
     try{
@@ -132,7 +141,22 @@ const uiText = initLanguage({
     }catch{state.textContent=uiText('暂时连不上服务器')}
     help.hidden=false;
   }
-  addEventListener('hashchange',signIn);
-  signIn();
+  function signInFromAddress(){
+    const link=location.hash.slice(1);
+    if(!link)return;
+    history.replaceState(null,'','/login');
+    signIn(link);
+  }
+  // A Home Screen web app has no address bar and its own sign-in: it takes a pasted link instead.
+  document.querySelector('#paste').onsubmit=event=>{
+    event.preventDefault();
+    const field=document.querySelector('#pasted'),value=field.value.trim();
+    const code=value.slice(value.lastIndexOf('#')+1);
+    if(!/^[A-Za-z0-9_-]{43}$/.test(code)){state.textContent=uiText('这不是登录链接');return}
+    field.value='';
+    signIn(code);
+  };
+  addEventListener('hashchange',signInFromAddress);
+  signInFromAddress();
 </script>
 </html>
