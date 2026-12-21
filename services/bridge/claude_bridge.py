@@ -320,7 +320,7 @@ def trim_messages():
     goals_by_thread = codex_native.read_goals_sqlite() if MULTI else {}
     for item in STATE['threads'].values():
         messages = item.get('messages')
-        if not messages or len(messages) <= NATIVE_MESSAGE_TAIL:
+        if item.get('history_recovery') or not messages or len(messages) <= NATIVE_MESSAGE_TAIL:
             continue
         if item.get('native_path') and item.get('provider', 'claude') in ('claude', 'codex'):
             del messages[:-NATIVE_MESSAGE_TAIL]
@@ -665,6 +665,9 @@ def snapshot(*, tasks=False):
         thread['session_origin'] = ((item.get('gemini_origin') or item.get('session_origin') or 'unknown')
                                     if item.get('imported') else 'cli')
         thread.update(can_rename=True, can_delete=True, can_cancel_queued=True, can_edit_queued=True)
+        if item.get('history_recovery'):
+            thread['history_read_only'] = True
+            thread['title'] += ' · 备份恢复'
         thread.update(interrupt_status(item['id'], jobs))
         last_message = max(item.get('last_message_at', 0), item.get('native_last_message_at', 0))
         if last_message:
@@ -739,7 +742,7 @@ def thread_gone(item):
     # deleted. Chats the bridge started keep their own messages, so they outlive the file.
     native_path = item.get('native_path')
     return (not Path(item.get('cwd', str(ROOT))).is_dir()
-            or bool(item.get('imported') and native_path and not Path(native_path).exists()))
+            or bool(item.get('imported') and not item.get('history_recovery') and native_path and not Path(native_path).exists()))
 
 
 def refresh_native():
@@ -1022,6 +1025,8 @@ def submit_codex_compact(thread_id, payload):
 def submit(thread_id, payload, project=None, *, delivery=None):
     if not isinstance(payload, dict) or payload.get('confirmed') is not True:
         raise ValueError('请确认任务内容')
+    if STATE['threads'].get(thread_id, {}).get('history_recovery'):
+        raise RuntimeError('这是从备份恢复的只读历史，原始会话文件已缺失。请在当前项目新建会话继续。')
     if payload.get('mode') == 'compact':
         if delivery is not None:
             raise ValueError('压缩任务不能转发')

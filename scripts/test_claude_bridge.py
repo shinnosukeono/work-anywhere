@@ -30,6 +30,48 @@ class BridgeTests(unittest.TestCase):
     def submit(self, tid=None, **kwargs):
         return self.bridge.post_turn(tid, {'text': 'hello', 'confirmed': True, **kwargs})
 
+    def test_recovered_history_survives_scan_and_retention_without_replaying(self):
+        b = self.bridge
+        tid = '11111111-1111-4111-8111-111111111111'
+        messages = [{'id': str(i), 'role': 'user', 'text': 'saved ' + str(i)} for i in range(2100)]
+        b.STATE['threads'][tid] = {'id': tid, 'title': 'Recovered', 'cwd': str(b.ROOT),
+            'provider': 'codex', 'model': 'default', 'updated_at': 1, 'resumable': False,
+            'native_id': tid, 'native_path': str(b.ROOT / 'missing.jsonl'),
+            'imported': True, 'messages': list(messages), 'history_recovery': {'version': 1}}
+        with patch.object(b, 'MULTI', True), patch.object(b, 'GEMINI', False), \
+             patch.object(b.native_sessions, 'discover', return_value=[]), \
+             patch.object(b.native_sessions, 'codex_terminal_writers', return_value=set()), \
+             patch.object(b.codex_native, 'read_goals_sqlite', return_value={}):
+            b.refresh_native()
+            with b.LOCK:
+                b.save()
+        self.assertEqual(b.STATE['threads'][tid]['messages'], messages)
+        self.assertEqual(json.loads(b.STATE_FILE.read_text())['threads'][tid]['messages'], messages)
+        request = self._bridge_server()
+        _, page = request('/threads/' + tid + '?limit=20')
+        self.assertEqual(page['messages'], messages[-200:])
+        _, previous = request('/threads/' + tid + '?limit=20&cursor=' + page['next_cursor'])
+        self.assertEqual(previous['messages'], messages[-400:-200])
+        _, catalog = request('/projects')
+        row = next(t for p in catalog['projects'] for t in p['threads'] if t['id'] == tid)
+        self.assertTrue(row['history_read_only'])
+        self.assertIn('备份恢复', row['title'])
+        self.assertEqual(b.STATE['jobs'], {})
+
+    def test_recovered_history_rejects_turns_commands_and_forward_delivery(self):
+        b = self.bridge
+        for provider in ('claude', 'codex', 'gemini'):
+            b.STATE['threads']['recovered'] = {'provider': provider, 'history_recovery': {'version': 1}}
+            for payload in ({'text': 'hello'}, {'mode': 'compact', 'text': ''}, {'text': '/compact'}):
+                for delivery in (None, {'id': 'forward'}):
+                    with self.subTest(provider=provider, payload=payload, delivery=delivery), \
+                         patch.object(b, 'asset_store') as assets, patch.object(b, 'model_catalog') as models:
+                        with self.assertRaisesRegex(RuntimeError, '只读历史'):
+                            b.submit('recovered', {'confirmed': True, **payload}, delivery=delivery)
+                        assets.assert_not_called()
+                        models.assert_not_called()
+                        self.assertEqual(b.STATE['jobs'], {})
+
     def test_gemini_account_reader_uses_configured_cli(self):
         config_path = Path(self.tmp.name) / 'config.json'
         config = json.loads(config_path.read_text())
