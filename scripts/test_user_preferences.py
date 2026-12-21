@@ -79,6 +79,23 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(saved[second], 'gpt-b')
         self.assertEqual(saved['model:gemini:217'], 'agy-x')
 
+    def test_visible_agents_provider_mode_and_language_sync(self):
+        self.call({'theme': 'classic'})
+        code, body = self.call({'visibleAgents': 'codex,gemini', 'providerMode': 'multi', 'uiLanguage': 'en'})
+        self.assertEqual(code, 200)
+        self.assertEqual(body['settings']['visibleAgents'], 'codex,gemini')
+        self.assertEqual(body['settings']['providerMode'], 'multi')
+        self.assertEqual(body['settings']['uiLanguage'], 'en')
+        reloaded = PreferenceStore(self.store.directory).get('jontyhuang')['settings']
+        self.assertEqual(reloaded['visibleAgents'], 'codex,gemini')
+        for bad in ({'visibleAgents': 'codex,codex'}, {'visibleAgents': 'unknown'}, {'visibleAgents': 'codex,'},
+                    {'providerMode': 'both'}, {'uiLanguage': 'fr'}):
+            self.assertEqual(self.call(bad)[0], 400)
+        cleared = self.call({'visibleAgents': '', 'providerMode': '', 'uiLanguage': ''})[1]['settings']
+        self.assertNotIn('visibleAgents', cleared)
+        self.assertNotIn('providerMode', cleared)
+        self.assertNotIn('uiLanguage', cleared)
+
     def test_users_are_isolated_and_untrusted_user_is_rejected(self):
         self.fixture.use({'jontyhuang': self.fixture.machine('217'), 'other': self.fixture.machine('218')})
         self.call({'theme': 'orange'})

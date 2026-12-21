@@ -19,6 +19,18 @@ DEFAULTS = {name: values[0] for name, values in CHOICES.items()}
 
 # Optional, independently patchable keys keep existing preference files valid.
 MODEL_KEY = re.compile(r'model:(codex|claude|gemini):[a-zA-Z0-9._~%!*()\x27-]{0,192}')
+OPTIONAL_CHOICES = {
+    'providerMode': ('', 'single', 'multi'),
+    'uiLanguage': ('', 'zh-CN', 'en', 'ja'),
+}
+AGENT_IDS = ('codex', 'gemini', 'claude')
+
+
+def valid_visible_agents(value):
+    if value == '':
+        return True
+    parts = value.split(',')
+    return bool(parts) and len(parts) == len(set(parts)) and all(part in AGENT_IDS for part in parts)
 
 
 def valid_preference(key, value):
@@ -26,6 +38,10 @@ def valid_preference(key, value):
         return False
     if key in CHOICES:
         return value in CHOICES[key]
+    if key in OPTIONAL_CHOICES:
+        return value in OPTIONAL_CHOICES[key]
+    if key == 'visibleAgents':
+        return valid_visible_agents(value)
     return bool(MODEL_KEY.fullmatch(key) and len(value) <= 160
                 and value.isprintable() and value == value.strip())
 

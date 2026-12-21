@@ -63,6 +63,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert.equal(await desktop.page.evaluate(()=>webModel('claude')),'');
   assert.equal(await phone.page.evaluate(()=>webModel('claude')),'claude-test');
   assert.equal((await command({op:'reload-store'})).jontyhuang.settings['model:claude:217'],'claude-test');
+  // Visible agents and sidebar provider mode sync from desktop to mobile and persist across reload.
+  await desktop.page.click('#tab-general');
+  await desktop.page.locator('#visibleAgentsOptions input[value="claude"]').uncheck();
+  await desktop.page.locator('#providerModeOptions input[value="single"]').check();
+  await saved(desktop.page);
+  await phone.page.evaluate(()=>syncAccountPreferences());
+  await sync(phone.page,{visibleAgents:'codex,gemini',providerMode:'single'});
+  assert.deepEqual(await phone.page.locator('#providerSwitch button').evaluateAll(list=>list.map(b=>b.dataset.provider)),['codex','gemini']);
+  assert.equal(await phone.page.locator('#providerModeOptions input[value="single"]').isChecked(),true);
+  await desktop.page.locator('#visibleAgentsOptions input[value="claude"]').check();
+  await saved(desktop.page);
+  await phone.page.evaluate(()=>syncAccountPreferences());
+  await phone.page.waitForFunction(()=>!accountPreferences.visibleAgents,{timeout:10000});
+  assert.deepEqual(await phone.page.locator('#providerSwitch button').evaluateAll(list=>list.map(b=>b.dataset.provider)),['codex','gemini','claude']);
   fs.mkdirSync('artifacts/preferences-http',{recursive:true});
   for(const [name,d] of [['desktop',desktop],['mobile',phone]]){if(!await d.page.locator('#settingsDialog').evaluate(n=>n.open))await d.page.locator('#settingsButton').click();await d.page.screenshot({path:'artifacts/preferences-http/'+name+'.png'})}
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[],'settings flow sends no model/message/queue requests');

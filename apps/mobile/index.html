@@ -3015,6 +3015,7 @@ function initLanguage(labels) {
         alert(translate('无法保存语言设置，请允许浏览器使用本地存储。'));
         return;
       }
+      window.queueUiLanguagePreference?.(next);
       location.reload();
     };
   }
@@ -5742,15 +5743,24 @@ const uiText = initLanguage({
     syncProviderFilter();
     renderSidebar();refreshNewProjects();refreshModelPicker();
   }
-  $('providerModeOptions').onchange=event=>{
-    const filter=providerFilter(),mode=event.target.value;
-    if(!event.target.checked||mode===filter.mode)return;
+  function applyProviderMode(mode,sync=true){
+    if(mode!=='single'&&mode!=='multi')return;
+    const filter=providerFilter(),changed=mode!==filter.mode;
     if(mode==='single'&&!filter.choices.length)filter.choices=[...selectedProviders];
-    filter.mode=mode;
-    try{navStorage.setItem(filter.key+'-mode',mode)}catch{}
-    // Keep the open conversation and its draft even when it was the second tool picked.
-    const current=selectedThread?.provider||selectedProject?.provider||activeProvider;
-    applyProviderChoices(mode==='multi'?[current,...filter.choices]:[current]);
+    cliFilter.mode=mode;desktopFilter.mode=mode;
+    try{navStorage.setItem(cliFilter.key+'-mode',mode);navStorage.setItem(desktopFilter.key+'-mode',mode)}catch{}
+    if(changed){
+      // Keep the open conversation and its draft even when it was the second tool picked.
+      const current=selectedThread?.provider||selectedProject?.provider||activeProvider;
+      applyProviderChoices(mode==='multi'?[current,...filter.choices]:[current]);
+    }else{
+      for(const input of $('providerModeOptions').querySelectorAll('input'))input.checked=input.value===mode;
+    }
+    if(sync)queuePreference('providerMode',mode);
+  }
+  $('providerModeOptions').onchange=event=>{
+    if(!event.target.checked)return;
+    applyProviderMode(event.target.value,true);
   };
   function pickProvider(id){
     const multi=providerFilter().mode==='multi';
@@ -5766,7 +5776,7 @@ const uiText = initLanguage({
     }
     applyProviderChoices([...next]);
   }
-  function setHiddenProviders(next,revealed=null){
+  function setHiddenProviders(next,revealed=null,sync=true){
     const valid=new Set([...next].filter(id=>allProviders.includes(id)));
     if(valid.size>=allProviders.length){syncVisibleAgentsUI();return}
     hiddenProviders=valid;
@@ -5788,6 +5798,10 @@ const uiText = initLanguage({
     if(workspaceConfigured)configureWorkspace(lastWorkspaceData);
     else syncProviderFilter();
     renderSidebar();refreshNewProjects();refreshModelPicker();
+    if(sync){
+      const enabled=allProviders.filter(id=>!hiddenProviders.has(id));
+      queuePreference('visibleAgents',enabled.length===allProviders.length?'':enabled.join(','));
+    }
   }
   $('visibleAgentsOptions').onchange=event=>{
     const input=event.target;
@@ -10221,11 +10235,24 @@ const uiText = initLanguage({
   };
 
   const preferenceChoices={theme:themeSettings,sendMode:['fast','confirm'],runningSend:['queued','steer'],fastDelivery:['queue','immediate']};
+  const optionalPreferenceChoices={providerMode:['','single','multi'],uiLanguage:['','zh-CN','en','ja']};
+  function validVisibleAgentsPreference(value){
+    if(typeof value!=='string')return false;
+    if(value==='')return true;
+    const parts=value.split(',');
+    return parts.length>0&&parts.length===new Set(parts).size&&parts.every(id=>allProviders.includes(id));
+  }
   function validPreference(name,value){
     if(name.startsWith('model:'))return /^model:(codex|gemini|claude):[a-zA-Z0-9._~%!*()'-]{0,192}$/.test(name)&&typeof value==='string'&&value.length<=160&&value===value.trim()&&!/[\x00-\x1f\x7f]/.test(value);
+    if(name==='visibleAgents')return validVisibleAgentsPreference(value);
+    if(Object.hasOwn(optionalPreferenceChoices,name))return optionalPreferenceChoices[name].includes(value);
     return Object.hasOwn(preferenceChoices,name)&&preferenceChoices[name].includes(value);
   }
-  function localPreferences(){return {theme:document.documentElement.dataset.themeSetting||'gemini-light',sendMode:sendMode(),runningSend:runningSend(),fastDelivery:fastDelivery()}}
+  function localPreferences(){
+    const base={theme:document.documentElement.dataset.themeSetting||'gemini-light',sendMode:sendMode(),runningSend:runningSend(),fastDelivery:fastDelivery()};
+    if(hiddenProviders.size){const enabled=allProviders.filter(id=>!hiddenProviders.has(id));if(enabled.length&&enabled.length<allProviders.length)base.visibleAgents=enabled.join(',')}
+    return base;
+  }
   function validPreferences(data){return typeof data?.user==='string'&&data.user.length>0&&Number.isInteger(data.revision)&&data.revision>=0&&Object.entries(preferenceChoices).every(([key,choices])=>choices.includes(data.settings?.[key]))}
   function persistPendingPreferences(){
     if(!accountPreferencesUser)return;
@@ -10248,6 +10275,18 @@ const uiText = initLanguage({
     try{for(const [name,key] of Object.entries({theme:'workanywhere-theme',sendMode:sendModeKey,runningSend:runningSendKey,fastDelivery:fastDeliveryKey}))localStorage.setItem(key,settings[name]);localStorage.setItem('workanywhere-preferences-user',accountPreferencesUser)}catch{}
     for(const name of Object.keys(preferenceChoices))for(const input of $('settingsDialog').querySelectorAll('input[name="'+name+'"]'))input.checked=input.value===settings[name];
     $('fastDeliveryOptions').classList.toggle('hidden',settings.sendMode!=='fast');$('runningSendOptions').classList.toggle('hidden',settings.sendMode!=='fast');
+    const desiredHidden=typeof settings.visibleAgents==='string'&&settings.visibleAgents
+      ?new Set(allProviders.filter(id=>!settings.visibleAgents.split(',').includes(id)))
+      :new Set();
+    if([...desiredHidden].sort().join(',')!==[...hiddenProviders].sort().join(',')){
+      const revealed=allProviders.find(id=>hiddenProviders.has(id)&&!desiredHidden.has(id))||null;
+      setHiddenProviders(desiredHidden,revealed,false);
+    }
+    if(settings.providerMode==='single'||settings.providerMode==='multi')applyProviderMode(settings.providerMode,false);
+    if(['zh-CN','en','ja'].includes(settings.uiLanguage)){
+      try{localStorage.setItem('wa-ui-language',settings.uiLanguage)}catch{}
+      const langSelect=$('uiLanguage');if(langSelect&&langSelect.value!==settings.uiLanguage)langSelect.value=settings.uiLanguage;
+    }
     if(previousMode!==settings.sendMode)cancelRewrite();refreshDraftTool();refreshComposerMode();refreshHint();
   }
   async function syncAccountPreferences(){
@@ -10326,6 +10365,10 @@ const uiText = initLanguage({
     accountPreferences={...accountPreferences,...localPreferences(),[name]:value};pendingPreferences[name]=value;persistPendingPreferences();
     $('preferenceSyncStatus').textContent=uiText('正在同步…');void syncAccountPreferences();
   }
+  window.queueUiLanguagePreference=lang=>{
+    if(!validPreference('uiLanguage',lang))return;
+    pendingPreferences.uiLanguage=lang;persistPendingPreferences();
+  };
   $('settingsDialog').addEventListener('change',event=>{if(event.target.checked&&preferenceChoices[event.target.name])queuePreference(event.target.name,event.target.value)});
   window.addEventListener('focus',()=>void syncAccountPreferences());
   setInterval(()=>{if(!document.hidden)void syncAccountPreferences()},10000);
