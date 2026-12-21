@@ -986,7 +986,7 @@ def history(item):
     if item.get('codex_parents'):
         key += (tuple((p['id'], p['path'], p['lines']) for p in item['codex_parents']),)
     if item['provider'] not in ('claude', 'codex') or not path.is_file():
-        if item['provider'] == 'claude':
+        if item['provider'] in ('claude', 'codex'):
             forget(path)
         return _read_history(item)
     def signature():
@@ -1648,7 +1648,7 @@ def _codex_update(state, path, stat):
         if cut:
             complete = b''.join(pieces) + chunk[:cut]
             for line in complete.splitlines():
-                state.parser.ingest(line.decode('utf-8'))
+                state.parser.ingest(line.decode('utf-8', errors='replace'))
             state.offset += len(complete)
             state.head = (state.head + complete)[:64]
             state.tail = (state.tail + complete)[-64:]
@@ -2224,16 +2224,24 @@ def _read_new_complete_lines(path, state):
     sig = (stat.st_dev, stat.st_ino)
     if not state.get('initialized'):
         line_count = 0
+        offset = 0
         try:
+            remaining = stat.st_size
+            pos = 0
             with path.open('rb') as handle:
-                while True:
-                    chunk = handle.read(65536)
+                while remaining > 0:
+                    chunk = handle.read(min(65536, remaining))
                     if not chunk:
                         break
+                    nl = chunk.rfind(b'\n')
+                    if nl >= 0:
+                        offset = pos + nl + 1
                     line_count += chunk.count(b'\n')
+                    pos += len(chunk)
+                    remaining -= len(chunk)
         except OSError:
             pass
-        state.update(initialized=True, sig=sig, offset=stat.st_size, line_count=line_count)
+        state.update(initialized=True, sig=sig, offset=offset, line_count=line_count)
         return [], False
     if state.get('sig') != sig or stat.st_size < state.get('offset', 0):
         # File was replaced or truncated; reset baseline and let client refresh history.
@@ -2400,9 +2408,13 @@ def tail_native(item, state):
                     # Seed only a bounded suffix, without replaying it to the browser.
                     commands = state['commands'] = _CodexCommands()
                     end = state.get('offset', 0)
-                    with path.open('rb') as stream:
-                        stream.seek(max(0, end - 262144))
-                        for raw in stream.read(min(end, 262144)).splitlines():
+                    try:
+                        with path.open('rb') as stream:
+                            stream.seek(max(0, end - 262144))
+                            raw_lines = stream.read(min(end, 262144)).splitlines()
+                    except OSError:
+                        raw_lines = []
+                    for raw in raw_lines:
                             try:
                                 row = json.loads(raw)
                             except (ValueError, UnicodeError):

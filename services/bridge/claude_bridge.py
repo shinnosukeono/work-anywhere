@@ -171,13 +171,14 @@ class _Subscriber:
             return items
 
 
-def subscribe_events(thread_id):
+def subscribe_events(thread_id, with_snapshot=False):
     subscriber = _Subscriber(thread_id)
     with STREAM_LOCK:
         EVENT_SUBSCRIBERS.add(subscriber)
+        snap = [dict(m) for m in LIVE_STREAMS.get(thread_id, {}).values() if m.get('text')] if (with_snapshot and thread_id) else []
     if thread_id:
         STREAM_WAKE.set()
-    return subscriber
+    return (subscriber, snap) if with_snapshot else subscriber
 
 
 def unsubscribe_events(subscriber):
@@ -317,7 +318,7 @@ def trim_messages():
     """The state file is rewritten on every save, so each thread's own copy of its messages is kept bounded. A Claude or
     Codex session read from its file needs only a recent tail (its running turn, its last reply); the others keep much
     more, cut where a prompt starts: Gemini pairs the bridge's turns with its transcript by their prompts."""
-    goals_by_thread = codex_native.read_goals_sqlite() if MULTI else {}
+    # Dead read_goals_sqlite() call removed to avoid SQLite I/O under LOCK on every save().
     for item in STATE['threads'].values():
         messages = item.get('messages')
         if item.get('history_recovery') or not messages or len(messages) <= NATIVE_MESSAGE_TAIL:
@@ -937,8 +938,10 @@ def queue_preread():
         items = [{k: item.get(k) for k in ('id', 'provider', 'native_id', 'native_path', 'cwd')}
                  for item in STATE['threads'].values() if item.get('native_path') and item.get('provider') in ('claude', 'codex')]
     now = time.time()
-    for stale in set(PREREAD_DONE) - {item['id'] for item in items}:
-        PREREAD_DONE.pop(stale, None)
+    with PREREAD_WAKE:
+        for stale in set(PREREAD_DONE) - {item['id'] for item in items}:
+            PREREAD_DONE.pop(stale, None)
+        done_snapshot = dict(PREREAD_DONE)
     previous = dict(PREREAD_SEEN)
     PREREAD_SEEN.clear()
     for item in items:
@@ -950,7 +953,7 @@ def queue_preread():
         except OSError:
             continue
         quiet = item['provider'] == 'claude' or signature == previous.get(item['id'])
-        if (signature == PREREAD_DONE.get(item['id']) or not quiet
+        if (signature == done_snapshot.get(item['id']) or not quiet
                 or (item['id'] not in running and now - signature[3] / 1e9 > PREREAD_WINDOW)):
             continue
         with PREREAD_WAKE:
@@ -971,7 +974,8 @@ def preread_next(block=True):
         version = LIVE.current
         signature = version['file_signature'](item['native_path'])
         version['native_sessions'].history(item)
-        PREREAD_DONE[item['id']] = signature
+        with PREREAD_WAKE:
+            PREREAD_DONE[item['id']] = signature
     except Exception as exc:
         print('Session pre-read failed:', type(exc).__name__, flush=True)
     finally:
@@ -1643,7 +1647,7 @@ def execute(job):
             return h
         def spawn_process():
             proc = subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, text=True, encoding='utf-8', bufsize=1,
+                                    stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', bufsize=1,
                                     start_new_session=os.name != 'nt',
                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
                                     **({'env': popen_env} if popen_env is not None else {}))
@@ -3757,10 +3761,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-cache')
             self.send_header('X-Accel-Buffering', 'no')
             self.end_headers()
-            subscriber = subscribe_events(thread_id)
+            subscriber, snap = subscribe_events(thread_id, with_snapshot=True)
             try:
                 self.wfile.write(b'event: ready\ndata: {}\n\n')
-                snap = live_stream_snapshot(thread_id)
+                # snapshot captured atomically with subscription above
                 if snap:
                     self.wfile.write(('event: stream\ndata: ' + json.dumps({'op': 'snapshot', 'thread_id': thread_id, 'messages': snap}, ensure_ascii=False) + '\n\n').encode('utf-8'))
                 self.wfile.flush()
@@ -4101,9 +4105,10 @@ if __name__ == '__main__':
     os.umask(0o077)
     server = BridgeHTTPServer(('127.0.0.1', CONFIG.get('port', 18998)), LIVE.handle)
     start_workers()
-    try:
-        LIVE.start()
-    except (OSError, ValueError) as exc:
-        print('Hot updates unavailable:', type(exc).__name__, flush=True)
+    if not UPDATES.instance:
+        try:
+            LIVE.start()
+        except (OSError, ValueError) as exc:
+            print('Hot updates unavailable:', type(exc).__name__, flush=True)
     RELAYS.start()
     server.serve_forever()

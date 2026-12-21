@@ -11,6 +11,12 @@ TEXT_SUFFIXES = {'.md', '.markdown', '.txt', '.rst', '.json', '.yaml', '.yml',
                  '.toml', '.ini', '.cfg', '.csv', '.tsv', '.py', '.js', '.ts',
                  '.tsx', '.jsx', '.css', '.html', '.sh', '.ps1', '.log'}
 PRIVATE_PARTS = {'.git', '.ssh', '.codex', '.aws', '.config', '.azure', '.gnupg'}
+SENSITIVE_FILES = {'.env', '.netrc', '.npmrc', '.pypirc', '.git-credentials', 'id_rsa', 'id_ed25519'}
+
+
+def _is_sensitive_name(name):
+    low = name.lower()
+    return low in SENSITIVE_FILES or low.startswith('.env.') or low.endswith('.private.json')
 
 
 def normalize_markdown_links(text):
@@ -81,27 +87,32 @@ def _preview_config():
         return {"roots": []}
     except (OSError, ValueError):
         raise PreviewError(503, '文件预览授权配置不可用') from None
-    roots = data.get('roots') if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        raise PreviewError(503, '文件预览授权配置无效')
+    roots = data.get('roots', [])
     if not isinstance(roots, list) or not all(isinstance(root, str) and Path(root).is_absolute() for root in roots):
         raise PreviewError(503, '文件预览授权配置无效')
-    return data
+    return {**data, 'roots': roots}
 
 
 def configured_preview_roots():
     return _preview_config()['roots']
 
 
-def _project_file_allowed(base, root, request, target):
+def _project_file_allowed(base, resolved_base, root, request, target, config=None):
     """Opt-in grants pin a project, a visible relative path and one resolved file."""
-    if '..' in request.parts or any(part.lower() in PRIVATE_PARTS for part in target.parts):
+    if '..' in request.parts or any(part.lower() in PRIVATE_PARTS for part in target.parts) or _is_sensitive_name(target.name):
         return False
     if request.is_absolute():
-        if not request.is_relative_to(base):
+        if request.is_relative_to(base):
+            request = request.relative_to(base)
+        elif request.is_relative_to(resolved_base):
+            request = request.relative_to(resolved_base)
+        else:
             return False
-        request = request.relative_to(base)
     if any(part.lower() in PRIVATE_PARTS for part in request.parts):
         return False
-    entries = _preview_config().get('project_files', [])
+    entries = (config if config is not None else _preview_config()).get('project_files', [])
     if not isinstance(entries, list):
         raise PreviewError(503, '文件预览授权配置无效')
     # Compare canonical locations literally. Re-resolving a configured symlink
@@ -122,7 +133,8 @@ def resolve_scoped_path(raw_path, cwd, project_root=None, *, allowed_roots=None,
         requested = Path(normalize_path(raw_path))
         path = (requested if requested.is_absolute() else base / requested).resolve(strict=True)
         if not path.is_relative_to(root):
-            grants = configured_preview_roots() if allowed_roots is None else allowed_roots
+            config = _preview_config() if allowed_roots is None else None
+            grants = config['roots'] if config is not None else allowed_roots
             if callable(grants):
                 grants = grants()
             granted = None
@@ -131,19 +143,19 @@ def resolve_scoped_path(raw_path, cwd, project_root=None, *, allowed_roots=None,
                 for entry in grants:
                     try:
                         candidate = Path(normalize_path(str(entry))).resolve(strict=True)
-                    except (OSError, RuntimeError, ValueError):
+                    except (OSError, RuntimeError, ValueError, PreviewError):
                         continue
                     if candidate.is_dir() and path.is_relative_to(candidate):
                         granted = candidate
                         break
             if (granted is None and preview_request and allowed_roots is None and root == base
-                    and _project_file_allowed(Path(normalize_path(str(cwd))), root, requested, path)):
+                    and _project_file_allowed(Path(normalize_path(str(cwd))), base, root, requested, path, config)):
                 granted = path.parent
             if granted is None:
                 raise PreviewError(403, '此文件不在当前会话项目或已授权的预览目录内')
             root = granted
         relative = path.relative_to(root)
-        if any(part.lower() in PRIVATE_PARTS for part in relative.parts) or path.name.lower().endswith('.private.json'):
+        if any(part.lower() in PRIVATE_PARTS for part in relative.parts) or _is_sensitive_name(path.name):
             raise PreviewError(403, '此文件不允许通过预览读取')
         return (path, root) if with_root else path
     except PreviewError:
