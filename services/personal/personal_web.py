@@ -147,6 +147,7 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
         elif path == '/api/auth/logout':
             with access.lock:
                 access.sessions.pop(self.session, None)
+                access.save()
             self.new_session = ''
             return self.send_json(200, {'ok': True})
         elif path in ('/api/codex/pin', '/api/codex/projects/pin', '/api/codex/archive') and size <= 2048:
@@ -243,7 +244,7 @@ def update_sessions(access, link):
 
 def serve(settings, socket_path, link=None):
     bridge.native_sessions.CONFIGURED_PROJECT_ROOTS = [settings['project']]
-    Web.access = access = Access(settings)
+    Web.access = access = Access(settings, None if link else socket_path.parent / 'web-sessions.json')
     update_sessions(access, link)
     Web.allowed_sidebar_origin = access.origin
     # Connected clients have no TCP listener. Only the private per-user socket is reachable.
