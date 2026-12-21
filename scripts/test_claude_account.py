@@ -442,7 +442,7 @@ class AccountTests(unittest.TestCase):
             {'value': 'default', 'resolvedModel': 'claude-opus-5-5', 'displayName': 'Default'},
             {'value': 'opus', 'resolvedModel': 'claude-opus-5-5', 'displayName': 'Opus 5.5'},
             {'value': 'claude-fable-5-2', 'resolvedModel': 'claude-fable-5-2', 'displayName': 'Fable 5.2'}])
-        self.assertEqual(models[0]['name'], '默认 · Opus 5.5')
+        self.assertEqual(models[0]['name'], 'Default · Opus 5.5')
         self.assertEqual(models[1]['id'], 'opus')
         self.assertEqual(models[2]['name'], 'Fable 5.2')
 

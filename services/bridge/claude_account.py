@@ -16,7 +16,7 @@ from datetime import datetime
 
 def normalize_models(rows):
     names = {r.get('resolvedModel'): r['displayName'] for r in rows if r.get('value') != 'default'}
-    return [{'id': r['value'], 'name': ('默认 · ' + names.get(r.get('resolvedModel'), r.get('resolvedModel', 'Claude Code'))
+    return [{'id': r['value'], 'name': ('Default · ' + names.get(r.get('resolvedModel'), r.get('resolvedModel', 'Claude Code'))
              if r['value'] == 'default' else r['displayName']), 'resolvedModel': r.get('resolvedModel'), 'provider': 'claude'}
             for r in rows if r.get('value') and r.get('displayName')]
 
@@ -421,7 +421,7 @@ class ClaudeAccount:
                     self.usage = {**self.usage, 'stale': True,
                                   'error': 'Claude 额度接口限流，%d 分钟后重试' % round((self.usage_paused_until - now) / 60)}
                 else:
-                    self.usage = {**self.usage, 'stale': True, 'error': 'Claude 额度刷新失败，请检查设备登录状态'}
+                    self.usage = {**self.usage, 'stale': True, 'error': "Couldn't refresh the Claude quota. Check the device's Claude Code login."}
             except Exception:  # an unexpected response shape must not stop later refreshes
-                self.usage = {**self.usage, 'stale': True, 'error': 'Claude 额度刷新失败，请检查设备登录状态'}
+                self.usage = {**self.usage, 'stale': True, 'error': "Couldn't refresh the Claude quota. Check the device's Claude Code login."}
             self._save_usage()

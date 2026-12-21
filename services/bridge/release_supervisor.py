@@ -206,7 +206,7 @@ class Supervisor:
             elif prefs.get('automatic') is False:
                 self.manual = False
         if not self.feed:
-            self.report(state='setup_required', message='尚未配置稳定版本来源'); return
+            self.report(state='setup_required', message='Updates are off: no release source is configured.'); return
         if time.time() >= self.next_check and not self.phase:
             self.gate('')
             self.check()

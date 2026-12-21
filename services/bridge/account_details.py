@@ -98,7 +98,7 @@ def claude_details(data):
     if plan == 'Max' and tier in ('5', '5x', '20', '20x'):
         plan += ' ' + tier.rstrip('x') + 'x'
     return {'state': 'ready', 'identity': text(data.get('email')), 'billing': 'subscription',
-            'plan': 'Claude ' + plan if plan else None, 'source': 'Claude Code 登录信息'}
+            'plan': 'Claude ' + plan if plan else None, 'source': 'Claude Code login'}
 
 
 def read_claude(binary, cwd):

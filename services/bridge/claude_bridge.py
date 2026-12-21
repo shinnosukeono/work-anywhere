@@ -74,7 +74,7 @@ for _item in STATE['threads'].values():
     # A web-created Codex thread has no native id until thread/start succeeds.
     if _item['provider'] != 'codex' or _item.get('imported'):
         _item.setdefault('native_id', _item['id'])
-MODELS = [{'id': 'default', 'name': 'Claude Code 默认'}, {'id': 'sonnet', 'name': 'Claude Sonnet'}, {'id': 'opus', 'name': 'Claude Opus'}, {'id': 'haiku', 'name': 'Claude Haiku'}]
+MODELS = [{'id': 'default', 'name': 'Claude Code default'}, {'id': 'sonnet', 'name': 'Claude Sonnet'}, {'id': 'opus', 'name': 'Claude Opus'}, {'id': 'haiku', 'name': 'Claude Haiku'}]
 ACCOUNT = ClaudeAccount(CONFIG['claude'], str(ROOT), state_file=STATE_FILE.with_name('claude-usage.json'))
 GEMINI_ACCOUNT = GeminiAccount(CONFIG['gemini'], str(ROOT)) if GEMINI and CONFIG.get('gemini') else None
 # Internal-network devices this machine passes requests on to (settings 「内网设备」).
