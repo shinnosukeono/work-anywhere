@@ -521,6 +521,11 @@
     .machine-row .machine-switch{flex:1;min-width:0;margin:0}
     .provider-switch.machine-switch{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;border-radius:999px}
     .provider-switch.machine-switch::-webkit-scrollbar{display:none}
+    @media(pointer:fine){
+      .machine-switch[data-overflow] button{cursor:grab}
+      .provider-switch.machine-switch[data-dragging]{cursor:grabbing;scroll-snap-type:none;user-select:none}
+      .machine-switch[data-dragging] button{cursor:inherit}
+    }
     .provider-switch.machine-switch[data-banner="1"]{border-radius:16px;padding:3px 4px;justify-content:flex-start}
     .provider-switch.machine-switch[data-overflow="right"]{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 8px),transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 8px),transparent 100%)}
     .provider-switch.machine-switch[data-overflow="left"]{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 100%);mask-image:linear-gradient(90deg,transparent 0,#000 8px,#000 100%)}
@@ -8764,6 +8769,43 @@ const uiText = initLanguage({
     else if(left)bar.dataset.overflow='left';
     else delete bar.dataset.overflow;
   }
+  function bindMachineDrag(bar){
+    let press=null,suppressClick=false;
+    bar.addEventListener('pointerdown',event=>{
+      suppressClick=false;
+      if(event.pointerType!=='mouse'||event.button!==0||bar.scrollWidth<=bar.clientWidth+2)return;
+      press={id:event.pointerId,x:event.clientX,y:event.clientY,left:bar.scrollLeft};
+    });
+    bar.addEventListener('pointermove',event=>{
+      if(press?.id!==event.pointerId)return;
+      const delta=event.clientX-press.x;
+      if(!suppressClick){
+        if(Math.abs(delta)<6||Math.abs(delta)<=Math.abs(event.clientY-press.y))return;
+        bar.setPointerCapture(event.pointerId);
+        bar.dataset.dragging='';
+        suppressClick=true;
+      }
+      bar.scrollLeft=press.left-delta;
+      event.preventDefault();
+    });
+    const finish=event=>{
+      if(press?.id!==event.pointerId)return;
+      press=null;
+      delete bar.dataset.dragging;
+    };
+    bar.addEventListener('pointerup',finish);
+    bar.addEventListener('pointercancel',finish);
+    bar.addEventListener('lostpointercapture',finish);
+    bar.addEventListener('pointerleave',event=>{if(!suppressClick)finish(event)});
+    bar.addEventListener('click',event=>{
+      if(!suppressClick||event.detail===0)return;
+      suppressClick=false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },true);
+  }
+  const machineStrip=$('machineSwitch');
+  if(machineStrip?.addEventListener)bindMachineDrag(machineStrip);
   $('machineSwitch')?.addEventListener?.('scroll',syncMachineBanner,{passive:true});
   $('machineSwitch')?.addEventListener?.('wheel',event=>{
     const bar=$('machineSwitch');if(!bar||bar.scrollWidth<=bar.clientWidth+2)return;
