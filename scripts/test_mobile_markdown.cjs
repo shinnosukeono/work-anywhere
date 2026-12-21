@@ -40,11 +40,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  }),'prompt has equal padding on both sides with no action column');
  assert.equal(await page.locator('#speechToggle').count(),0);assert.equal(await page.locator('.play-message').count(),0);
  await page.setViewportSize({width:320,height:700});assert(await page.evaluate(()=>document.documentElement.scrollWidth===320));
- source+='\n\n完整路径 `/reports/'+'a'.repeat(100)+'`\n\n```js\n'+'x'.repeat(100)+'\n```\n\n\\[\nScore(s)=\\frac{\\text{未探索操作数}\\times\\text{历史发现率}}{\\text{预计返回耗时}}\n\\]\n\n行内 \\(E = mc^2\\) 与 $\\alpha_i + \\beta^2$，价格 $5 到 $10，代码 `$x$`。';
+ source+='\n\n完整路径 `/reports/'+'a'.repeat(100)+'`\n\n```js\n'+'x'.repeat(100)+'\n```\n\n\\[\nScore(s)=\\frac{\\text{未探索操作数}\\times\\text{历史发现率}}{\\text{预计返回耗时}} + \\sum\\limits_{i=1}^n x_i\n\\]\n\n行内 \\(E = mc^2\\) 与 $\\alpha_i + \\beta^2$，价格 $5 到 $10，代码 `$x$`。';
  await page.evaluate(()=>loadHistory(false,true));
  assert(await page.locator('#history').evaluate(e=>e.scrollWidth<=e.clientWidth),'long inline code wraps within the chat');
  assert(await page.locator('.markdown pre').last().evaluate(e=>e.scrollWidth>e.clientWidth),'code blocks scroll independently');
  assert.equal(await page.locator('.markdown .math-block math mfrac').count(),1,'block LaTeX fraction renders as MathML');
+ assert.equal(await page.locator('.markdown .math-block math munderover').count(),1,'\\sum\\limits renders with munderover');
  assert.equal(await page.locator('.markdown .math-inline math').count(),2,'inline LaTeX renders as MathML');
  assert(await page.locator('#messages .markdown').innerText().then(t=>t.includes('价格 $5 到 $10')),'currency stays literal');
  assert(await page.locator('.markdown code').evaluateAll(nodes=>nodes.some(n=>n.textContent==='$x$')),'inline code math stays literal');

@@ -23,16 +23,20 @@ class ArchiveStore:
     def path(self, user):
         return self.directory / (hashlib.sha256(user.encode("utf-8")).hexdigest()[:32] + ".json")
 
-    def get(self, user):
+    def get(self, user, for_update=False):
         try:
             keys = json.loads(self.path(user).read_text(encoding="utf-8"))["archived_projects"]
+        except FileNotFoundError:
+            return []
         except (OSError, ValueError, KeyError, TypeError):
+            if for_update:
+                raise
             return []
         return keys if isinstance(keys, list) and all(isinstance(key, str) for key in keys) else []
 
     def set(self, user, key, archived):
         with self.lock:
-            keys = self.get(user)
+            keys = self.get(user, for_update=True)
             if archived == (key in keys):
                 return keys
             if archived and len(keys) >= MAX_ARCHIVED:

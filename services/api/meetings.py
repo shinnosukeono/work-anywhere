@@ -193,6 +193,8 @@ class MeetingMixin:
                 machine, _, error = self.machine_target()
                 if error:
                     raise ValueError("所选电脑不可用")
+                if machine.get("shared_share"):
+                    raise PermissionError("团队共享设备不支持创建会议")
                 code, projects = self.bridge_request("/projects")
                 if code != 200 or not any(p.get("id") == project for p in projects.get("projects", [])):
                     raise ValueError("项目不可用")
@@ -280,6 +282,8 @@ class MeetingMixin:
             self.send_json(200, result)
         except (BrokenPipeError, ConnectionError):
             pass  # A closing browser can abort the response after its action was committed.
+        except PermissionError as exc:
+            self.send_json(403, {"error": str(exc)[:140]})
         except (ValueError, TypeError, KeyError) as exc:
             self.send_json(400, {"error": str(exc)[:140]})
         except Exception:

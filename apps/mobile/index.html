@@ -3004,7 +3004,9 @@ function initLanguage(labels) {
     select.value = language;
     select.onchange = () => {
       const next = select.value;
-      if (next === language) return;
+      let stored = language;
+      try { stored = localStorage.getItem(key) || language } catch {}
+      if (next === language && next === stored) return;
       if (translate.beforeChange && !translate.beforeChange()) {
         select.value = language;
         return;
@@ -4863,16 +4865,18 @@ const uiText = initLanguage({
         if(src[pos]==='}')break;
         let base=parseAtom();
         if(!base)continue;
-        let sub=null,sup=null;
+        let sub=null,sup=null,limitMode=null;
         while(pos<len){
           skipWs();
-          if(src[pos]==='_'&&sub===null){pos++;sub=parseArg()}
+          if(src.startsWith('\\limits',pos)&&!/[A-Za-z]/.test(src[pos+7]||'')){pos+=7;limitMode=true}
+          else if(src.startsWith('\\nolimits',pos)&&!/[A-Za-z]/.test(src[pos+9]||'')){pos+=9;limitMode=false}
+          else if(src[pos]==='_'&&sub===null){pos++;sub=parseArg()}
           else if(src[pos]==='^'&&sup===null){pos++;sup=parseArg()}
           else break;
         }
         if(sub!==null||sup!==null){
           const symMatch=base.match(/^<(?:mo|mi)(?:[^>]*)>([^<]+)<\/(?:mo|mi)>$/);
-          const underover=display&&symMatch&&mathBigLimits.has(symMatch[1]);
+          const underover=limitMode!==null?limitMode:(display&&symMatch&&mathBigLimits.has(symMatch[1]));
           if(sub!==null&&sup!==null)base=underover?'<munderover>'+base+sub+sup+'</munderover>':'<msubsup>'+base+sub+sup+'</msubsup>';
           else if(sub!==null)base=underover?'<munder>'+base+sub+'</munder>':'<msub>'+base+sub+'</msub>';
           else base=underover?'<mover>'+base+sup+'</mover>':'<msup>'+base+sup+'</msup>';
@@ -5660,7 +5664,7 @@ const uiText = initLanguage({
     $('createProject').classList.toggle('hidden',!(canManage||canTeamCreate));
   }
   // Opening the dialog or picking a tool applies the default; a background refresh (keep) leaves the chosen project alone.
-  function fillNewDialog(keep=false){
+  function fillNewDialog(keep=false){if(!workspaceTools.includes(newTool))newTool=workspaceTools[0]||null;
     renderNewTools();
     const list=toolProjects(newTool),label=folderLabels(list),select=$('newProject'),previous=select.value,showDev=activeMachineIds().length>1;
     select.replaceChildren();for(const project of list)select.add(new Option(label(project)+(showDev&&project._machineLabel?' · '+project._machineLabel:''),projectOptionKey(project)));
@@ -5776,7 +5780,7 @@ const uiText = initLanguage({
     }
     applyProviderChoices([...next]);
   }
-  function setHiddenProviders(next,revealed=null,sync=true){
+  function setHiddenProviders(next,revealed=[],sync=true){
     const valid=new Set([...next].filter(id=>allProviders.includes(id)));
     if(valid.size>=allProviders.length){syncVisibleAgentsUI();return}
     hiddenProviders=valid;
@@ -5784,10 +5788,14 @@ const uiText = initLanguage({
       if(hiddenProviders.size)localStorage.setItem(hiddenProvidersKey,JSON.stringify([...hiddenProviders]));
       else localStorage.removeItem(hiddenProvidersKey);
     }catch{}
+    const revealedList=Array.isArray(revealed)?revealed:(revealed?[revealed]:[]);
     const filter=providerFilter();
-    if(revealed&&filter.mode==='multi'&&filter.choices.length&&!filter.choices.includes(revealed)){
-      filter.choices=[...new Set([...filter.choices,revealed])];
-      try{navStorage.setItem(filter.key,JSON.stringify(filter.choices))}catch{}
+    if(revealedList.length&&filter.mode==='multi'&&filter.choices.length){
+      const added=revealedList.filter(id=>!filter.choices.includes(id));
+      if(added.length){
+        filter.choices=[...new Set([...filter.choices,...added])];
+        try{navStorage.setItem(filter.key,JSON.stringify(filter.choices))}catch{}
+      }
     }
     if(selectedThread&&hiddenProviders.has(selectedThread.provider||selectedProject?.provider||'codex')){
       historyVersion++;pendingNewJobId=null;pendingNewThreadId=null;
@@ -5795,7 +5803,7 @@ const uiText = initLanguage({
     }
     syncVisibleAgentsUI();
     projectFingerprint='';
-    if(workspaceConfigured)configureWorkspace(lastWorkspaceData);
+    if(workspaceConfigured&&lastWorkspaceData)configureWorkspace(lastWorkspaceData);
     else syncProviderFilter();
     renderSidebar();refreshNewProjects();refreshModelPicker();
     if(sync){
@@ -5811,18 +5819,14 @@ const uiText = initLanguage({
     const next=new Set(hiddenProviders);
     if(input.checked)next.delete(id);
     else next.add(id);
-    setHiddenProviders(next,input.checked?id:null);
+    setHiddenProviders(next,input.checked?[id]:[]);
   };
   window.addEventListener('storage',event=>{
     if(event.key!==hiddenProvidersKey)return;
     const next=readHiddenProviders();
     if([...next].sort().join(',')===[...hiddenProviders].sort().join(','))return;
-    hiddenProviders=next;
-    syncVisibleAgentsUI();
-    projectFingerprint='';
-    if(workspaceConfigured)configureWorkspace(lastWorkspaceData);
-    else syncProviderFilter();
-    renderSidebar();refreshNewProjects();refreshModelPicker();
+    const revealed=allProviders.filter(id=>hiddenProviders.has(id)&&!next.has(id));
+    setHiddenProviders(next,revealed,false);
   });
   syncVisibleAgentsUI();
   // Creating a session reveals its tool, even if it was filtered out. Never toggle it off.
@@ -10255,8 +10259,10 @@ const uiText = initLanguage({
   }
   function validPreferences(data){return typeof data?.user==='string'&&data.user.length>0&&Number.isInteger(data.revision)&&data.revision>=0&&Object.entries(preferenceChoices).every(([key,choices])=>choices.includes(data.settings?.[key]))}
   function persistPendingPreferences(){
-    if(!accountPreferencesUser)return;
-    try{if(Object.keys(pendingPreferences).length)localStorage.setItem('workanywhere-preferences-pending',JSON.stringify({user:accountPreferencesUser,settings:pendingPreferences}));else localStorage.removeItem('workanywhere-preferences-pending')}catch{}
+    let user=accountPreferencesUser;
+    if(!user){try{user=localStorage.getItem('workanywhere-preferences-user')||''}catch{}}
+    if(!user)return;
+    try{if(Object.keys(pendingPreferences).length)localStorage.setItem('workanywhere-preferences-pending',JSON.stringify({user,settings:pendingPreferences}));else localStorage.removeItem('workanywhere-preferences-pending')}catch{}
   }
   function restorePendingPreferences(user){
     try{const saved=JSON.parse(localStorage.getItem('workanywhere-preferences-pending')||'null');if(saved?.user===user){for(const [name,value] of Object.entries(saved.settings||{}))if(validPreference(name,value)&&!(name in pendingPreferences))pendingPreferences[name]=value}else if(saved)localStorage.removeItem('workanywhere-preferences-pending')}catch{}
@@ -10279,13 +10285,12 @@ const uiText = initLanguage({
       ?new Set(allProviders.filter(id=>!settings.visibleAgents.split(',').includes(id)))
       :new Set();
     if([...desiredHidden].sort().join(',')!==[...hiddenProviders].sort().join(',')){
-      const revealed=allProviders.find(id=>hiddenProviders.has(id)&&!desiredHidden.has(id))||null;
+      const revealed=allProviders.filter(id=>hiddenProviders.has(id)&&!desiredHidden.has(id));
       setHiddenProviders(desiredHidden,revealed,false);
     }
     if(settings.providerMode==='single'||settings.providerMode==='multi')applyProviderMode(settings.providerMode,false);
     if(['zh-CN','en','ja'].includes(settings.uiLanguage)){
       try{localStorage.setItem('wa-ui-language',settings.uiLanguage)}catch{}
-      const langSelect=$('uiLanguage');if(langSelect&&langSelect.value!==settings.uiLanguage)langSelect.value=settings.uiLanguage;
     }
     if(previousMode!==settings.sendMode)cancelRewrite();refreshDraftTool();refreshComposerMode();refreshHint();
   }
@@ -10370,8 +10375,10 @@ const uiText = initLanguage({
     pendingPreferences.uiLanguage=lang;persistPendingPreferences();
   };
   $('settingsDialog').addEventListener('change',event=>{if(event.target.checked&&preferenceChoices[event.target.name])queuePreference(event.target.name,event.target.value)});
-  window.addEventListener('focus',()=>void syncAccountPreferences());
-  setInterval(()=>{if(!document.hidden)void syncAccountPreferences()},10000);
+  if(!paneHost){
+    window.addEventListener('focus',()=>void syncAccountPreferences());
+    setInterval(()=>{if(!document.hidden)void syncAccountPreferences()},10000);
+  }
 
   $('runningSummary').onclick=()=>showActivityPopup();
   let machineNamesBusy=false, machineNamesVersion=0;
@@ -13097,7 +13104,7 @@ const uiText = initLanguage({
   function renderReceivedPackage(box,msg){
     box.replaceChildren();box.className='inbox-detail-body';
     const pkg=msg.forward_package,assets=messageAssets(pkg.assets),expired=msg.attachments_expired===true;
-    const parser=window.markdownit?.({html:false,breaks:true,linkify:false});
+    const parser=createMarkdown();
     if(parser){const validate=parser.validateLink;parser.validateLink=href=>/^file:/i.test(href)||validate(href)}
     const compare=value=>{try{return decodeURIComponent(value).replace(/\\/g,'/')}catch{return value}};
     const assetUrl=id=>'/api/inbox/'+encodeURIComponent(msg.id)+'/attachments/'+id;
@@ -13549,10 +13556,6 @@ const uiText = initLanguage({
     void loadProjects(true);
     if(btn){btn.disabled=false;btn.textContent=uiText('全部自动执行')}
   });
-  if(!paneHost&&sealedHosted){
-    void loadInbox();
-    setInterval(()=>{if(!document.hidden)void loadInbox()},30000);
-  }
   if(!paneHost){
     void loadInbox();
     void loadSuperAgent();

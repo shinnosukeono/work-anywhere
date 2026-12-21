@@ -92,16 +92,22 @@ class Vapid:
         self.path = Path(path)
         try:
             self.private = int(json.loads(self.path.read_text())["private"], 16)
-        except (OSError, ValueError, KeyError, TypeError):
+        except FileNotFoundError:
             self.private = secrets.randbelow(N - 1) + 1
             self.path.parent.mkdir(parents=True, exist_ok=True)
             # Written whole or not at all: a torn file would mean a new key, and every phone's subscription is tied to
             # the old one.
             temporary = self.path.with_suffix(".tmp")
             fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as stream:
-                json.dump({"private": format(self.private, "x")}, stream)
-            os.replace(temporary, self.path)
+            try:
+                with os.fdopen(fd, "w") as stream:
+                    json.dump({"private": format(self.private, "x")}, stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, self.path)
+            except BaseException:
+                temporary.unlink(missing_ok=True)
+                raise
         self.public = b64url(public_bytes(self.private))
         self.tokens = {}  # audience -> (made at, header)
 
@@ -157,20 +163,30 @@ class PushStore:
     def path(self, login):
         return self.directory / (hashlib.sha256(login.encode("utf-8")).hexdigest()[:32] + ".json")
 
-    def read(self, login):
+    def read(self, login, for_update=False):
         try:
             data = json.loads(self.path(login).read_text(encoding="utf-8"))
             return data if isinstance(data, dict) and isinstance(data.get("subscriptions"), list) else {"login": login, "subscriptions": []}
+        except FileNotFoundError:
+            return {"login": login, "subscriptions": []}
         except (OSError, ValueError):
+            if for_update:
+                raise
             return {"login": login, "subscriptions": []}
 
     def write(self, login, data):
         self.directory.mkdir(parents=True, exist_ok=True)
         temporary = self.path(login).with_suffix(".tmp")
         fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as stream:
-            json.dump(data, stream)
-        temporary.replace(self.path(login))
+        try:
+            with os.fdopen(fd, "w") as stream:
+                json.dump(data, stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+            temporary.replace(self.path(login))
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
 
     def subscriptions(self, login):
         with self.lock:
@@ -190,7 +206,7 @@ class PushStore:
 
     def add(self, login, subscription):
         with self.lock:
-            data = self.read(login)
+            data = self.read(login, for_update=True)
             kept = [s for s in data["subscriptions"] if s.get("endpoint") != subscription["endpoint"]]
             data["subscriptions"] = (kept + [{**subscription, "added_at": time.time()}])[-MAX_SUBSCRIPTIONS:]
             data["login"] = login
@@ -198,7 +214,7 @@ class PushStore:
 
     def remove(self, login, endpoint):
         with self.lock:
-            data = self.read(login)
+            data = self.read(login, for_update=True)
             kept = [s for s in data["subscriptions"] if s.get("endpoint") != endpoint]
             if len(kept) != len(data["subscriptions"]):
                 data["subscriptions"] = kept
@@ -458,11 +474,14 @@ class PushMixin:
     push_store = None  # set by the app: a PushStore
     push_key_path = None  # where the VAPID key lives
     _push_vapid = None
+    _push_vapid_lock = threading.Lock()
 
     @classmethod
     def push_vapid(cls):
         if cls._push_vapid is None:
-            cls._push_vapid = Vapid(cls.push_key_path)
+            with cls._push_vapid_lock:
+                if cls._push_vapid is None:
+                    cls._push_vapid = Vapid(cls.push_key_path)
         return cls._push_vapid
 
     def push_get(self, path):

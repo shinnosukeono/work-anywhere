@@ -95,6 +95,21 @@ class PreferenceTests(unittest.TestCase):
         self.assertNotIn('visibleAgents', cleared)
         self.assertNotIn('providerMode', cleared)
         self.assertNotIn('uiLanguage', cleared)
+        # Reject foreign Origin on POST and deeply nested JSON without 500.
+        req_url = f'http://127.0.0.1:{self.fixture.api.server_port}/api/preferences'
+        import urllib.request, urllib.error
+        bad_origin = urllib.request.Request(
+            req_url, data=json.dumps({'settings': {'theme': 'classic'}}).encode(),
+            headers={'Content-Type': 'application/json', 'Origin': 'https://evil.example', 'X-WorkAnywhere-User': 'jontyhuang'})
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(bad_origin)
+        self.assertEqual(ctx.exception.code, 403)
+        deep = urllib.request.Request(
+            req_url, data=('[' * 1020 + ']' * 1020).encode(),
+            headers={'Content-Type': 'application/json', 'X-WorkAnywhere-User': 'jontyhuang'})
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(deep)
+        self.assertEqual(ctx.exception.code, 400)
 
     def test_users_are_isolated_and_untrusted_user_is_rejected(self):
         self.fixture.use({'jontyhuang': self.fixture.machine('217'), 'other': self.fixture.machine('218')})
@@ -192,6 +207,7 @@ def browser_fixture():
                 def log_message(self, *args):
                     pass
             case.api.RequestHandlerClass = LabHandler
+            LabHandler.allowed_origin = f'http://127.0.0.1:{case.api.server_port}'
             tokens = {user: LabHandler.session_store.create(user, False) for user in ('jontyhuang', 'bob')}
             print(json.dumps({'port': case.api.server_port, 'sessions': tokens}), flush=True)
             for line in sys.stdin:

@@ -177,11 +177,21 @@ def valid_avatar(value):
 
 
 class PreferenceMixin:
+    def _reject_origin(self):
+        origin = self.headers.get('Origin')
+        allowed = getattr(self, 'allowed_origin', None)
+        if origin is not None and origin != allowed:
+            self.send_json(403, {'error': 'Origin rejected'})
+            return True
+        return False
+
     def preferences_request(self, path, post=False):
         if path == '/api/preferences/avatar':
             user = self.workspace()[0]
             raw = None
             if post:
+                if self._reject_origin():
+                    return True
                 if self.headers.get_content_type() != 'application/json':
                     self.send_json(415, {'error': 'JSON required'})
                     return True
@@ -200,7 +210,9 @@ class PreferenceMixin:
         user = self.workspace()[0]  # allow_request has already authenticated the proxy identity.
         try:
             if post:
-                if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
+                if self._reject_origin():
+                    return True
+                if self.headers.get_content_type() != 'application/json':
                     self.send_json(415, {'error': 'JSON required'})
                     return True
                 length = int(self.headers.get('Content-Length', '0'))
@@ -223,7 +235,7 @@ class PreferenceMixin:
                 except ValueError as error:
                     raise OSError('Saved preference data unavailable') from error
             self.send_json(200, {'user': user, **result})
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             self.send_json(400, {'error': '设置内容无效'})
         except OSError:
             self.send_json(503, {'error': '账号设置暂时无法读取或保存，请稍后重试'})

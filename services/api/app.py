@@ -925,6 +925,9 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                             if line in (b'\n', b'\r\n'):
                                 raw_ev = b''.join(buf)
                                 buf.clear()
+                                active_share = self.team_store.get_share_for_guest(login, share['id'])
+                                if not active_share:
+                                    break
                                 if b'event: stream' in raw_ev:
                                     allow_ev = False
                                     for ln in raw_ev.splitlines():
@@ -932,7 +935,8 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
                                             try:
                                                 ev_obj = json.loads(ln[5:].decode('utf-8'))
                                                 ev_tid = ev_obj.get('thread_id') or ev_obj.get('threadId') or ''
-                                                if ev_tid and self.team_store.owns_thread(login, share['id'], ev_tid):
+                                                ev_prov = ev_obj.get('provider') or ''
+                                                if ev_tid and self.team_store.owns_thread(login, share['id'], ev_tid) and (not ev_prov or ev_prov in active_share['providers']):
                                                     allow_ev = True
                                             except ValueError:
                                                 pass
@@ -950,9 +954,19 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
         if path == '/api/codex/updates':
             return self.updates_request()
         if path == "/api/codex/usage":
+            m_chk, _, m_err = self.machine_target()
+            if m_err:
+                return self.send_json(*m_err)
+            if m_chk.get("shared_share"):
+                return self.send_json(403, {"error": "团队共享设备不支持查看宿主用量"})
             code, data = self.bridge_request("/usage")
             return self.send_json(code, data)
         if path == "/api/codex/capabilities":
+            m_chk, _, m_err = self.machine_target()
+            if m_err:
+                return self.send_json(*m_err)
+            if m_chk.get("shared_share"):
+                return self.send_json(403, {"error": "团队共享设备不支持查看宿主能力列表"})
             qs = parse_qs(url.query)
             suffix = "?refresh=1" if qs.get("refresh") == ["1"] else ""
             code, data = self.bridge_request("/capabilities" + suffix)
@@ -1344,7 +1358,7 @@ class Handler(FeishuMixin, SectionMixin, PreferenceMixin, PlanMixin, SuperAgentM
         return self.send_json(200, status)
 
     def dispatch_meeting(self, room):
-        machine = next((m for m in self.machines() if m['id'] == room['machine']), None)
+        machine = next((m for m in self.own_machines() if m['id'] == room['machine']), None)
         if machine is None:
             raise ValueError('会议绑定的电脑不可用')
         return bridge_request('/projects/' + room['project'] + '/threads',
