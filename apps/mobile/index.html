@@ -932,8 +932,16 @@ html[data-theme="classic"]{--running-ink:#1f6847;--running-bg:#e0f0e6;--running-
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--running-dot) 54%,transparent);
   opacity:.75
 }
+/* The pane's perimeter breathes independently of its text and scrollable content. */
+.chat.executing::after,#filePreviewPane.executing::after{
+  content:"";position:absolute;inset:0;z-index:5;pointer-events:none;border-radius:inherit;
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--running-dot) 80%,transparent);
+  opacity:.75
+}
 @keyframes running-card-pulse{0%,100%{opacity:.25}50%{opacity:1}}
-@media(prefers-reduced-motion:no-preference){.thread.executing::after{animation:running-card-pulse 2.6s ease-in-out infinite}}
+@media(prefers-reduced-motion:no-preference){
+  .thread.executing::after,.chat.executing::after,#filePreviewPane.executing::after{animation:running-card-pulse 2.6s ease-in-out infinite}
+}
 .thread-activity:has(.running-indicator){display:inline-flex;align-items:center;gap:6px;color:var(--running-ink);margin-top:0}
 .thread-activity:has(.running-indicator)::before{content:none}
 .thread-activity .running-indicator{width:7px;height:7px;margin:3px;border-radius:50%;background:var(--running-ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--running-dot) 28%,transparent)}
@@ -7461,6 +7469,8 @@ const uiText = initLanguage({
     const localStatus={queued:uiText('等待本地处理'),checking:uiText('确认送达中'),sending:uiText('发送到本地')}[selectedThread?.codex_local_state];
     const priority=localStatus||pendingThreadLabel(selectedThread,awaiting);
     const executing=running&&!priority;
+    $('primaryPane').classList.toggle('executing',executing);
+    $('filePreviewPane').classList.toggle('executing',executing);
     const text=priority||[running?'':gText,queued?uiText('排队 ')+queued:''].filter(Boolean).join(' · ');
     const activity=$('threadActivity');
     if(activity.textContent!==text||!!activity.firstElementChild!==executing){
