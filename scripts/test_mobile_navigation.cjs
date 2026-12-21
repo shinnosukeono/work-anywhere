@@ -26,8 +26,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'C:/Program Files/Window
  // A page reload while a conversation is open still restores it.
  await page.reload();await page.waitForSelector('[data-message-id="m"]');
  assert.equal(await chatOpen(),true,'reloading inside a conversation restores it');
+ assert.equal(await page.title(),'Project','a restored conversation restores its project tab title');
+ listing.projects[0].name='新项目';
+ await page.evaluate(()=>loadProjects(true));
+ await page.waitForFunction(()=>document.title==='新项目');
 
  await page.click('#back');assert.equal(await chatOpen(),false);
+ assert(!((await page.title()).includes('新项目')),'the list must not retain the previous project name');
  await page.click('#refresh');await page.waitForTimeout(400);
  assert.equal(await chatOpen(),false,'refreshing the list must not reopen the last conversation');
  await page.reload();await page.waitForSelector('.project summary');await page.waitForTimeout(400);

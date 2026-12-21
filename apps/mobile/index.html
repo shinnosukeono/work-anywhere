@@ -5771,9 +5771,23 @@ const uiText = initLanguage({
     }
     syncProviderFilter();
   }
+  // Browser tabs identify the active project. Keep names out of the persisted pane targets.
+  let tabProjectName='';
+  function projectTabName(project,thread){
+    return project?.plain_chat||thread?.plain_chat?'':(project?.name||'').trim();
+  }
+  function updateBrowserTitle(){
+    if(paneHost||document.documentElement.hidden)return;
+    const other=splitOpen&&desktopSplit()&&activePane!=='primary';
+    const pane=other&&paneRecords.get(activePane);
+    const name=other?pane?.target&&pane.projectName:tabProjectName;
+    const title=name||(cliMode()?'Work Anywhere':'Work Anywhere · '+agentName);
+    if(document.title!==title)document.title=title;
+  }
   function configureProvider(data){
     agentName=providerNames[data.provider]||uiText('后端身份待确认');showUsage(data.provider);
-    document.title=cliMode()&&!selectedThread?'Work Anywhere':'Work Anywhere · '+agentName;if(cliMode()&&!$('shell').classList.contains('chat-open'))$('threadProject').textContent=uiText('从左侧打开一条会话');
+    updateBrowserTitle();
+    if(cliMode()&&!$('shell').classList.contains('chat-open'))$('threadProject').textContent=uiText('从左侧打开一条会话');
     $('projects').setAttribute('aria-label',cliMode()?uiText('项目和会话'):agentName+uiText(' 项目和会话'));
     $('newDialog').querySelector('h2').textContent=(cliBridge()?uiText('新建会话'):cliMode()?uiText('新建任务'):uiText('新建 ')+agentName+uiText(' 任务'))+(multiMachine()?' · '+machineLabel():'');$('newReview').textContent=cliBridge()?uiText('创建'):cliMode()?uiText('开始执行'):uiText('核对任务');$('newToolField').classList.toggle('hidden',!cliMode());$('newModelField').classList.toggle('hidden',!cliMode()&&!providerNames[workspaceProvider]);
     $('confirmDialog').querySelector('h2').textContent=uiText('确认发送给 ')+agentName;
@@ -6684,15 +6698,17 @@ const uiText = initLanguage({
     if(suffix&&suffix!==uiText('自动同步中'))parts.push(suffix);
     return parts.join(' · ');
   }
-  function setThreadHeading(text){
+  function setThreadHeading(text,projectName=''){
+    tabProjectName=projectName;
+    updateBrowserTitle();
     const heading=$('threadTitle');
     heading.textContent=text;
     heading.title=text;
   }
   function renderThreadTitle(){
     const title=selectedThread.title||'';
-    setThreadHeading(title);
-    if(paneHost)paneHost.title(paneTarget(selectedProject,selectedThread),title);
+    setThreadHeading(title,projectTabName(selectedProject,selectedThread));
+    if(paneHost)paneHost.title(paneTarget(selectedProject,selectedThread),title,tabProjectName);
     else if(splitOpen&&desktopSplit())updatePaneTabs(paneLeaves());
   }
   function renderThreadSubtitle(status=''){
@@ -10906,7 +10922,7 @@ const uiText = initLanguage({
   $('older').onclick=()=>requestOlderHistory(true);
   $('refresh').onclick=()=>loadProjects(false);$('back').onclick=()=>{pendingNewJobId=null;pendingNewThreadId=null;$('shell').classList.remove('chat-open');leaveThread();updateJumpButton()};
   // Going back to the list closes the conversation, so a later refresh or page reload stays on the list.
-  function leaveThread(){invalidateFilePreview();clearForwardSelection();closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');paneSession.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
+  function leaveThread(){invalidateFilePreview();clearForwardSelection();closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;tabProjectName='';updateBrowserTitle();releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');paneSession.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
   $('newButton').onclick=()=>{delete $('newModel').dataset.manual;if(cliMode()){newTool=workspaceTools.includes(activeProvider)?activeProvider:(workspaceTools[0]||null);newRoot=selectedThread?selectedProject?.root||null:null;$('newModel').value='';newError(projects.length||!$('manageProjects').classList.contains('hidden')?'':uiText('电脑尚未连接'));fillNewDialog();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal();return}if(!visibleProjects().length){alert(uiText('电脑尚未连接'));return}refreshNewProjects();const list=visibleProjects().filter(p=>!p.plain_chat);if(list.length)$('newProject').value=list.some(p=>projectOptionKey(p)===projectOptionKey(selectedProject))?projectOptionKey(selectedProject):projectOptionKey(list[0]);configureProvider({provider:workspaceProvider==='multi'?activeProvider:workspaceProvider});fillNewModels();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal()};
   $('newClear').onclick=()=>{if($('newReview').disabled)return;const field=newField();field.value='';newError('');field.focus()};
   let projectMode='create', directoryPath='', directoryVersion=0, projectTargetMachine='';
@@ -11626,7 +11642,7 @@ const uiText = initLanguage({
     paneSession.setItem('working996-job-thread',jobThreadId||'');paneSession.setItem('working996-job-project',jobProjectId||'');
     if(jobIsNew){
       selectedThread=null;paneSession.removeItem(machineKey('working996-thread'));
-      setThreadHeading(uiText('新任务执行中'));$('threadProject').textContent=request.projectName;
+      setThreadHeading(uiText('新任务执行中'),request.projectId?request.projectName:'');$('threadProject').textContent=request.projectName;
       $('empty').classList.add('hidden');$('composerWrap').classList.add('hidden');$('messages').replaceChildren();$('shell').classList.add('chat-open');
     }else $('send').disabled=true;
     const live=$('live');live.replaceChildren();stickToBottom=true;
@@ -14747,6 +14763,7 @@ const uiText = initLanguage({
   }
   function layoutPanes(){
     if(!paneWorkspace)return;
+    updateBrowserTitle();
     const ids=paneLeaves(),desktop=desktopSplit();
     // In a split, the viewport's bottom right may be covered by a sibling iframe.
     const sceneParent=desktop&&splitOpen?$('primaryPane'):capyBackdrop;
@@ -15048,9 +15065,11 @@ const uiText = initLanguage({
       deleted:forgetDeletedSession,
       close:()=>closePane(record.id),swap:()=>swapPane(record.id),promote:()=>void promotePane(record.id),
       command:action=>{setActivePane(record.id);paneCommand(action)},
-      title:(target,title)=>{
-        if(record.frame!==frame||!frame.isConnected||record.target?.id!==target.id||record.target.machine!==target.machine||record.title===title)return;
-        record.title=title;
+      title:(target,title,projectName)=>{
+        if(record.frame!==frame||!frame.isConnected||record.target?.id!==target.id||record.target.machine!==target.machine)return;
+        if(record.title===title&&record.projectName===projectName)return;
+        record.title=title;record.projectName=projectName;
+        if(record.id===activePane)updateBrowserTitle();
         if(desktopSplit())updatePaneTabs(paneLeaves());
       },
       remember:target=>{if(record.client&&frame.isConnected)rememberPaneTarget(record,target)},
@@ -15068,7 +15087,8 @@ const uiText = initLanguage({
     if(existing&&existing!==id){focusPane(existing);return}
     if(id==='primary'){setActivePane(id);void openThread(project,thread);return}
     const record=paneRecords.get(id);if(!record||!paneCanLeave(id,target))return;
-    record.title=thread.title||'';rememberPaneTarget(record,target);setActivePane(id);
+    record.title=thread.title||'';record.projectName=projectTabName(project,thread);
+    rememberPaneTarget(record,target);setActivePane(id);
     if(record.client)return void navigatePane(record);
     if(!record.frame)mountPaneFrame(record);
   }

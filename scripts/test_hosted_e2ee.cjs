@@ -89,6 +89,7 @@ assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
       assert.equal(await page.evaluate(async()=> (await api('/api/codex/projects')).device),'130');
       assert(!page.url().includes('thread='));
       await page.waitForSelector('#messages .bubble');
+      assert.equal(await page.title(),'private-130');
       assert(await page.evaluate(async()=>{
         try{await api('/api/inbox/sealed',{method:'POST',body:JSON.stringify({text:'private-plaintext'})});return false}
         catch{return true}
@@ -177,6 +178,8 @@ assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
       await duplicate.click('#waLock');
       await Promise.all([duplicate.waitForSelector('#waPairSecret'),page.waitForSelector('#waPairSecret')]);
       assert(!await page.isVisible('#messages .bubble'));
+      assert.equal(await page.title(),'Work Anywhere');
+      assert.equal(await duplicate.title(),'Work Anywhere');
       await duplicate.close();
       await page.fill('#waPairSecret',keys['130']);
       await page.click('#waPairForm button');

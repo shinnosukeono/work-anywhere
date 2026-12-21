@@ -18,6 +18,7 @@ let waTransport;
     locked=true;
     waTransport?.lock?.();
     document.documentElement.hidden=true;
+    document.title='Work Anywhere';
     if(!window.frameElement)location.reload();
   }
   function launch(transport){
@@ -35,7 +36,10 @@ let waTransport;
         // before any message, modal or attachment becomes visible again.
         window.addEventListener('pagehide',event=>{
           transport.lock();
-          if(event.persisted)document.documentElement.hidden=true;
+          if(event.persisted){
+            document.documentElement.hidden=true;
+            document.title='Work Anywhere';
+          }
         });
         window.addEventListener('pageshow',event=>{
           if(event.persisted||localRevision!==revision())lock();
@@ -93,6 +97,7 @@ let waTransport;
   localStorage.setItem(pin,'1');
   const parentPane=window.frameElement?.waPane&&window.parent.waPrivatePane;
   if(parentPane?.id===id){launch(parentPane.transport);return}
+  document.title='Work Anywhere';
   document.documentElement.setAttribute('data-wa-locked','');
   panel.hidden=false;
   const submit=form.querySelector('button'),field=el('waPairSecret');

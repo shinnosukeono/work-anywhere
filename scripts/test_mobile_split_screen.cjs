@@ -63,7 +63,8 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
               {id: 'gemini', name: 'Gemini', ready: true},
             ],
             projects: [{
-              id: 'p-main', name: 'work-anywhere', provider: 'codex', root: '/w/work-anywhere',
+              id: 'p-main', name: multi&&url.searchParams.get('machine')==='218'?'jev-mobile':'work-anywhere',
+              provider: 'codex', root: '/w/work-anywhere',
               threads: [
                 {id: tid(1), title: 'Primary thread', provider: 'codex', model: 'gpt-5.4', status: {type: 'idle'}, runtime_phase: 'idle', updated_at: now - 10},
                 {id: tid(2), title: 'Secondary thread', provider: 'codex', model: 'gpt-5.4', status: {type: 'idle'}, runtime_phase: 'idle', updated_at: now - 60},
@@ -1131,16 +1132,22 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       };
       await (await open('217')).click();
       await page.waitForSelector('#messages [data-message-id="s2"]');
+      assert.equal(await page.title(),'work-anywhere');
       await page.click('#machineSwitch [data-machine="218"]');
       await (await open('218')).click({modifiers:['Alt']});
       const right=page.frameLocator('#splitWindow');
       await right.locator('#messages [data-message-id="s2"]').waitFor({state:'visible'});
+      assert.equal(await page.title(),'jev-mobile','active split names the tab even with identical thread IDs');
       await page.click('#machineSwitch [data-machine="217"]');
       await page.locator('#primaryPane').click({position:{x:10,y:150}});
       await (await open('217')).click();
       await page.waitForSelector('#messages [data-message-id="s2"]');
       await page.fill('#reply','on 217');
+      assert.equal(await page.title(),'work-anywhere');
       await right.locator('#reply').fill('only to 218');
+      assert.equal(await page.title(),'jev-mobile');
+      await page.evaluate(()=>loadProjects(true));
+      assert.equal(await page.title(),'jev-mobile','a background primary refresh must not retitle the tab');
       await right.locator('#send').click();
       await page.frames().find(f=>f!==page.mainFrame()&&f.url().includes('996.oridock.com')).waitForFunction(()=>!directBusy);
       assert.equal(turnsPosted.at(-1).machine,'218');
