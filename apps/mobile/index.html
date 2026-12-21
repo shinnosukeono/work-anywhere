@@ -4702,6 +4702,8 @@ const uiText = initLanguage({
   const sealedWorkspace=typeof waTransport!=='undefined'&&waTransport.encrypted===true;
   const sealedHosted=sealedWorkspace&&waTransport.hosted===true;
   const paneHost=window.frameElement?.waPane||null;
+  const paneBootstrap=paneHost?.bootstrap?.()||null;
+  const paneBootReads=new Set();
   if(paneHost)document.documentElement.classList.add('chat-window');
   const splitMedia=window.matchMedia('(min-width: 901px) and (any-pointer: fine)');
   const desktopSplit=()=>!paneHost&&splitMedia.matches;
@@ -5212,7 +5214,7 @@ const uiText = initLanguage({
     try{
       localStorage.setItem('workanywhere-workspace-provider',data.provider||'codex');
       localStorage.setItem('workanywhere-desktop-ui',data.desktop_ui?'1':'');
-      const payload=JSON.stringify({provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads],pinned_projects:[...pinnedProjects]});
+      const payload=JSON.stringify({cacheUser:accountPreferencesUser,provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads],pinned_projects:[...pinnedProjects]});
       if(payload.length<=131072)localStorage.setItem(machineKey('workanywhere-swr-projects'),payload);
     }catch{}
   }
@@ -5326,9 +5328,11 @@ const uiText = initLanguage({
   }
   // Stored sessions join the memory cache as its oldest entries; what is already in memory is newer and stays.
   function loadStoredThreads(){
+    const owner=accountPreferencesUser;
     return threadDb().then(db=>db&&new Promise(resolve=>{
       const request=db.transaction('threads').objectStore('threads').index('usedAt').getAll();
       request.onsuccess=()=>{
+        if(owner!==accountPreferencesUser){resolve();return}
         const current=[...threadCache];threadCache.clear();
         for(const record of request.result){if(record.schema!==historyCacheSchema||record.cacheUser!==accountPreferencesUser||typeof record.cacheMachine!=='string')continue;threadCache.set(record.id,{cacheMachine:record.cacheMachine,cacheUser:record.cacheUser,messages:record.messages,nextCursor:record.nextCursor,updatedAt:record.updatedAt,rev:record.rev||0});lastUsedAt=Math.max(lastUsedAt,record.usedAt||0)}
         for(const [id,entry] of current){threadCache.delete(id);threadCache.set(id,entry)}
@@ -5503,6 +5507,15 @@ const uiText = initLanguage({
   }
   async function api(path,options={}){
     if(authRedirecting)throw Object.assign(new Error(uiText('请重新登录')),{auth:true,status:401});
+    // Only the first reads may reuse this live tab's authenticated snapshot.
+    // Clone on delivery: filters and pending replies in one pane cannot mutate another.
+    if(paneBootstrap&&(!options.method||options.method==='GET')&&!paneBootReads.has(path)&&
+       paneHost.owns(paneBootstrap.user)){
+      const machine=options.machine===undefined?currentMachine:options.machine;
+      const data=path==='/api/preferences'?paneBootstrap.preferences:
+        path==='/api/codex/projects'&&normalizeSourceMachine(machine)===paneBootstrap.target.machine?paneBootstrap.catalog:null;
+      if(data){paneBootReads.add(path);return structuredClone(data)}
+    }
     // Bound read requests so a lost connection cannot leave a sync lane busy.
     // Submissions are never retried automatically: they may already be accepted.
     // Without options.machine a request belongs to the machine on screen: switching machines aborts its reads
@@ -7483,7 +7496,7 @@ const uiText = initLanguage({
   // 运行中发送 (Settings, CLI workspaces): 排队 (the default) keeps a message sent while a turn runs until the turn ends;
   // 直接插入 puts it into that turn, as the official CLIs do. agy runs every message as a turn of its own, so Gemini always queues.
   const runningSendKey='workanywhere-running-send',sendModeKey='workanywhere-send-mode',fastDeliveryKey='workanywhere-fast-delivery';
-  let accountPreferences=null,accountPreferencesUser='',preferenceBusy=false;const pendingPreferences={};
+  let accountPreferences=null,accountPreferencesSnapshot=null,accountPreferencesUser='',preferenceBusy=false;const pendingPreferences={};
   function runningSend(){if(accountPreferences)return accountPreferences.runningSend;try{return localStorage.getItem(runningSendKey)==='steer'?'steer':'queued'}catch{return 'queued'}}
   function sendMode(){if(accountPreferences)return accountPreferences.sendMode;try{const v=localStorage.getItem(sendModeKey);return v==='fast'||v==='confirm'?v:(cliBridge()?'fast':'confirm')}catch{return cliBridge()?'fast':'confirm'}}
   function fastDelivery(){if(accountPreferences)return accountPreferences.fastDelivery;try{return localStorage.getItem(fastDeliveryKey)==='immediate'?'immediate':'queue'}catch{return 'queue'}}
@@ -8455,6 +8468,7 @@ const uiText = initLanguage({
   function readWorkspaceCache(machine){
     const key=machineKey('workanywhere-swr-projects',machine);
     const data=JSON.parse(localStorage.getItem(key)||'null'),removed=new Set();
+    if(data?.cacheUser!==accountPreferencesUser)return null;
     // Discard ambiguous project snapshots only. Drafts and conversation history are independent.
     if(data&&sharedDevice(machine)!==Boolean(data.shared))return null;
     for(const project of data?.projects||[]){
@@ -8488,7 +8502,15 @@ const uiText = initLanguage({
     }
     return data;
   }
+  function renderCachedHistory(cached){
+    if(!cached)return;
+    historyCursor=cached.nextCursor||null;renderOlderButton();
+    const frag=document.createDocumentFragment();
+    for(const item of cached.messages){if(!showLocalEcho(item))continue;bubble(bubbleRole(item.role),item.text,frag,item.id,item.phase,false,false,item.attachments,item)}
+    $('messages').replaceChildren(frag);scrollToBottom(false);
+  }
   function hydrateFromCache(){
+    if(!accountPreferencesUser)return;
     try{
       let anyData=null;
       for(const mId of activeMachineIds()){
@@ -8508,7 +8530,7 @@ const uiText = initLanguage({
         threadCache.set(savedThread.id,{cacheMachine:currentMachine,cacheUser:accountPreferencesUser,messages:savedThread.messages,partial,rev:savedThread.rev||0,nextCursor:partial?null:savedThread.nextCursor||null});
       }
       const remembered=!paneHost&&paneSession.getItem(machineKey('working996-thread'));
-      if(remembered&&savedThread?.id===remembered&&supportedThread(savedThread.thread)&&savedThread.thread?.id===remembered&&savedThread.project?.id&&!findThread(remembered)){
+      if(remembered&&savedThread?.cacheUser===accountPreferencesUser&&savedThread.cacheMachine===currentMachine&&savedThread.id===remembered&&supportedThread(savedThread.thread)&&savedThread.thread?.id===remembered&&savedThread.project?.id&&!findThread(remembered)){
         const t={...savedThread.thread,_machine:currentMachine,_machineLabel:machineLabel(currentMachine)||projectDeviceLabel};
         const p=projects.find(item=>item.id===savedThread.project.id&&(item._machine??currentMachine)===currentMachine);
         if(p)p.threads.push(t);
@@ -8525,10 +8547,7 @@ const uiText = initLanguage({
         $('empty').classList.add('hidden');$('composerWrap').classList.remove('hidden');
         const cached=cachedConversation(found.thread.id);
         if(cached){
-          historyCursor=cached.nextCursor||null;renderOlderButton();
-          const frag=document.createDocumentFragment();
-          for(const item of cached.messages){if(!showLocalEcho(item))continue;bubble(bubbleRole(item.role),item.text,frag,item.id,item.phase,false,false,item.attachments,item)}
-          $('messages').replaceChildren(frag);scrollToBottom(false);
+          renderCachedHistory(cached);
         }
       }
     }catch{}
@@ -8836,7 +8855,7 @@ const uiText = initLanguage({
             const st=activityStateFor(id);
             machineNotes.set(id,{running:tagged.reduce((c,p)=>c+p.threads.filter(isRunning).length,0),unread:Object.keys(st.unread).length});
             try{
-              const payload=JSON.stringify({provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads],pinned_projects:[...pinnedProjects]});
+              const payload=JSON.stringify({cacheUser:accountPreferencesUser,provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads],pinned_projects:[...pinnedProjects]});
               if(payload.length<=131072)localStorage.setItem(machineKey('workanywhere-swr-projects',id),payload);
             }catch{}
             if(id===currentMachine||!primaryData)primaryData=data;
@@ -10132,6 +10151,7 @@ const uiText = initLanguage({
         persistPendingPreferences();
       }
       if(authRedirecting)return;
+      accountPreferencesSnapshot=structuredClone(data);
       renderAccountPreferences({...data.settings,...pendingPreferences});succeeded=true;
       $('preferenceSyncStatus').textContent=Object.keys(pendingPreferences).length?uiText('正在同步…'):uiText('已同步');
     }catch(error){if(!authRedirecting)$('preferenceSyncStatus').textContent=uiText('同步失败，已保存在本机，将自动重试')}
@@ -13123,10 +13143,28 @@ const uiText = initLanguage({
   // Start in CLI mode when the last answer came from a CLI workspace, even when its list was too large to cache.
   // Only the mode and its texts: the tool list is unknown until the bridge answers, so the remembered tool is left alone.
   try{if(localStorage.getItem('workanywhere-desktop-ui')==='1')document.documentElement.classList.add('desktop-multi');if(localStorage.getItem('workanywhere-workspace-provider')==='multi'){workspaceConfigured=true;setWorkspaceMode('multi');configureProvider({provider:activeProvider})}}catch{}
-  renderMachineSwitch();hydrateFromCache();if(!paneHost)void loadTeamShares(true);
-  let threadDbLoaded=loadStoredThreads();
-  // The reopened session is requested alongside the list instead of after it.
-  if(hydratedFromSwr)bootHistory=loadHistory(false,true);
+  renderMachineSwitch();if(!paneHost)void loadTeamShares(true);
+  let threadDbLoaded=Promise.resolve();
+  const bootMachineEpoch=machineEpoch;
+  const initialAccount=syncAccountPreferences();
+  initialAccount.then(()=>{
+    // Never select the saved account or device before the server has confirmed it.
+    // A user navigating during startup keeps their current selection and draft.
+    threadDbLoaded=loadStoredThreads();
+    if(authRedirecting||machineEpoch!==bootMachineEpoch)return;
+    if(paneBootstrap?.history&&paneHost.owns(paneBootstrap.user)&&accountPreferencesUser===paneBootstrap.user){
+      threadCache.set(paneBootstrap.target.id,structuredClone(paneBootstrap.history));
+    }
+    if(!paneHost&&!selectedThread){
+      hydrateFromCache();
+      if(hydratedFromSwr){bootHistory=loadHistory(false,true);syncSplitWithProjects()}
+    }
+    const version=historyVersion,id=selectedThread?.id,owner=accountPreferencesUser;
+    void threadDbLoaded.then(()=>{
+      if(!paneHost&&id&&selectedThread?.id===id&&owner===accountPreferencesUser&&version===historyVersion&&
+         !$('messages').querySelector('[data-message-id]'))renderCachedHistory(cachedConversation(id));
+    });
+  });
   const notified=typeof location==='undefined'?new Map():new URLSearchParams(
     sealedWorkspace?location.hash.slice(1):location.search);
   if(notified.has('thread'))history.replaceState(null,'',location.pathname);
@@ -13143,7 +13181,7 @@ const uiText = initLanguage({
   if(!paneHost&&location.hash==='#settings')queueMicrotask(()=>{
     if(location.hash==='#settings'&&!preferencesPage.open)$('settingsButton').click();
   });
-  if(paneHost)Promise.all([initialProjects,syncAccountPreferences()]).then(connectChatPane);
+  if(paneHost)Promise.all([initialProjects,initialAccount]).then(()=>{connectChatPane();if(paneBootstrap)queueSync({projects:true})});
   else initialProjects.then(()=>{void pollOtherMachines();void openFromNotification(notified.get('thread'),notified.get('machine'));if(cliBridge()&&!sealedWorkspace)pushSubscription().then(subscription=>subscription&&api('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subscription:subscription.toJSON()})})).catch(()=>{});const saved=paneSession.getItem('working996-job'),savedMachine=paneSession.getItem('working996-job-machine');if(saved&&/^[0-9a-f]{32}$/.test(saved)&&(savedMachine===null||savedMachine===currentMachine)&&(!trackedJobs[saved]||trackedJobs[saved].machine===currentMachine)){jobId=saved;jobIsNew=paneSession.getItem('working996-job-new')==='true';jobThreadId=paneSession.getItem('working996-job-thread')||null;jobProjectId=paneSession.getItem('working996-job-project')||null;if(jobIsNew){$('shell').classList.add('chat-open');setThreadHeading(uiText('新任务执行中'));$('threadProject').textContent=uiText('正在恢复进度');$('empty').classList.add('hidden');$('composerWrap').classList.add('hidden')}pollJob().then(()=>{if(jobId)queueSync({jobs:true})})}});
   syncQuickModelUI();
   void loadModels();
@@ -14929,6 +14967,16 @@ const uiText = initLanguage({
     record.notice.textContent=uiText('正在打开会话…');record.retry.hidden=true;
     const frame=document.createElement('iframe');frame.className='pane-window';frame.id=record.id==='split'?'splitWindow':'window-'+record.id;frame.title=uiText('聊天窗格');record.frame=frame;
     frame.waPane={
+      owns:user=>record.frame===frame&&frame.isConnected&&record.target?.user===user&&accountPreferencesUser===user&&!authRedirecting,
+      bootstrap:()=>{
+        const target=record.target,user=accountPreferencesUser;
+        if(!target||!user||!frame.waPane.owns(user)||accountPreferencesSnapshot?.user!==user)return null;
+        const payload=[...machinePayloads].find(([id])=>normalizeSourceMachine(id)===target.machine)?.[1];
+        if(!payload||payload.offline||payload.cached&&payload.data?.cacheUser!==user||!Array.isArray(payload.data?.projects))return null;
+        const entry=threadCache.get(target.id);
+        const history=entry?.cacheUser===user&&normalizeSourceMachine(entry.cacheMachine)===target.machine?entry:null;
+        return structuredClone({target,user,preferences:accountPreferencesSnapshot,catalog:payload.data,history});
+      },
       openAvatarSettings,
       appearance:()=>({theme:document.documentElement.dataset.theme,messageAvatar,business:document.documentElement.classList.contains('business-mode')}),
       id:record.id,target:()=>record.target,drafts:closedThreadDrafts,

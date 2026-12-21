@@ -10,7 +10,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
   try {
     const now = Math.floor(Date.now() / 1000);
     const turnsPosted = [];
-    let pauseSend, pausePaneHistory;
+    let pauseSend, pausePaneHistory, pausePaneCatalog, pauseCatalog, pauseAccount, pauseHistory;
     const histories = {
       [tid(1)]: [{id: 'p1', role: 'user', text: '主屏问题'}, {id: 'p2', role: 'assistant', text: '主屏回复内容'},{id:'file-preview-test',role:'assistant',text:'[Preview file](notes.md)'}],
       [tid(2)]: [{id: 's1', role: 'user', text: '副屏问题'}, {id: 's2', role: 'assistant', text: '副屏对照回复'},{id:'secondary-preview-test',role:'assistant',text:'[Secondary file](secondary.md)'}],
@@ -48,9 +48,11 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
           if(route.request().method()==='POST'){avatar.choice=route.request().postDataJSON().choice;avatar.revision++}
           return route.fulfill({json:avatar});
         }
-        if (path === '/api/preferences') return route.fulfill({json: {user: 'alice', revision: 1, settings: {theme: 'gemini-light', sendMode, runningSend: 'queued', fastDelivery: 'queue'}}});
+        if (path === '/api/preferences') {if(pauseAccount)await pauseAccount;return route.fulfill({json: {user: 'alice', revision: 1, settings: {theme: 'gemini-light', sendMode, runningSend: 'queued', fastDelivery: 'queue'}}})}
         if (path === '/api/machines') return route.fulfill({json: {machines: [{id: '217', label: 'dev-217'}]}});
         if (path === '/api/codex/projects') {
+          if(pauseCatalog)await pauseCatalog;
+          if(pausePaneCatalog&&route.request().frame().parentFrame())await pausePaneCatalog;
           return route.fulfill({json: {
             provider: 'multi',
             device: 'dev-217',
@@ -84,6 +86,7 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
         }
         const histMatch = path.match(/^\/api\/codex\/threads\/([0-9a-f-]+)$/);
         if (histMatch) {
+          if(pauseHistory)await pauseHistory;
           if(pausePaneHistory&&histMatch[1]===tid(2)&&route.request().frame().parentFrame())await pausePaneHistory;
           return route.fulfill({json: {messages: histories[histMatch[1]] || [], next_cursor: null, queued_instructions: []}});
         }
@@ -156,6 +159,84 @@ const md = fs.readFileSync('apps/mobile/vendor/markdown-it.min.js', 'utf8');
       }else{
         assert(button.x>=0&&button.x<=16,'opener stays at the left edge');
       }
+    }
+
+    // A new pane can use its authenticated host's catalog and prefetched history
+    // while its own background catalog/history requests are still pending.
+    {
+      const {ctx,page,errors}=await openPage({width:1440,height:900});
+      let releaseCatalog,releaseHistory;
+      try{
+        await page.waitForFunction(()=>accountPreferencesUser==='alice'&&!projectBusy);
+        await page.evaluate(()=>openThread(projects[0],projects[0].threads[0]));
+        await page.waitForFunction(id=>cachedThreadEntry(id)?.messages.length,tid(2));
+        pausePaneCatalog=new Promise(resolve=>releaseCatalog=resolve);
+        pausePaneHistory=new Promise(resolve=>releaseHistory=resolve);
+        await chooseLayout(page,'columns');
+        await page.locator('#splitEmptyPicks .split-pick').filter({hasText:'Secondary thread'}).click();
+        const right=page.frameLocator('#splitWindow');
+        await right.locator('[data-message-id="s2"]').waitFor({state:'visible',timeout:2500});
+        assert.equal(await right.locator('#threadTitle').innerText(),'Secondary thread');
+        await right.locator('#reply').fill('type while refreshing');
+        assert.equal(await page.locator('#reply').inputValue(),'');
+        assert.deepEqual(errors,[]);
+      }finally{
+        pausePaneCatalog=null;pausePaneHistory=null;releaseCatalog?.();releaseHistory?.();await ctx.close();
+      }
+    }
+
+    // Reload restores both panes from account-bound snapshots/IndexedDB before
+    // slow device responses, but never displays their history before login is confirmed.
+    {
+      const {ctx,page,errors}=await openPage({width:1440,height:900});
+      let releaseCatalog,releaseHistory,releaseAccount;
+      try{
+        await page.waitForFunction(()=>accountPreferencesUser==='alice'&&!projectBusy);
+        await page.evaluate(()=>openThread(projects[0],projects[0].threads[0]));
+        await page.waitForFunction(id=>cachedThreadEntry(id)?.messages.length,tid(2));
+        await chooseLayout(page,'columns');
+        await page.locator('#splitEmptyPicks .split-pick').filter({hasText:'Secondary thread'}).click();
+        await page.frameLocator('#splitWindow').locator('[data-message-id="s2"]').waitFor();
+        await page.evaluate(async()=>{const db=await threadDb();await new Promise(resolve=>{const tx=db.transaction('threads');tx.objectStore('threads').getAll();tx.oncomplete=resolve})});
+        pauseCatalog=new Promise(resolve=>releaseCatalog=resolve);
+        pauseHistory=new Promise(resolve=>releaseHistory=resolve);
+        pauseAccount=new Promise(resolve=>releaseAccount=resolve);
+        await page.reload();
+        assert.equal(await page.locator('#messages [data-message-id]').count(),0,'no history before account confirmation');
+        pauseAccount=null;releaseAccount();
+        await page.locator('[data-message-id="p2"]').waitFor({state:'visible',timeout:2500});
+        await page.frameLocator('#splitWindow').locator('[data-message-id="s2"]').waitFor({state:'visible',timeout:2500});
+        assert.equal(await page.locator('#threadTitle').innerText(),'Primary thread');
+        assert.deepEqual(errors,[]);
+      }finally{
+        pauseCatalog=null;pauseHistory=null;pauseAccount=null;releaseCatalog?.();releaseHistory?.();releaseAccount?.();await ctx.close();
+      }
+    }
+
+    // A valid login must not adopt another account's saved catalog or fallback title.
+    {
+      const {ctx,page,errors}=await openPage({width:1440,height:900});
+      let releaseCatalog,releaseHistory;
+      try{
+        await page.waitForFunction(()=>accountPreferencesUser==='alice'&&!projectBusy);
+        await page.evaluate(()=>openThread(projects[0],projects[0].threads[0]));
+        await page.evaluate(()=>{
+          for(const name of ['workanywhere-swr-projects','workanywhere-swr-thread']){
+            const key=machineKey(name),data=JSON.parse(localStorage.getItem(key));
+            data.cacheUser='bob';
+            if(data.thread)data.thread.title='PRIVATE BOB TITLE';
+            if(data.messages)data.messages=[{id:'private-bob',role:'assistant',text:'PRIVATE BOB HISTORY'}];
+            localStorage.setItem(key,JSON.stringify(data));
+          }
+        });
+        pauseCatalog=new Promise(resolve=>releaseCatalog=resolve);
+        pauseHistory=new Promise(resolve=>releaseHistory=resolve);
+        await page.reload();await page.waitForFunction(()=>accountPreferencesUser==='alice'&&!preferenceBusy);
+        assert.equal(await page.locator('#messages [data-message-id]').count(),0);
+        assert.doesNotMatch(await page.locator('#threadTitle').innerText(),/PRIVATE BOB/);
+        assert.equal(await page.evaluate(()=>selectedThread),null);
+        assert.deepEqual(errors,[]);
+      }finally{pauseCatalog=null;pauseHistory=null;releaseCatalog?.();releaseHistory?.();await ctx.close()}
     }
 
     // A slow first history response must not hide the pane's navigation controls.
