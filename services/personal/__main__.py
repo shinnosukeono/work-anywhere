@@ -34,7 +34,8 @@ if CONNECT:
                  str(Path.home()/'.local/bin'), str(Path.home()/'.npm-global/bin')]
         os.environ['PATH'] = os.pathsep.join(dict.fromkeys(p for p in paths if os.path.isabs(p)))
 HOME = Path.home()
-DATA = HOME / '.local/share' / ('workanywhere-connect' if CONNECT else 'workanywhere-personal')
+DATA = (Path(os.environ['WORKANYWHERE_DATA']) if os.environ.get('WORKANYWHERE_DATA')
+        else HOME / '.local/share' / ('workanywhere-connect' if CONNECT else 'workanywhere-personal'))
 PROGRAM = HOME / '.local/bin' / ('workanywhere-connect' if CONNECT else 'workanywhere')
 if WINDOWS:
     DATA = windows_launch.directory()
@@ -164,8 +165,10 @@ def configure(args):
     result = dict(project=str(project), port=port, origin=origin)
     if not CONNECT:
         from release_updates import feed_url
-        feed = args.update_feed or saved.get('update_feed') or 'https://996.oridock.com/updates/personal/stable.json'
-        feed_url(feed)
+        # No update source unless one is given: an empty feed turns update checks off.
+        feed = args.update_feed or saved.get('update_feed') or ''
+        if feed:
+            feed_url(feed)
         result['update_feed'] = feed
     return result
 
@@ -310,7 +313,7 @@ def main():
         from release_supervisor import Supervisor
         settings = json.loads(CONFIG.read_text())
         feed = (settings['server'] + '/updates/connect/stable.json' if CONNECT
-                else settings.get('update_feed', 'https://996.oridock.com/updates/personal/stable.json'))
+                else settings.get('update_feed', ''))
         # The parent remains alive while the child closes its archive and sockets.
         # This also permits atomic replacement of the zipapp on Windows.
         def update_probe():

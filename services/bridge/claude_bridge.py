@@ -1550,7 +1550,7 @@ def execute(job):
     if provider == 'claude':
         # init arrives before the session file is written, so a run stopped at once leaves nothing to resume;
         # and --session-id refuses an id whose file exists. The file decides.
-        resume = any((native_sessions.HOME / '.claude/projects').glob(f'*/{native_id}.jsonl'))
+        resume = any((native_sessions.claude_home() / 'projects').glob(f'*/{native_id}.jsonl'))
     elif provider == 'gemini' and not gemini_commands.parse(job['input_text']) and resume and not (job.get('gemini_original_id') or item.get('desktop_only') or item.get('gemini_import')) and not (
             native_sessions.HOME / '.gemini' / native_sessions.GEMINI_CLI_STORE / 'conversations' / f'{native_id}.db').exists():
         # agy fails every turn on a conversation it no longer has: go on in a new one, and say why the earlier context is gone.
