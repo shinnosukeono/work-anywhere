@@ -93,3 +93,7 @@ curl -fsSL https://downloads.example.com/workanywhere-install.sh -o workanywhere
 - `services/runner/` は確認後に Codex CLI を実行するアダプターです。クラウドでオフライン検証と実タスクの検証を完了しています。
 
 元のローカルディレクトリは `C:\Users\wanli\Documents\ChatGPT\voice-ide`、クラウドのソースディレクトリは `/opt/voice-ide` です。
+
+## ライセンス
+
+このリポジトリのオリジナルの著作物には [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) が適用されます。第2条に定める Anthropic, PBC などは許諾の対象外です。サードパーティ製のコンポーネントには、それぞれのライセンスが適用されます。

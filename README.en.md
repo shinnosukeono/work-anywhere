@@ -93,3 +93,7 @@ See [the product overview](docs/PRODUCT.md) and [architecture](docs/ARCHITECTURE
 - `services/runner/` runs the Codex CLI after confirmation. The adapter has passed offline and live task checks in the cloud.
 
 The original local checkout is `C:\Users\wanli\Documents\ChatGPT\voice-ide`. The cloud source directory is `/opt/voice-ide`.
+
+## License
+
+Original work in this repository is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Section 2 excludes Anthropic, PBC and the other parties defined there. Third-party components retain their own licenses.

@@ -89,3 +89,7 @@ curl -fsSL https://downloads.example.com/workanywhere-install.sh -o workanywhere
 - `services/runner/`：确认后运行的 Codex CLI 适配器；云端离线与真实任务验证通过。
 
 本地目录：`C:\Users\wanli\Documents\ChatGPT\voice-ide`。云端源码目录：`/opt/voice-ide`。
+
+## 许可证
+
+本仓库的原创内容采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。第 2 条列出了 Anthropic, PBC 等被排除在授权范围之外的主体。第三方组件仍适用各自的许可证。
