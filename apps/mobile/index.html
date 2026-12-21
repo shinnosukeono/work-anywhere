@@ -7,7 +7,7 @@
   var started=false,ready=false,edited=false,navigating=false,began=Date.now(),key='wa-boot-retry-at',box=null;
   var lang;
   try{lang=localStorage.getItem('wa-ui-language')}catch(e){}
-  function message(zh,en,ja){return lang==='en'?en:lang==='ja'?ja:zh}
+  function message(zh,en,ja){return lang==='zh-CN'?zh:lang==='ja'?ja:en}
   function input(){edited=true}
   document.addEventListener('input',input,true);
   function retried(){
@@ -2968,8 +2968,9 @@ function initLanguage(labels) {
   const key = 'wa-ui-language';
   let language;
   try { language = localStorage.getItem(key) } catch {}
+  // English unless the browser saved another choice.
+  if (language !== 'zh-CN' && language !== 'ja') language = 'en';
   const index = ['en', 'ja'].indexOf(language);
-  if (index < 0) language = 'zh-CN';
   document.documentElement.lang = language;
   function translate(text) {
     if (index < 0 || typeof text !== 'string') return text;
