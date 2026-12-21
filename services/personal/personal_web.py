@@ -1,10 +1,14 @@
 """One authenticated web listener in the bridge process. No raw bridge listener or proxy headers."""
 import hashlib
+import hmac
+import http.client
 from http.cookies import SimpleCookie, CookieError
 import json
 import mimetypes
 import os
+from pathlib import Path
 import re
+import secrets
 import socketserver
 import sys
 import threading
@@ -24,6 +28,36 @@ DATA = bridge.STATE_FILE.parent
 # Avoid sharing client-side account caches when two SSH forwards reuse a local port.
 USER = 'personal-' + hashlib.sha256(bridge.TOKEN.encode()).hexdigest()[:16]
 ARCHIVE = zipfile.ZipFile(sys.argv[0])
+# Another copy of this user (its own Claude Code account) can appear as one more machine on this copy's page.
+# This copy then forwards that machine's /api/codex requests to it with the peer token from its data directory.
+PEER_HEADER = 'X-WorkAnywhere-Peer'
+LABEL = os.environ.get('WORKANYWHERE_LABEL', '').strip()[:80]
+
+
+def configured_peers():
+    """WORKANYWHERE_PEERS='[{"id": "lab", "label": "Lab plan", "data": "~/.local/share/workanywhere-lab"}]'."""
+    try:
+        listed = json.loads(os.environ.get('WORKANYWHERE_PEERS') or '[]')
+    except ValueError:
+        return []
+    return [{'id': p['id'], 'label': str(p.get('label') or p['id'])[:80], 'data': Path(p['data']).expanduser()}
+            for p in listed if isinstance(p, dict) and isinstance(p.get('id'), str) and p['id'] != 'local'
+            and re.fullmatch('[a-z0-9-]{1,24}', p['id']) and isinstance(p.get('data'), str)]
+
+
+PEERS = configured_peers()
+
+
+def issue_peer_token(data):
+    """A fresh secret per start, readable only by this user, for another copy acting for its signed-in browser."""
+    token = secrets.token_urlsafe(32)
+    temporary = data / 'peer-token.tmp'
+    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as file:
+        file.write(token)
+    os.replace(temporary, data / 'peer-token')
+    return token
+
+
 class Web(PreferenceMixin, SectionMixin, bridge.Handler):
     timeout = 30
     preference_store = PreferenceStore(DATA / 'preferences')
@@ -31,6 +65,8 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
     pin_store = PinStore(DATA / 'pins')
     project_pin_store = PinStore(DATA / 'pinned-projects', field='pinned_projects', newest_first=True)
     section_store = SectionStore(DATA / 'sidebar-sections')
+    peer_token = ''
+    machine = 'local'
 
     def workspace(self):
         return USER, {}
@@ -65,6 +101,13 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
         self.wfile.write(body)
 
     def authorized(self):
+        peer = self.headers.get(PEER_HEADER)
+        if peer is not None:
+            # Another copy of this user, on this host, forwarding a session request of its signed-in browser.
+            # The bridge checks again after dispatch shortens the path, so dispatch limits peers to session routes.
+            self.session = ''
+            return (self.client_address[0] == '127.0.0.1' and bool(self.peer_token)
+                    and hmac.compare_digest(peer, self.peer_token))
         # The browser never sees a bridge token. Neither cloud nor bridge headers authorize requests here.
         cookies = SimpleCookie()
         try:
@@ -78,7 +121,9 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
 
     def send_json(self, code, value):
         if code == 200 and urlsplit(self.path).path == '/projects' and self.command == 'GET':
-            value.update(machine='local', machines=[{'id': 'local', 'label': bridge.CONFIG['device_name']}],
+            machines = [{'id': 'local', 'label': LABEL or bridge.CONFIG['device_name']}]
+            machines += [{'id': peer['id'], 'label': peer['label']} for peer in PEERS]
+            value.update(machine=self.machine, machines=machines,
                          archived_projects=self.archive_store.get(USER), pinned_threads=self.pin_store.get(USER),
                          pinned_projects=self.project_pin_store.get(USER))
         super().send_json(code, value)
@@ -135,6 +180,8 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
             if not post and path == '/':
                 return self.static('login.html')
             return self.send_json(401, {'error': '请先登录'})
+        if self.headers.get(PEER_HEADER) is not None and not path.startswith('/api/codex/'):
+            return self.send_json(401, {'error': '请先登录'})
         if not post:
             if path == '/':
                 return self.static('index.html')
@@ -158,10 +205,60 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
         if target == path or not allowed_route(self.command, target):
             return self.send_json(404, {'error': '个人版未启用这个功能'})
         params = parse_qs(url.query, keep_blank_values=True)
-        if params.pop('machine', ['local']) != ['local']:
-            return self.send_json(404, {'error': '这台机器未连接'})
+        machine = params.pop('machine', ['local'])
+        if machine != ['local']:
+            peer = next((p for p in PEERS if [p['id']] == machine), None)
+            if not peer:
+                return self.send_json(404, {'error': '这台机器未连接'})
+            self.path = target + ('?' + urlencode(params, doseq=True) if params else '')
+            return self.forward(peer, path, params, size if post else None)
         self.path = target + ('?' + urlencode(params, doseq=True) if params else '')
         return super().do_POST() if post else super().do_GET()
+
+    def forward(self, peer, path, params, size):
+        """Send one request for a peer machine to that copy and relay its answer, streams included."""
+        try:
+            settings = json.loads((peer['data'] / 'settings.json').read_text())
+            token = (peer['data'] / 'peer-token').read_text().strip()
+            origin = settings.get('origin') or f"http://127.0.0.1:{settings['port']}"
+            headers = {'Host': urlsplit(origin).netloc, 'Origin': origin, PEER_HEADER: token}
+            for name in ('Accept', 'Last-Event-ID', 'Range'):
+                if self.headers.get(name):
+                    headers[name] = self.headers[name]
+            body = None
+            if size is not None:
+                body = self.rfile.read(size)
+                headers['Content-Type'] = self.headers.get('Content-Type')
+            connection = http.client.HTTPConnection('127.0.0.1', int(settings['port']), timeout=60)
+            connection.request('GET' if size is None else 'POST',
+                               path + ('?' + urlencode(params, doseq=True) if params else ''), body, headers)
+            response = connection.getresponse()
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            return self.send_json(502, {'error': '这台机器未连接'})
+        try:
+            kind = response.getheader('Content-Type', '')
+            if response.status == 200 and urlsplit(self.path).path == '/projects' and kind.startswith('application/json'):
+                try:
+                    value = json.loads(response.read())
+                except ValueError:
+                    return self.send_json(502, {'error': '这台机器未连接'})
+                self.machine = peer['id']  # the list is answered as that machine, with this copy's machines and pins
+                return self.send_json(200, value)
+            self.send_response(response.status)
+            for name in ('Content-Type', 'Content-Length', 'Cache-Control', 'Content-Disposition', 'Content-Range',
+                         'Accept-Ranges', 'X-Accel-Buffering', 'Content-Security-Policy'):
+                if response.getheader(name):
+                    self.send_header(name, response.getheader(name))
+            self.end_headers()
+            self.close_connection = True
+            try:
+                while chunk := response.read1(65536):
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (OSError, http.client.HTTPException):
+                pass
+        finally:
+            connection.close()
 
     def do_GET(self):
         return self.dispatch(False)
@@ -245,6 +342,7 @@ def update_sessions(access, link):
 def serve(settings, socket_path, link=None):
     bridge.native_sessions.CONFIGURED_PROJECT_ROOTS = [settings['project']]
     Web.access = access = Access(settings, None if link else socket_path.parent / 'web-sessions.json')
+    Web.peer_token = '' if link else issue_peer_token(socket_path.parent)
     update_sessions(access, link)
     Web.allowed_sidebar_origin = access.origin
     # Connected clients have no TCP listener. Only the private per-user socket is reachable.
