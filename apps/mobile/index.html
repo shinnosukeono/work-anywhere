@@ -7936,7 +7936,7 @@ const uiText = initLanguage({
   function populateProjectGroup(group,project){
     if(group._populated)return;group._populated=true;
     // Resolve the owner for each session in a folder shared by several agents.
-    const owner=thread=>project.owners?.get(thread.id)||project;
+    const owner=thread=>project.owners?.get(thread)||project;
     const card=thread=>sidebarThreadRow(owner(thread),thread,false);
     const threads=project.threads.filter(thread=>!isThreadPinned(thread,owner(thread))).sort(byRecent);
     const limit=expandedProjects.has(project.id)||threads.findIndex(thread=>thread.id===selectedThread?.id)>=groupPreview?threads.length:groupPreview;
@@ -8025,12 +8025,33 @@ const uiText = initLanguage({
   // projectGroup(): its id keys the open state, its threads are every tool's sessions in the folder, and
   // owners maps each session back to its own project.
   function folderProjects(source=projects){
-    const folders=new Map();
+    const folders=new Map(),members=new Map(),projectLocations=new Map();
     for(const project of source){
       const mId=project._machine??currentMachine,rawKey=project.root||project.id,key=mId+'::'+rawKey;
       let folder=folders.get(key);
       if(!folder){folder={id:(mId&&!cliBridge()?mId+':':'')+'folder:'+rawKey,_rawId:'folder:'+rawKey,_machine:mId,_machineLabel:project._machineLabel||'',name:project.name,root:project.root,threads:[],owners:new Map()};folders.set(key,folder)}
-      for(const thread of project.threads){folder.threads.push(thread);folder.owners.set(thread.id,project)}
+      const sources=members.get(folder)||[];sources.push(project);members.set(folder,sources);
+      for(const thread of project.threads){folder.threads.push(thread);folder.owners.set(thread,project)}
+      // Codex can register several directory roots under one native project.
+      // Match the bridge's ID on the same device; display names are unrelated.
+      const machine=sourceMachineId(project);
+      if(!machine||project.provider!=='codex'||project.plain_chat||!project.root||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(project.id||''))continue;
+      const identity=JSON.stringify([machine,project.provider,project.id]);
+      const locations=projectLocations.get(identity)||new Set();locations.add(project);projectLocations.set(identity,locations);
+    }
+    for(const folder of folders.values()){
+      if(folder.threads.length)continue;
+      const seen=new Set();
+      for(const project of members.get(folder)){
+        if(project.provider!=='codex'||project.plain_chat)continue;
+        const identity=JSON.stringify([sourceMachineId(project),project.provider,project.id]);
+        for(const location of projectLocations.get(identity)||[]){
+          for(const thread of location.threads){
+            if((thread.provider||location.provider)!==project.provider||sourceMachineId(location,thread)!==sourceMachineId(project)||seen.has(thread.id))continue;
+            seen.add(thread.id);folder.threads.push(thread);folder.owners.set(thread,location);
+          }
+        }
+      }
     }
     const list=[...folders.values()],label=folderLabels(list),names=list.map(label);
     list.forEach((folder,index)=>{folder.name=names[index]});
