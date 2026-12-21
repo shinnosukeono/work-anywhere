@@ -7,6 +7,8 @@
   var started=false,ready=false,edited=false,navigating=false,began=Date.now(),key='wa-boot-retry-at',box=null;
   var lang;
   try{lang=localStorage.getItem('wa-ui-language')}catch(e){}
+  // Keep the Chinese source layout hidden until the language runtime has translated it.
+  if(lang!=='zh-CN')document.documentElement.classList.add('wa-translating');
   function message(zh,en,ja){return lang==='zh-CN'?zh:lang==='ja'?ja:en}
   function input(){edited=true}
   document.addEventListener('input',input,true);
@@ -50,6 +52,8 @@
   <script id="themeBoot">(function(){var s='gemini-light',d=document.documentElement;try{s=localStorage.getItem('workanywhere-theme')||s}catch(e){}if(['gemini-light','gemini-dark','classic','orange'].indexOf(s)<0)s='gemini-light';var t=s;d.dataset.theme=t;d.dataset.themeSetting=s;try{if(localStorage.getItem('workanywhere-business-mode')==='1')d.classList.add('business-mode')}catch(e){}var m=document.querySelector('meta[name="theme-color"]');if(m)m.content={'gemini-light':'#eaf1fb','gemini-dark':'#0b0d14',classic:'#eaece3',orange:'#eeeae3'}[t];var f=document.getElementById('favicon');if(f)f.href=t==='classic'?f.dataset.classic:f.dataset.default})()</script>
   <title>Work Anywhere · Codex</title>
   <style>
+    html.wa-translating body{visibility:hidden}html.wa-translating #bootRecoveryNotice{visibility:visible}
+    html.wa-translating::after{content:"Loading…";position:fixed;inset:0;display:grid;place-items:center;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#5e6368}
     :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);color-scheme:light;-webkit-font-smoothing:antialiased;
       --bg:#ffffff;--sidebar-bg:#f0f4f9;--sidebar-border:transparent;--surface:#f0f4f9;--surface-hover:#e2e7ee;--surface-strong:#dde3ea;--card:#ffffff;--field-bg:#f8fafd;
       --ink:#1f1f1f;--ink-2:#444746;--muted:#5e6368;--line:#e1e5ea;--line-strong:#c4c7c5;
@@ -3000,6 +3004,7 @@ function initLanguage(labels) {
     }
   }
   if (index >= 0) apply(document);
+  document.documentElement.classList.remove('wa-translating');
   const select = document.getElementById('uiLanguage');
   if (select) {
     select.value = language;

@@ -42,6 +42,7 @@ function initLanguage(labels) {
     }
   }
   if (index >= 0) apply(document);
+  document.documentElement.classList.remove('wa-translating');
   const select = document.getElementById('uiLanguage');
   if (select) {
     select.value = language;
