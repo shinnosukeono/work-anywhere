@@ -65,6 +65,7 @@ THREAD_CACHE: dict[str, dict] = {}
 THREAD_CACHE_AT = 0.0
 # A platform launcher may provide a complete, account-scoped metadata index.
 THREAD_METADATA_READER = None
+HISTORY_THREAD_READER = None
 THREAD_CACHE_LOCK = threading.Lock()
 PROJECTS_SNAPSHOT = None
 PROJECTS_SNAPSHOT_AT = 0.0
@@ -781,6 +782,14 @@ def visible_thread(thread_id: str) -> dict | None:
             if thread["id"] == thread_id:
                 return thread
     return None
+
+
+def history_thread_visible(thread_id: str) -> bool:
+    if HISTORY_THREAD_READER is None:
+        return bool(visible_thread(thread_id))
+    thread = HISTORY_THREAD_READER(thread_id)
+    return bool(thread and thread.get("id") == thread_id
+                and match_project(thread.get("cwd") or "", project_roots()))
 
 
 class HistoryIdentityError(RuntimeError):
@@ -1554,7 +1563,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(400, {"error": "Invalid limit"})
                 if GEMINI.has_thread(match.group(1)):
                     return self.send_json(200, GEMINI.history(match.group(1), cursor, int(requested)))
-                if visible_thread(match.group(1)):
+                try:
+                    allowed = history_thread_visible(match.group(1))
+                except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                    return self.send_json(503, {"error": "暂无法核对会话访问权限，请稍后重试",
+                                                "code": "history_access_unavailable"})
+                if allowed:
                     try:
                         data = history(match.group(1), cursor, int(requested))
                     except HistoryIdentityError:

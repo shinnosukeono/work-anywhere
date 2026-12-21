@@ -24,7 +24,7 @@ from image_attachments import MAX_REQUEST_BYTES
 codex.PORT = int(os.environ.get('VOICEIDE_DESKTOP_PORT', '19000'))
 
 
-def cached_account_threads():
+def cached_account_threads(thread_id=None):
     """Preserve the existing Windows account filter without hydrating every rollout."""
     auth = json.loads((codex.CODEX_HOME / 'auth.json').read_text(encoding='utf-8'))
     account_id = (auth.get('tokens') or {}).get('account_id')
@@ -34,10 +34,13 @@ def cached_account_threads():
         db.row_factory = sqlite3.Row
         columns = {col[1] for col in db.execute("PRAGMA table_info(threads)")}
         optional = ''.join(',' + key for key in ('rollout_path', 'originator') if key in columns)
+        selected = thread_id is not None
+        id_filter = ' AND id=?' if selected else ''
+        params = (account_id, thread_id) if selected else (account_id,)
         rows = db.execute(f"""SELECT id,cwd,name,preview,title,updated_at,model,source{optional} FROM threads
             WHERE archived=0 AND (creator_account_id=? OR creator_account_id IS NULL)
-            AND source IN ('cli','vscode','exec','appServer')
-            ORDER BY updated_at DESC,id DESC LIMIT 1000""", (account_id,)).fetchall()
+            AND source IN ('cli','vscode','exec','appServer'){id_filter}
+            ORDER BY updated_at DESC,id DESC LIMIT 1000""", params).fetchall()
     return [{'id':row['id'],'cwd':row['cwd'],'name':row['name'] or row['title'],
              'source':row['source'], 'path':row['rollout_path'] if 'rollout_path' in columns else None,
              'originator':row['originator'] if 'originator' in columns else None,
@@ -45,7 +48,12 @@ def cached_account_threads():
              'status':{'type':'notLoaded'},'canAcceptDirectInput':True} for row in rows]
 
 
+def account_history_thread(thread_id):
+    return next(iter(cached_account_threads(thread_id)), None)
+
+
 codex.THREAD_METADATA_READER = cached_account_threads
+codex.HISTORY_THREAD_READER = account_history_thread
 
 
 def projects():

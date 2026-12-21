@@ -31,9 +31,11 @@ class WindowsAdapterTests(unittest.TestCase):
         patch.object(native_sessions,'CONFIGURED_PROJECT_ROOTS',list(native_sessions.CONFIGURED_PROJECT_ROOTS)).start()
         patch.object(desktop,'PORT',desktop.PORT).start()
         patch.object(desktop,'THREAD_METADATA_READER',desktop.THREAD_METADATA_READER).start()
+        patch.object(desktop,'HISTORY_THREAD_READER',desktop.HISTORY_THREAD_READER).start()
         with patch.dict(os.environ,WORKANYWHERE_CONFIG=str(self.root/'config.json')),patch.dict(sys.modules,claude_bridge=self.claude):
             spec=importlib.util.spec_from_file_location('windows_adapter_test',ROOT/'services/bridge/windows_multi_bridge.py')
             self.adapter=importlib.util.module_from_spec(spec);spec.loader.exec_module(self.adapter)
+        desktop.HISTORY_THREAD_READER = None
         for name,value in [('HOME',self.root),('TOKEN_FILE',self.root/'token'),('CHAT_ROOT',self.root/'quick'),('QUEUE_DIR',self.root/'pending'),('JOBS',{}),('QUEUE_WORKERS',set()),('THREAD_CACHE',{CODEX:{'id':CODEX,'cwd':str(self.root)}}),('THREAD_CACHE_AT',time.monotonic())]:
             patch.object(desktop,name,value).start()
         patch.object(desktop,'run_turn',lambda *args:None).start()
@@ -206,6 +208,43 @@ class WindowsAdapterTests(unittest.TestCase):
             else:self.assertIsNone(native_sessions.allowed_root(str(extra/'escape')))
         with patch.object(native_sessions,'HOME',home),patch.object(native_sessions,'CONFIGURED_PROJECT_ROOTS',['relative']):
             self.assertIsNone(native_sessions.allowed_root(str(extra)))
+
+    def test_history_point_lookup_rechecks_scope_without_listing(self):
+        home = self.root / 'history-home'
+        home.mkdir()
+        auth = home / 'auth.json'
+        auth.write_text(json.dumps({'tokens': {'account_id': 'account-a'}}))
+        with sqlite3.connect(home / 'state_5.sqlite') as db:
+            db.execute('CREATE TABLE threads(id PRIMARY KEY,cwd,name,preview,title,updated_at,model,archived,creator_account_id,source)')
+            db.execute('INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?,?)',
+                       (CODEX, str(self.root), 'Mine', '', '', 100, 'default', 0, 'account-a', 'cli'))
+        def get(token='test-token'):
+            with_context = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=3)
+            try:
+                with_context.request('GET', '/threads/'+CODEX+'?provider=codex',
+                                     headers={'X-Voiceide-Bridge-Token': token})
+                response = with_context.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                with_context.close()
+        roots = [{'id':'p','name':'P','root':str(self.root)}]
+        with patch.object(desktop, 'CODEX_HOME', home), patch.object(desktop, 'THREAD_CACHE_AT', 0), \
+                patch.object(desktop, 'HISTORY_THREAD_READER', self.adapter.account_history_thread), \
+                patch.object(desktop, 'THREAD_METADATA_READER', side_effect=AssertionError('full metadata scan')), \
+                patch.object(desktop, 'threads_snapshot', side_effect=AssertionError('full directory scan')), \
+                patch.object(desktop, 'project_roots', return_value=roots) as project_roots, \
+                patch.object(desktop, 'history', return_value={'messages':['synthetic']}) as history:
+            self.assertEqual(get()[0], 200)
+            history.assert_called_once_with(CODEX, None, 20)
+            self.assertEqual(get('wrong')[0], 403)
+            project_roots.return_value = []
+            self.assertEqual(get()[0], 404)
+            project_roots.return_value = roots
+            auth.write_text(json.dumps({'tokens': {'account_id': 'account-b'}}))
+            self.assertEqual(get()[0], 404)
+            auth.write_text('{}')
+            self.assertEqual(get()[1]['code'], 'history_access_unavailable')
+            history.assert_called_once()
 
     def test_sqlite_account_filter_is_not_bypassed_by_supplemental_index(self):
         home=self.root/'codex-home# space';home.mkdir()
