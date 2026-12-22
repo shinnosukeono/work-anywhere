@@ -7,9 +7,11 @@
   var started=false,ready=false,edited=false,navigating=false,began=Date.now(),key='wa-boot-retry-at',box=null;
   var lang;
   try{lang=localStorage.getItem('wa-ui-language')}catch(e){}
+  try{if(['zh-CN','en','ja'].indexOf(lang)<0)lang=document.documentElement.getAttribute('data-default-language')}catch(e){}
+  if(['zh-CN','en','ja'].indexOf(lang)<0)lang='zh-CN';
   // Keep the Chinese source layout hidden until the language runtime has translated it.
-  if(lang!=='zh-CN')document.documentElement.classList.add('wa-translating');
-  function message(zh,en,ja){return lang==='zh-CN'?zh:lang==='ja'?ja:en}
+  try{if(lang!=='zh-CN')document.documentElement.classList.add('wa-translating')}catch(e){}
+  function message(zh,en,ja){return lang==='en'?en:lang==='ja'?ja:zh}
   function input(){edited=true}
   document.addEventListener('input',input,true);
   function retried(){
@@ -559,7 +561,7 @@
     .session-search{position:relative;margin:0 16px 8px}
     .message-attachments{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;max-width:100%}.message-asset{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%;overflow-wrap:anywhere}.message-asset img{display:block;max-width:100%;width:auto;height:auto;max-height:360px;object-fit:contain;border-radius:10px;border:1px solid var(--line-strong);background:var(--field-bg)}.message-asset-name,.message-asset-state{font-size:12px;line-height:1.5}.message-asset-state{color:var(--muted)}.message-asset button{align-self:flex-start;min-height:36px}.message-asset a{overflow-wrap:anywhere}
     .image-attachments{display:flex;gap:8px;padding:8px 12px;flex-wrap:wrap}.image-attachment{position:relative}.image-attachment img{width:76px;height:76px;object-fit:cover;border-radius:10px;border:1px solid var(--line-strong);background:var(--field-bg)}.image-attachment button{position:absolute;right:0;top:0;border:0;border-radius:50%;background:#222;color:white;width:24px;height:24px;padding:0}
-    .attachment-picker{flex:none;display:flex;align-items:center}.attachment-picker #voiceInput{width:32px;height:32px;min-height:32px;padding:6px;border:0;border-radius:50%;background:transparent;color:var(--muted);touch-action:manipulation}.attachment-picker #voiceInput svg{display:block;width:100%;height:100%}.attachment-picker #voiceInput.listening{color:#d93025;background:#fce8e6}.attachment-picker #attachmentAdd{width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:21px;line-height:1;touch-action:manipulation}.attachment-menu{position:fixed;z-index:200;width:210px;padding:6px;border:1px solid var(--line-strong);border-radius:14px;background:var(--card);box-shadow:0 8px 28px #0003}.attachment-menu button{display:block;width:100%;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;font-size:14px}.attachment-menu button:focus-visible{outline:2px solid var(--accent)}.attachment-menu button:hover{background:var(--field-bg)}.attachment-menu button:disabled{opacity:.55}.attachment-menu small{display:block;padding:0 12px 7px;color:var(--muted);font-size:11px}
+    .attachment-picker{flex:none}#voiceInput{flex:none;width:32px;height:32px;min-height:32px;padding:6px;border:0;border-radius:50%;background:transparent;color:var(--muted);touch-action:manipulation}#voiceInput svg{display:block;width:100%;height:100%}#voiceInput.listening{color:#d93025;background:#fce8e6}html:not(.cli-mode) #voiceInput,html.desktop-multi #voiceInput{display:none}.attachment-picker #attachmentAdd{width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:21px;line-height:1;touch-action:manipulation}.attachment-menu{position:fixed;z-index:200;width:210px;padding:6px;border:1px solid var(--line-strong);border-radius:14px;background:var(--card);box-shadow:0 8px 28px #0003}.attachment-menu button{display:block;width:100%;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;font-size:14px}.attachment-menu button:focus-visible{outline:2px solid var(--accent)}.attachment-menu button:hover{background:var(--field-bg)}.attachment-menu button:disabled{opacity:.55}.attachment-menu small{display:block;padding:0 12px 7px;color:var(--muted);font-size:11px}
     .image-attachment.attachment-error{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;box-sizing:border-box;padding:10px 40px 10px 10px;border:1px solid var(--line-strong);border-radius:10px;min-height:44px}
     .image-attachment.attachment-error>button:not(.attachment-retry){right:8px;top:8px}
     .attachment-storage-warning{display:block;flex-basis:100%;max-width:240px;white-space:normal;font-size:12px;color:var(--muted)}
@@ -1323,7 +1325,9 @@ html[data-theme="orange"] #recentTasks .thread.active{background:#f0d8c8;color:#
 #composerWrap .compose-actions[data-compact]{grid-template-columns:auto minmax(0,1fr) auto auto auto;column-gap:4px}
 #composerWrap .compose-actions[data-compact] .attachment-picker{grid-column:1;grid-row:2}
 #composerWrap .compose-actions[data-compact] #attachmentAdd{width:44px;height:44px}
-    #composerWrap .compose-actions[data-compact] #voiceInput{width:44px;height:44px;padding:11px}
+    /* On phones the microphone ends the model row, so the row below keeps its width. */
+    .compose-actions[data-compact] #voiceInput{grid-column:-2/-1;grid-row:1;justify-self:end;width:44px;height:44px;padding:11px}
+    .compose-actions[data-compact].has-voice .model-picker{grid-column:1/-2}
 #composerWrap .compose-actions[data-compact] .usage-inline,#composerWrap .compose-actions[data-compact] .quota-inline{grid-column:2;padding-left:0;padding-right:0}
 #composerWrap .compose-actions[data-compact] .draft-actions-button{grid-column:3}
 #composerWrap .compose-actions[data-compact] #stop{grid-column:4}
@@ -2494,7 +2498,7 @@ SOFTWARE.
         <div id="goalDetails" class="goal-details" role="region" aria-label="目标详情" hidden><div id="goalStats" class="goal-stats"></div><div id="goalFullObjective"></div><div id="goalRuntimeText" class="goal-stats" role="status"></div><button id="goalRefreshBtn" class="secondary " type="button" aria-label="刷新目标状态" title="刷新目标状态"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12"/></svg></button></div>
       </section>
       <div class="composer"><span class="capy-pet capy-nap" aria-hidden="true"></span>
-        <textarea id="reply" rows="1" aria-label="发送给当前 Codex 会话" placeholder="输入下一步…"></textarea><div class="compose-actions"><div class="attachment-picker"><button id="attachmentAdd" type="button" aria-label="添加附件" title="添加附件" aria-haspopup="menu" aria-expanded="false" aria-controls="attachmentMenu">＋</button><button id="voiceInput" class="hidden" type="button" aria-pressed="false" aria-label="语音输入" title="语音输入"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><div id="attachmentMenu" class="attachment-menu hidden" role="menu" aria-label="添加附件"><button id="attachmentScreenshot" type="button" role="menuitem" disabled>截图</button><small id="attachmentScreenshotHint"></small><button id="attachmentPhoto" type="button" role="menuitem">上传照片</button><button id="attachmentFile" type="button" role="menuitem">上传文件</button><small>任意类型文件；合计 20 MiB</small><div id="attachmentCodexModes"><hr><button id="attachmentGoal" type="button" role="menuitem">◎ Goal · 目标模式</button><button id="attachmentPlan" type="button" role="menuitem" disabled aria-describedby="attachmentPlanHint">☷ Plan mode · 计划模式</button><small id="attachmentPlanHint">当前桥接尚未接入原生计划模式切换</small></div><hr><button id="attachmentPlugins" type="button" role="menuitem">⊞ Add plugins</button></div><input id="attachmentPhotoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><input id="attachmentFileInput" type="file" multiple hidden></div><div class="model-picker"><button id="modelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelOptions" title="切换模型"><span id="modelButtonIcon" class="model-button-icon" aria-hidden="true"></span><span id="modelButtonLabel" class="model-button-label">读取模型…</span><svg id="permissionIcon" class="permission-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="权限"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/></svg><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button id="threadSpeedButton" class="codex-speed-button hidden" type="button" aria-pressed="false" aria-label="Codex Fast 加速未开启，点击开启" title="Codex Fast 加速：未开启"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg></button><div id="modelBackdrop" class="model-backdrop hidden"></div><div id="modelMenu" class="model-menu hidden"><div id="usageDetail" class="usage-box" role="status"></div><div class="model-menu-title" id="modelMenuTitle">模型</div><div id="effortControls" hidden><div class="effort-heading">推理强度</div><div id="effortButtons" role="group" aria-label="推理强度"></div><select id="effortSelect" hidden aria-label="推理强度"></select></div><div id="modelOptions" class="model-options" role="menu" aria-labelledby="modelMenuTitle"></div><div id="permissionMenu" class="permission-menu"></div></div></div><div id="usage" class="usage-inline" role="status" aria-label="本周剩余额度"></div><button id="quota" class="quota-inline" type="button" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"></button><span id="composeSpacer" class="compose-spacer"></span><button id="rewriteDraft" class="secondary draft-tool hidden" type="button" data-state="idle" aria-label="整理表达" title="整理表达：整理输入框里的文字，保留原意，不会发送"><svg class="draft-icon draft-icon-rewrite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9a1.5 1.5 0 0 0 1 1l5.6 2-5.6 2a1.5 1.5 0 0 0-1 1L12 20.5 10.1 15a1.5 1.5 0 0 0-1-1L3.5 12l5.6-2a1.5 1.5 0 0 0 1-1z"/><path d="M19 2.5v4M17 4.5h4"/></svg><svg class="draft-icon draft-icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span id="rewriteDraftLabel">整理</span></button><button id="clear" class="secondary" type="button">清空</button><button id="draftActionsButton" class="draft-actions-button" type="button" aria-label="输入框操作" title="输入框操作" aria-haspopup="dialog" aria-controls="draftActionsDialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button><button id="stop" class="icon stop-button hidden" type="button" aria-label="停止" title="停止"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button><button id="send" class="primary" type="button">发送</button></div></div><span id="draftStatus" class="visually-hidden" role="status"></span>
+        <textarea id="reply" rows="1" aria-label="发送给当前 Codex 会话" placeholder="输入下一步…"></textarea><div class="compose-actions"><div class="attachment-picker"><button id="attachmentAdd" type="button" aria-label="添加附件" title="添加附件" aria-haspopup="menu" aria-expanded="false" aria-controls="attachmentMenu">＋</button><div id="attachmentMenu" class="attachment-menu hidden" role="menu" aria-label="添加附件"><button id="attachmentScreenshot" type="button" role="menuitem" disabled>截图</button><small id="attachmentScreenshotHint"></small><button id="attachmentPhoto" type="button" role="menuitem">上传照片</button><button id="attachmentFile" type="button" role="menuitem">上传文件</button><small>任意类型文件；合计 20 MiB</small><div id="attachmentCodexModes"><hr><button id="attachmentGoal" type="button" role="menuitem">◎ Goal · 目标模式</button><button id="attachmentPlan" type="button" role="menuitem" disabled aria-describedby="attachmentPlanHint">☷ Plan mode · 计划模式</button><small id="attachmentPlanHint">当前桥接尚未接入原生计划模式切换</small></div><hr><button id="attachmentPlugins" type="button" role="menuitem">⊞ Add plugins</button></div><input id="attachmentPhotoInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><input id="attachmentFileInput" type="file" multiple hidden></div><button id="voiceInput" class="hidden" type="button" aria-pressed="false" aria-label="语音输入" title="语音输入"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><div class="model-picker"><button id="modelButton" class="model-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelOptions" title="切换模型"><span id="modelButtonIcon" class="model-button-icon" aria-hidden="true"></span><span id="modelButtonLabel" class="model-button-label">读取模型…</span><svg id="permissionIcon" class="permission-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="权限"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 9.5 4-1.2 7-5 7-9.5V6z"/><path d="m9.5 12 1.8 1.8 3.4-3.6"/></svg><svg class="model-caret" viewBox="5 5 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button id="threadSpeedButton" class="codex-speed-button hidden" type="button" aria-pressed="false" aria-label="Codex Fast 加速未开启，点击开启" title="Codex Fast 加速：未开启"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg></button><div id="modelBackdrop" class="model-backdrop hidden"></div><div id="modelMenu" class="model-menu hidden"><div id="usageDetail" class="usage-box" role="status"></div><div class="model-menu-title" id="modelMenuTitle">模型</div><div id="effortControls" hidden><div class="effort-heading">推理强度</div><div id="effortButtons" role="group" aria-label="推理强度"></div><select id="effortSelect" hidden aria-label="推理强度"></select></div><div id="modelOptions" class="model-options" role="menu" aria-labelledby="modelMenuTitle"></div><div id="permissionMenu" class="permission-menu"></div></div></div><div id="usage" class="usage-inline" role="status" aria-label="本周剩余额度"></div><button id="quota" class="quota-inline" type="button" aria-haspopup="menu" aria-controls="modelMenu" aria-expanded="false"></button><span id="composeSpacer" class="compose-spacer"></span><button id="rewriteDraft" class="secondary draft-tool hidden" type="button" data-state="idle" aria-label="整理表达" title="整理表达：整理输入框里的文字，保留原意，不会发送"><svg class="draft-icon draft-icon-rewrite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 13.9 9a1.5 1.5 0 0 0 1 1l5.6 2-5.6 2a1.5 1.5 0 0 0-1 1L12 20.5 10.1 15a1.5 1.5 0 0 0-1-1L3.5 12l5.6-2a1.5 1.5 0 0 0 1-1z"/><path d="M19 2.5v4M17 4.5h4"/></svg><svg class="draft-icon draft-icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span id="rewriteDraftLabel">整理</span></button><button id="clear" class="secondary" type="button">清空</button><button id="draftActionsButton" class="draft-actions-button" type="button" aria-label="输入框操作" title="输入框操作" aria-haspopup="dialog" aria-controls="draftActionsDialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button><button id="stop" class="icon stop-button hidden" type="button" aria-label="停止" title="停止"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button><button id="send" class="primary" type="button">发送</button></div></div><span id="draftStatus" class="visually-hidden" role="status"></span>
       <select id="modelSelect" class="visually-hidden" tabindex="-1" aria-hidden="true"><option value="" disabled>读取模型…</option></select>
       <div class="hint" id="jobStatus">可以用手机输入法的语音输入；发送前会显示确认。</div>
     </div>
@@ -2973,8 +2977,9 @@ function initLanguage(labels) {
   const key = 'wa-ui-language';
   let language;
   try { language = localStorage.getItem(key) } catch {}
-  // English unless the browser saved another choice.
-  if (language !== 'zh-CN' && language !== 'ja') language = 'en';
+  // Without a saved choice: the language this install's server sets on <html>, else Simplified Chinese.
+  if (!['zh-CN', 'en', 'ja'].includes(language)) language = document.documentElement.dataset.defaultLanguage;
+  if (!['zh-CN', 'en', 'ja'].includes(language)) language = 'zh-CN';
   const index = ['en', 'ja'].indexOf(language);
   document.documentElement.lang = language;
   function translate(text) {
@@ -7489,10 +7494,14 @@ const uiText = initLanguage({
   const permissionModes=[['full',uiText('完全放权'),uiText('直接执行，不问')],['auto',uiText('自动审核'),uiText('常规操作自动放行，有风险的问你')],['edits',uiText('自动接受改文件'),uiText('改文件不问，跑命令要问')],['ask',uiText('每步需批准'),uiText('写文件、跑命令都先问你')]];
   const permissionChoices=readActivity('workanywhere-permissions');
   function permissionTool(){return selectedThread?.provider||(workspaceProvider==='multi'?activeProvider:workspaceProvider)}
+  // Full access unless this session, or the session about to be created, chose otherwise. A choice never becomes
+  // the default of other sessions; quick chats keep their own remembered choice.
+  let nextPermission=null;
   function currentPermission(thread=selectedThread){
     if(!cliBridge()||(thread?.provider||permissionTool())==='gemini')return 'full';
     const valid=mode=>permissionModes.some(([id])=>id===mode)?mode:null;
-    return (thread?.id?valid(permissionChoices[thread.id])||valid(thread.permission):valid(permissionChoices.default))||'full';
+    return (thread?.id?valid(permissionChoices[thread.id])||valid(thread.permission)
+      :thread?.quick?valid(permissionChoices.quick):valid(nextPermission))||'full';
   }
   function permissionSwitchPending(thread){
     if(!cliBridge()||!thread||thread.provider==='gemini')return false;
@@ -7520,13 +7529,12 @@ const uiText = initLanguage({
     if(gemini){const note=document.createElement('div');note.id=noteId;note.className='permission-note';note.textContent=uiText('Gemini 不支持批准，始终完全放权');container.append(note)}
   }
   function choosePermission(mode){
-    if(selectedThread)permissionChoices[selectedThread.id]=mode;
-    permissionChoices.default=mode;
+    if(selectedThread)permissionChoices[selectedThread.id]=mode;else nextPermission=mode;
     try{localStorage.setItem('workanywhere-permissions',JSON.stringify(permissionChoices))}catch{}
     renderPermission();renderQuickPermission();
   }
   function chooseDefaultPermission(mode){
-    permissionChoices.default=mode;
+    permissionChoices.quick=mode;
     try{localStorage.setItem('workanywhere-permissions',JSON.stringify(permissionChoices))}catch{}
     renderPermission();renderQuickPermission();
   }
@@ -7535,7 +7543,7 @@ const uiText = initLanguage({
     fillPermissionMenu($('permissionMenu'),'',permissionTool()==='gemini',currentPermission());
   }
   function renderQuickPermission(){
-    const provider=quickProvider(),gemini=provider==='gemini',mode=currentPermission({provider}),name=permissionModes.find(([id])=>id===mode)[1];
+    const provider=quickProvider(),gemini=provider==='gemini',mode=currentPermission({provider,quick:true}),name=permissionModes.find(([id])=>id===mode)[1];
     const icon=$('quickPermissionIcon');
     if(icon){icon.classList.toggle('hidden',!cliBridge()||mode==='full');icon.setAttribute('aria-label',uiText('权限：')+name)}
     fillPermissionMenu($('quickPermissionMenu'),'quick',gemini,mode);
@@ -9874,7 +9882,7 @@ const uiText = initLanguage({
           const model=chosen||selectedThread.model;
           const effort=effortChoices[machineKey('thinking:'+source+':'+model)];
           if(effort)effortChoices[machineKey('thinking:'+result.thread_id+':'+model)]=effort;
-          permissionChoices[result.thread_id]=currentPermission();
+          permissionChoices[result.thread_id]=currentPermission();nextPermission=null;
           try{
             localStorage.setItem('workanywhere-permissions',JSON.stringify(permissionChoices));
             if(effort)localStorage.setItem('workanywhere-thinking',JSON.stringify(effortChoices));
@@ -12442,7 +12450,7 @@ const uiText = initLanguage({
     quickChatError('');quickChatBusy=true;
     $('quickSend').disabled=true;$('quickSend').textContent=uiText('发送中…');$('quickClear').disabled=true;$('quickReply').disabled=true;
     try{
-      const permission=cliBridge()?currentPermission({provider}):'full';
+      const permission=cliBridge()?currentPermission({provider,quick:true}):'full';
       const body={text,confirmed:true,mode:'immediate',provider,...(model?{model}:{}),...(permission!=='full'?{permission}:{}),...speedPayload(provider,model,request.source.machine),...quickThinking(model)};
       const data=await api('/api/codex/quick-chat',{machine:request.source.machine,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       recordAcceptedSubmission(data,request);
@@ -15520,7 +15528,7 @@ const uiText = initLanguage({
   const button=document.getElementById('voiceInput'),box=document.getElementById('reply'),hint=document.getElementById('jobStatus');
   const errorLine=document.getElementById('composeError');  // visible on phones, where the hint line is hidden
   if(!Recognition||!button||!box)return;
-  button.classList.remove('hidden');
+  button.classList.remove('hidden');button.parentElement.classList.add('has-voice');
   let recognition=null,saved='',restore=0;
   function state(on){
     button.classList.toggle('listening',on);button.setAttribute('aria-pressed',on?'true':'false');
@@ -15541,7 +15549,7 @@ const uiText = initLanguage({
     if(recognition){recognition.stop();return}
     const base=box.value&&!/\s$/.test(box.value)?box.value+' ':box.value;
     const current=new Recognition();
-    current.lang=navigator.language||'en-US';current.interimResults=true;current.continuous=true;
+    current.lang='en-US';current.interimResults=true;current.continuous=true;
     // Rebuild from every result each time: iOS Safari repeats earlier results instead of only new ones.
     current.onresult=event=>{
       box.value=base+Array.from(event.results,result=>result[0].transcript).join('');

@@ -6,8 +6,9 @@ function initLanguage(labels) {
   const key = 'wa-ui-language';
   let language;
   try { language = localStorage.getItem(key) } catch {}
-  // English unless the browser saved another choice.
-  if (language !== 'zh-CN' && language !== 'ja') language = 'en';
+  // Without a saved choice: the language this install's server sets on <html>, else Simplified Chinese.
+  if (!['zh-CN', 'en', 'ja'].includes(language)) language = document.documentElement.dataset.defaultLanguage;
+  if (!['zh-CN', 'en', 'ja'].includes(language)) language = 'zh-CN';
   const index = ['en', 'ja'].indexOf(language);
   document.documentElement.lang = language;
   function translate(text) {

@@ -13,6 +13,7 @@ async function open(browser, recognizer, width) {
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(withRecognizer => {
     localStorage.setItem('workanywhere-provider', 'codex');
+    localStorage.setItem('wa-ui-language', 'en');
     window.EventSource = class extends EventTarget { close() {} };
     delete window.webkitSpeechRecognition;
     window.SpeechRecognition = undefined;

@@ -47,10 +47,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  assert.deepEqual(await send(edits),['edits',undefined],'its own mode, which the bridge already assumes');
  assert.deepEqual(await send(picked),['ask','ask'],'this browser\'s choice for the session, sent because the bridge assumes full');
  assert.deepEqual(await send(lowered),['full','full'],'a choice back to full access is sent, the bridge assumes ask');
- // A new session takes the last pick.
- assert.equal(await page.evaluate(()=>JSON.parse(submitBody('immediate',{kind:'new',projectId:'claude-wa',projectName:'work-anywhere',text:'新任务'})).permission),'ask','a new session uses the last pick');
+ // A new session starts with full access: picks in other sessions, and an old saved default, do not carry over.
+ assert.equal(await page.evaluate(()=>JSON.parse(submitBody('immediate',{kind:'new',projectId:'claude-wa',projectName:'work-anywhere',text:'新任务'})).permission),undefined,'a new session sends nothing: the bridge starts it with full access');
  await page.evaluate(()=>document.querySelector('#back').click());// back to the list (hidden at 1280)
- assert.equal(await page.evaluate(()=>currentPermission()),'ask','with no session open the menu offers the default for a new one');
+ assert.equal(await page.evaluate(()=>currentPermission()),'full','with no session open the menu offers full access for a new one');
  // A reply to a session the list does not show (yet) sends nothing: the bridge keeps that session's own mode.
  assert.equal(await page.evaluate(()=>JSON.parse(submitBody('immediate',{kind:'reply',threadId:'55555555-5555-5555-5555-555555555555',text:'继续'})).permission),undefined);
 
@@ -76,9 +76,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
  // Quick Chat shows permission icon/menu and sends the selected default permission.
  await page.click('#quickChatToggle');
- assert.equal(await page.locator('#quickPermissionIcon').isVisible(),true,'quick chat reflects non-full default permission');
+ assert.equal(await page.locator('#quickPermissionIcon').isVisible(),false,'quick chat starts with full access');
  await page.click('#quickModelButton');
- assert.equal(await page.locator('#quickPermissionOptions [aria-checked="true"]').getAttribute('data-permission'),'ask');
+ assert.equal(await page.locator('#quickPermissionOptions [aria-checked="true"]').getAttribute('data-permission'),'full');
  await page.click('#quickPermissionOptions [data-permission="edits"]');
  assert.equal(await page.locator('#quickPermissionIcon').getAttribute('aria-label'),'权限：自动接受改文件');
  const beforeQuick=posts.length;
@@ -86,8 +86,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
  for(let i=0;i<100&&posts.length===beforeQuick;i++)await new Promise(r=>setTimeout(r,20));
  assert.equal(posts.at(-1).path,'/api/codex/quick-chat');
  assert.equal(posts.at(-1).body.permission,'edits','quick chat carries selected permission');
+ assert.equal(await page.evaluate(()=>currentPermission({provider:'claude'})),'full','a quick chat pick does not change new sessions');
 
  assert.deepEqual(errors,[]);
- console.log('PASS: 权限 of an existing session is its own (browser choice, else last run, else full); the last pick applies to new sessions only; sends carry permission only when the bridge assumes otherwise');
+ console.log('PASS: 权限 of an existing session is its own (browser choice, else last run, else full); new sessions start with full access; quick chats keep their own pick; sends carry permission only when the bridge assumes otherwise');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

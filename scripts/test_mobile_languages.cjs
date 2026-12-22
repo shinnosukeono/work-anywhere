@@ -60,7 +60,7 @@ async function check(browser, lang, width) {
   }
   const [settings, send, split, signup, heading] = labels[lang];
   await page.goto(base+'/login');
-  await language('en');
+  await language('zh-CN');
   await page.selectOption('#uiLanguage',lang);
   await language(lang);
   assert.equal(await page.textContent('h1'),heading);
@@ -112,7 +112,7 @@ async function check(browser, lang, width) {
     assert.equal(await page.textContent('#settingsTitle'),labels['zh-CN'][0]);
     await page.evaluate(() => localStorage.setItem('wa-ui-language','unsupported'));
     await page.goto(base+'/login');
-    await language('en');
+    await language('zh-CN');
   }
   assert.deepEqual(errors,[]);
   await page.close();

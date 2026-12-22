@@ -65,6 +65,9 @@ class InstalledCopy(unittest.TestCase):
         self.call('/login', link.fragment)
         cookie = self.cookie.split(';')[0]
         self.assertEqual(self.call('/api/auth/session', Cookie=cookie)['remembered'], True)
+        # Both pages open in English until the browser saves another language.
+        for page in (self.call('/login'), self.call('/', Cookie=cookie)):
+            self.assertIn(b'<html lang="zh-CN" data-default-language="en">', page)
         self.run_cli('stop')
         self.run_cli('start')
         self.assertEqual(self.call('/api/auth/session', Cookie=cookie)['remembered'], True)

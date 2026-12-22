@@ -32,6 +32,8 @@ ARCHIVE = zipfile.ZipFile(sys.argv[0])
 # This copy then forwards that machine's /api/codex requests to it with the peer token from its data directory.
 PEER_HEADER = 'X-WorkAnywhere-Peer'
 LABEL = os.environ.get('WORKANYWHERE_LABEL', '').strip()[:80]
+# Pages open in this language until the browser saves another choice.
+LANGUAGE = os.environ.get('WORKANYWHERE_LANGUAGE', 'en') if os.environ.get('WORKANYWHERE_LANGUAGE') in ('zh-CN', 'en', 'ja') else 'en'
 
 
 def configured_peers():
@@ -92,6 +94,8 @@ class Web(PreferenceMixin, SectionMixin, bridge.Handler):
 
     def static(self, name):
         body = ARCHIVE.read(name)
+        if name.endswith('.html'):
+            body = body.replace(b'<html lang="zh-CN">', f'<html lang="zh-CN" data-default-language="{LANGUAGE}">'.encode(), 1)
         mime = mimetypes.guess_type(name)[0] or 'application/octet-stream'
         self.send_response(200)
         self.send_header('Content-Type', mime + ('; charset=utf-8' if mime.startswith('text/') else ''))

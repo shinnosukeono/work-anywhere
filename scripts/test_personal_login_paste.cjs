@@ -10,6 +10,7 @@ const good = 'A'.repeat(43), used = 'B'.repeat(43);
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined, headless: true});
   try {
     const page = await browser.newPage();
+    await page.addInitScript(() => localStorage.setItem('wa-ui-language', 'en'));
     const posted = [];
     await page.route('**/*', async route => {
       const request = route.request(), {pathname} = new URL(request.url());
