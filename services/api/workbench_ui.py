@@ -50,7 +50,6 @@ def mobile(mobile_root, *, hosted=False):
         ("if(!paneHost&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){",
          "if(hostedServices&&!paneHost&&'serviceWorker' in navigator){"),
         ('async function loadRelays(){', 'async function loadRelays(){if(!hostedServices)return;'),
-        ("valid(permissionChoices.default))||'full'", "valid(permissionChoices.default))||'ask'"),
         ('const available=mergedProviderInfo(primary,single);',
          "const available=mergedProviderInfo(primary,single).filter(p=>p.ready||p.status==='signed_out');"),
         ("d.username==='lipengwan267'", 'false'),
