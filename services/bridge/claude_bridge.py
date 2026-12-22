@@ -436,34 +436,51 @@ def managed_project_paths():
     return paths
 
 
+def register_project(path):
+    # Folders directly under workspace are discovered without being recorded.
+    registered = STATE.get('project_paths', [])
+    if path not in registered and (path in CONFIG.get('workspace_auto_exclude', ()) or
+            not (path.startswith('workspace/') and path.count('/') == 1)):
+        STATE['project_paths'] = [*registered, path]
+        try:
+            save({'projects': True})
+        except OSError:
+            STATE['project_paths'] = registered
+            raise
+
+
+def make_project_directory(parent, name):
+    with project_directory(parent, ensure_workspace=parent == 'workspace') as directory:
+        if os.name == 'nt':
+            (directory/name).mkdir()
+        else:
+            os.mkdir(name, mode=0o700, dir_fd=directory)
+    return f'{parent}/{name}' if parent else name
+
+
 def manage_project(payload):
     action = payload.get('action')
     with LOCK:
         if action == 'create':
-            name = payload.get('name')
-            if not project_component(name) or name != name.strip():
+            name, path = payload.get('name'), payload.get('parent', 'workspace')
+            # With an explicit parent (relative to home, '' for home itself), the name may contain new subfolders.
+            names = name.split('/') if 'parent' in payload and isinstance(name, str) else [name]
+            if not all(project_component(part) and part == part.strip() for part in names):
                 raise ValueError('请输入有效的文件夹名称，首尾不能有空格')
-            with project_directory('workspace', ensure_workspace=True) as parent:
-                if os.name == 'nt':
-                    (parent/name).mkdir()
-                else:
-                    os.mkdir(name, mode=0o700, dir_fd=parent)
-            path = 'workspace/' + name
+            for part in names[:-1]:
+                try:
+                    path = make_project_directory(path, part)
+                except FileExistsError:
+                    path = f'{path}/{part}' if path else part
+            path = make_project_directory(path, names[-1])
+            register_project(path)
             publish_changes({'projects': True})
         elif action == 'add':
             path = payload.get('path')
             if not path:
                 raise ValueError('请选择要添加的文件夹')
             with project_directory(path):
-                registered = STATE.get('project_paths', [])
-                if path not in registered and (path in CONFIG.get('workspace_auto_exclude', ()) or
-                        not (path.startswith('workspace/') and path.count('/') == 1)):
-                    STATE['project_paths'] = [*registered, path]
-                    try:
-                        save({'projects': True})
-                    except OSError:
-                        STATE['project_paths'] = registered
-                        raise
+                register_project(path)
         else:
             raise ValueError('未知的项目操作')
         root = str(native_sessions.HOME / path)
@@ -732,7 +749,7 @@ def snapshot(*, tasks=False):
         {'id': 'gemini', 'name': 'Gemini', 'ready': GEMINI}
     providers = [{'id': 'claude', 'name': 'Claude Code', 'ready': True},
                  {'id': 'codex', 'name': 'Codex', 'ready': MULTI}, gemini]
-    return {'image_paste': True, 'file_attachments': True, 'attachment_schema': 1, 'shared_project_exports': 1, 'message_image_exports': 1, 'provider': 'multi' if MULTI else 'claude', 'device': CONFIG['device_name'], 'online': True, 'can_manage_projects': MULTI,
+    return {'image_paste': True, 'file_attachments': True, 'attachment_schema': 1, 'shared_project_exports': 1, 'message_image_exports': 1, 'provider': 'multi' if MULTI else 'claude', 'device': CONFIG['device_name'], 'online': True, 'can_manage_projects': MULTI, 'can_choose_project_parent': MULTI,
             'providers': [p for p in providers if p['id'] in ENABLED],
             'projects': [p for p in projects.values() if p['provider'] in ENABLED],
             **({'relays': RELAYS.listing()} if RELAYS.items else {})}

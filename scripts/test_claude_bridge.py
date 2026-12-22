@@ -410,6 +410,33 @@ for line in sys.stdin:
             self.assertNotIn('research/existing', b.managed_project_paths())
             self.assertFalse(any(p['root'] == str(external) for p in request('/projects')[1]['projects']))
 
+    def test_web_projects_create_in_a_chosen_folder(self):
+        b = self.bridge
+        home = Path(self.tmp.name)
+        (home / 'univ' / 'projects').mkdir(parents=True)
+        (home / 'link').symlink_to(home / 'univ', target_is_directory=True)
+        request = self._bridge_server()
+        with patch.object(b, 'MULTI', True), patch.object(b.native_sessions, 'HOME', home):
+            self.assertTrue(request('/projects')[1]['can_choose_project_parent'])
+            for parent, name, path in (('univ/projects', 'one', 'univ/projects/one'), ('', 'top', 'top'),
+                                       ('univ', 'ideas/two', 'univ/ideas/two'), ('univ', 'ideas/three', 'univ/ideas/three')):
+                created = request('/projects', {'action': 'create', 'parent': parent, 'name': name})[1]
+                self.assertEqual(created['root'], str(home / path))
+                self.assertTrue((home / path).is_dir())
+                self.assertIn(path, json.loads(b.STATE_FILE.read_text())['project_paths'])
+                self.assertTrue(any(p['root'] == str(home / path) for p in request('/projects')[1]['projects']))
+            for parent, name, code in (('univ/projects', 'one', 409), ('gone', 'x', 404), ('..', 'x', 400), (None, 'x', 400),
+                                       ('univ', '../x', 400), ('univ', '/x', 400), ('univ', 'a//x', 400), ('univ', 'a/.x', 400)):
+                with self.subTest(parent=parent, name=name), self.assertRaises(urllib.error.HTTPError) as error:
+                    request('/projects', {'action': 'create', 'parent': parent, 'name': name})
+                self.assertEqual(error.exception.code, code)
+            for parent, name in (('link', 'x'), ('', 'link/x')):
+                with self.assertRaises(urllib.error.HTTPError):
+                    request('/projects', {'action': 'create', 'parent': parent, 'name': name})
+            self.assertFalse((home / 'univ' / 'x').exists())
+            self.assertFalse((home / 'univ' / 'a').exists())
+            self.assertFalse((home / 'workspace').exists())
+
     def test_workspace_exclusions_preserve_explicit_add_and_session_roots(self):
         b = self.bridge
         home = Path(self.tmp.name)

@@ -3378,6 +3378,7 @@ const uiText = initLanguage({
   "核对任务": ["Review task","タスクを確認"],
   "项目名称": ["Project name","プロジェクト名"],
   "例如 market-research": ["e.g. market-research","例 market-research"],
+  "例如 market-research 或 ideas/market-research": ["e.g. market-research or ideas/market-research","例 market-research または ideas/market-research"],
   "上一级": ["Up one level","上の階層へ"],
   "子目录": ["Subfolders","サブフォルダー"],
   "创建项目": ["Create project","プロジェクトを作成"],
@@ -5258,7 +5259,7 @@ const uiText = initLanguage({
     try{
       localStorage.setItem('workanywhere-workspace-provider',data.provider||'codex');
       localStorage.setItem('workanywhere-desktop-ui',data.desktop_ui?'1':'');
-      const payload=JSON.stringify({cacheUser:accountPreferencesUser,provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads],pinned_projects:[...pinnedProjects]});
+      const payload=JSON.stringify({cacheUser:accountPreferencesUser,provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_choose_project_parent:data.can_choose_project_parent,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads],pinned_projects:[...pinnedProjects]});
       if(payload.length<=131072)localStorage.setItem(machineKey('workanywhere-swr-projects'),payload);
     }catch{}
   }
@@ -9057,7 +9058,7 @@ const uiText = initLanguage({
             const st=activityStateFor(id);
             machineNotes.set(id,{running:tagged.reduce((c,p)=>c+p.threads.filter(isRunning).length,0),unread:Object.keys(st.unread).length});
             try{
-              const payload=JSON.stringify({cacheUser:accountPreferencesUser,provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads],pinned_projects:[...pinnedProjects]});
+              const payload=JSON.stringify({cacheUser:accountPreferencesUser,provider:data.provider,desktop_ui:data.desktop_ui,can_manage_projects:data.can_manage_projects,can_choose_project_parent:data.can_choose_project_parent,can_create_team_project:data.can_create_team_project,shared:data.shared,device:data.device,providers:data.providers,projects:data.projects,archived_projects:[...archivedProjects],pinned_threads:[...pinnedThreads],pinned_projects:[...pinnedProjects]});
               if(payload.length<=131072)localStorage.setItem(machineKey('workanywhere-swr-projects',id),payload);
             }catch{}
             if(id===currentMachine||!primaryData)primaryData=data;
@@ -11080,20 +11081,28 @@ const uiText = initLanguage({
   function leaveThread(){invalidateFilePreview();clearForwardSelection();closeAttachmentMenu();cancelRewrite();if(selectedThread)closedThreadDrafts.set(accountPreferencesUser+'|'+currentMachine+'|'+selectedThread.id,$('reply').value);selectedThread=null;tabProjectName='';updateBrowserTitle();releaseInactiveAttachmentBuffers(null);$('imageAttachments').replaceChildren();renderGoalCard(null);composeError('');paneSession.removeItem(machineKey('working996-thread'));const nav=$('projects');if(typeof nav.querySelectorAll==='function')for(const button of nav.querySelectorAll('.thread.active'))button.classList.remove('active');renderActivity()}
   $('newButton').onclick=()=>{delete $('newModel').dataset.manual;if(cliMode()){newTool=workspaceTools.includes(activeProvider)?activeProvider:(workspaceTools[0]||null);newRoot=selectedThread?selectedProject?.root||null:null;$('newModel').value='';newError(projects.length||!$('manageProjects').classList.contains('hidden')?'':uiText('电脑尚未连接'));fillNewDialog();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal();return}if(!visibleProjects().length){alert(uiText('电脑尚未连接'));return}refreshNewProjects();const list=visibleProjects().filter(p=>!p.plain_chat);if(list.length)$('newProject').value=list.some(p=>projectOptionKey(p)===projectOptionKey(selectedProject))?projectOptionKey(selectedProject):projectOptionKey(list[0]);configureProvider({provider:workspaceProvider==='multi'?activeProvider:workspaceProvider});fillNewModels();void loadModels().then(()=>{if($('newDialog').open)fillNewModels()});$('newDialog').showModal()};
   $('newClear').onclick=()=>{if($('newReview').disabled)return;const field=newField();field.value='';newError('');field.focus()};
-  let projectMode='create', directoryPath='', directoryVersion=0, projectTargetMachine='';
+  let projectMode='create', directoryPath='', directoryVersion=0, directoryLoading=false, projectTargetMachine='';
   function projectError(message){
     $('projectError').textContent=message;
     $('projectError').classList.toggle('hidden',!message);
   }
+  // Older or shared devices create projects only in their fixed workspace folder.
+  function choosesProjectParent(){
+    const d=machinePayloads.get(projectTargetMachine)?.data;
+    return projectMode==='create'&&Boolean(d?.can_manage_projects&&d.can_choose_project_parent&&!d.shared);
+  }
+  function syncProjectSave(){
+    $('projectSave').disabled=directoryLoading||!(projectMode==='create'?$('projectName').value.trim():directoryPath);
+  }
   function showProjectPath(){
     const isShared=Boolean(machinePayloads.get(projectTargetMachine)?.data?.shared);
-    const path=projectMode==='create'?(isShared?uiText('团队工作区/'):'~/workspace/')+($('projectName').value.trim()||uiText('项目名')):'~/'+directoryPath;
+    const path=projectMode==='create'?(choosesProjectParent()?'~/'+(directoryPath&&directoryPath+'/'):isShared?uiText('团队工作区/'):'~/workspace/')+($('projectName').value.trim()||uiText('项目名')):'~/'+directoryPath;
     $('projectPath').textContent=path;
   }
   async function browseProjects(path){
     const version=++directoryVersion, list=$('projectDirectories');
     const note=text=>{const p=document.createElement('p');p.textContent=text;list.replaceChildren(p)};
-    $('projectSave').disabled=true;
+    directoryLoading=true;syncProjectSave();
     $('parentDirectory').disabled=!directoryPath;
     projectError('');
     note(uiText('正在读取目录…'));
@@ -11113,7 +11122,7 @@ const uiText = initLanguage({
       if(!data.directories.length)note(uiText('没有子目录'));
       list.scrollTop=0;
       $('parentDirectory').disabled=!directoryPath;
-      $('projectSave').disabled=!directoryPath;
+      directoryLoading=false;syncProjectSave();
     }catch(error){
       if(version!==directoryVersion||error.stale||!$('projectDialog').open)return;
       projectError(error.message);
@@ -11123,24 +11132,27 @@ const uiText = initLanguage({
     }
   }
   function openProjectDialog(mode){
-    projectMode=mode;directoryPath='';directoryVersion++;
+    projectMode=mode;directoryPath='';directoryVersion++;directoryLoading=false;
     projectTargetMachine=newTargetMachine();
     const create=mode==='create';
     $('projectTitle').textContent=create?uiText('新建项目'):uiText('添加已有项目');
     $('projectMachine').textContent=machineLabel(projectTargetMachine)||projectDeviceLabel||uiText('当前设备');
     $('projectNameField').classList.toggle('hidden',!create);
-    $('projectBrowser').classList.toggle('hidden',create);
+    const browse=!create||choosesProjectParent();
+    $('projectBrowser').classList.toggle('hidden',!browse);
+    $('projectName').placeholder=uiText(create&&browse?'例如 market-research 或 ideas/market-research':'例如 market-research');
     $('projectName').value='';$('projectName').required=create;
     $('projectSave').textContent=create?uiText('创建项目'):uiText('添加此目录');
-    $('projectSave').disabled=create;
+    syncProjectSave();
     $('projectFields').disabled=false;
     projectError('');showProjectPath();
     $('projectDialog').showModal();
-    if(create)$('projectName').focus();else void browseProjects('');
+    if(create)$('projectName').focus();
+    if(browse)void browseProjects('');
   }
   $('createProject').onclick=()=>openProjectDialog('create');
   $('addProject').onclick=()=>openProjectDialog('add');
-  $('projectName').oninput=()=>{showProjectPath();projectError('');$('projectSave').disabled=!$('projectName').value.trim()};
+  $('projectName').oninput=()=>{showProjectPath();projectError('');syncProjectSave()};
   $('parentDirectory').onclick=()=>void browseProjects(directoryPath.split('/').slice(0,-1).join('/'));
   $('projectCancel').onclick=()=>$('projectDialog').close();
   $('projectDialog').oncancel=event=>{if($('projectFields').disabled)event.preventDefault()};
@@ -11148,7 +11160,7 @@ const uiText = initLanguage({
     event.preventDefault();
     if($('projectSave').disabled||$('projectFields').disabled)return;
     const epoch=machineEpoch, create=projectMode==='create', targetMachine=projectTargetMachine;
-    const payload=create?{action:'create',name:$('projectName').value.trim()}:{action:'add',path:directoryPath};
+    const payload=create?{action:'create',name:$('projectName').value.trim(),...(choosesProjectParent()?{parent:directoryPath}:{})}:{action:'add',path:directoryPath};
     $('projectFields').disabled=true;
     $('projectSave').textContent=create?uiText('创建中…'):uiText('添加中…');
     projectError('');
